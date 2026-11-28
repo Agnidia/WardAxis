@@ -8,8 +8,8 @@
 import Testing
 import WardAxisCore
 import WardAxisCoreSynthetic
-import WardAxisPolicy
 import WardAxisPolicyTestSupport
+@testable import WardAxisPolicy
 
 private func host(_ name: String) throws -> FlowHost {
     try #require(FlowHost(normalizing: name))

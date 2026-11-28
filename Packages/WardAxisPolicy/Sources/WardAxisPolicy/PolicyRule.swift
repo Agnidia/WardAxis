@@ -13,7 +13,8 @@ public struct PolicyRule: Sendable, Hashable, Codable {
     public let identifier: String
     
     /// A higher value wins, within ``PolicyLimits/priorityRange``. Equal
-    /// priorities fall to specificity, then to ``identifier`` (ADR 0015 D3).
+    /// priorities fall to specificity, then a deny over an allow, then to
+    /// ``identifier`` (ADR 0021 D1).
     public let priority: Int
     
     /// A disabled rule never matches, but it is validated like any other, so
@@ -67,6 +68,10 @@ public struct PolicyMatch: Sendable, Hashable, Codable {
     /// ``destinationHosts`` checked once per policy, for the same reason (ADR 0017 D3).
     let compiledHosts: CompiledHosts?
     
+    /// Computed once per policy, so resolution compares rules without
+    /// walking their lists per flow (ADR 0021 D2).
+    let specificity: RuleSpecificity
+    
     enum CodingKeys: String, CodingKey {
         case application, destinationHosts, destinationNetworks, transport, destinationPorts
     }
@@ -85,6 +90,13 @@ public struct PolicyMatch: Sendable, Hashable, Codable {
         self.destinationPorts = destinationPorts
         compiledNetworks = destinationNetworks?.map(IPNetwork.init)
         compiledHosts = destinationHosts.map(CompiledHosts.init)
+        specificity = RuleSpecificity(
+            application: application,
+            hosts: compiledHosts,
+            networks: compiledNetworks,
+            transport: transport,
+            ports: destinationPorts
+        )
     }
     
     public init(from decoder: any Decoder) throws {

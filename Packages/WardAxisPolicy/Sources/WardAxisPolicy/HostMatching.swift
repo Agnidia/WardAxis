@@ -235,9 +235,9 @@ public extension PolicyMatch {
     }
 }
 
-public extension PolicyRule {
-    /// Whether the host criterion lets this rule apply to a flow. The other
-    /// criteria and the resolution order belong to the engine (ADR 0015 D3).
+extension PolicyRule {
+    /// Whether the host criterion lets this rule apply to a flow.
+    /// One criterion only, for tests; enforcement calls ``PolicyRule/applies(to:)`` (ADR 0021 D1).
     ///
     /// An unknown or malformed host fails closed by action, as an unknown
     /// identity does (ADR 0016 D3): a `deny` rule applies and an `allow` rule

@@ -7,8 +7,8 @@
 
 import Testing
 import WardAxisCore
-import WardAxisPolicy
 import WardAxisPolicyTestSupport
+@testable import WardAxisPolicy
 
 private let browser = ApplicationMatcher(
     signingIdentifier: "com.example.browser",

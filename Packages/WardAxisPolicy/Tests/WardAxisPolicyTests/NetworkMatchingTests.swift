@@ -9,8 +9,8 @@ import Foundation
 import Testing
 import WardAxisCore
 import WardAxisCoreSynthetic
-import WardAxisPolicy
 import WardAxisPolicyTestSupport
+@testable import WardAxisPolicy
 
 private func address(_ text: String) throws -> FlowAddress {
     try #require(FlowAddress(reported: text))

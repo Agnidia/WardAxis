@@ -189,6 +189,22 @@ public struct IPNetwork: Sendable, Hashable {
         }
     }
     
+    /// The address bits after the prefix: `0` for one host, IPv4 or IPv6, so
+    /// rule specificity compares the two families on one scale (ADR 0021 D2).
+    var hostBits: Int {
+        switch base {
+        case .ipv4(_, let mask): 32 - mask.nonzeroBitCount
+        case .ipv6(_, let mask): 128 - mask.nonzeroBitCount
+        }
+    }
+
+    var isIPv4: Bool {
+        if case .ipv4 = base {
+            return true
+        }
+        return false
+    }
+
     /// An IPv4 network against a NAT64 well-known-prefix address is `unknown`:
     /// the flow reaches the embedded IPv4 host only where the network translates
     /// it, so a deny applies and an allow does not. An IPv6 network compares
@@ -239,10 +255,11 @@ public extension PolicyMatch {
     }
 }
 
-public extension PolicyRule {
+extension PolicyRule {
     /// Whether the network criterion lets this rule apply to a flow. An unknown
     /// address fails closed by action (ADR 0016 D3): a `deny` rule applies and
     /// an `allow` rule does not. A disabled rule never applies.
+    /// One criterion only, for tests; enforcement calls ``PolicyRule/applies(to:)`` (ADR 0021 D1).
     func networkApplies(to address: Observed<FlowAddress?>) -> Bool {
         applies(match.evaluateNetwork(address))
     }

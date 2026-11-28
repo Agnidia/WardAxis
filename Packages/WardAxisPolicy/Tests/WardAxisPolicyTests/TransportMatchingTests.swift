@@ -9,8 +9,8 @@ import Foundation
 import Testing
 import WardAxisCore
 import WardAxisCoreSynthetic
-import WardAxisPolicy
 import WardAxisPolicyTestSupport
+@testable import WardAxisPolicy
 
 private func port(_ value: UInt16) -> Observed<FlowPort?> {
     .known(FlowPort(value))
