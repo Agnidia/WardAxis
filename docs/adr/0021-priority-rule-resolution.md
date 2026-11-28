@@ -4,6 +4,8 @@
 
 Accepted on 2026-11-28 (NET-012, #18). Amends [ADR 0015](0015-policy-schema.md) D3.
 
+Amended on 2026-11-28 (#19): rules are sorted once per policy in a compiled snapshot. See [ADR 0022](0022-policy-snapshots.md) D1.
+
 ## Context
 
 Each rule criterion has an evaluator that returns a `MatchResult`, and `PolicyRule.applies(_:)` turns one result into a decision by action ([ADR 0016](0016-application-identity-matching.md) to [ADR 0020](0020-transport-port-matching.md)). Nothing joined every criterion of a rule or chose between two rules that both apply. ADR 0015 D3 fixed the direction (priority, then specificity, then rule identifier, then `defaultAction`) and left specificity to this issue.
@@ -70,14 +72,14 @@ A list is as broad as its broadest entry. An empty list bypassed validation and 
 - **Per-flow longest match.** Ranks the entry that matched this flow, as a router does. Two rules can then resolve differently for different flows, each evaluator must report which entry matched, and NET-015 explanations get harder. Rejected.
 - **Identifier before action, as ADR 0015 D3 first read.** Fewer steps. An allow can beat an equally ranked deny by name (R2). Rejected.
 - **Skip a component when one rule lacks its criterion.** Avoids ranking hosts over networks. The order is then not transitive, and the scan order picks the winner (R6). Rejected.
-- **Sort rules once per policy.** Resolution could stop at the first rule that applies. Nothing compiles a policy yet; NET-013 snapshots can add it without changing the order. Deferred.
+- **Sort rules once per policy.** Resolution could stop at the first rule that applies. Nothing compiles a policy yet; NET-013 snapshots can add it without changing the order. Deferred; done in [ADR 0022](0022-policy-snapshots.md) D1.
 
 ## Consequences
 
 - Per flow, resolution is one pass over at most 256 rules with no allocation; each rule evaluates its criteria with the bounds of ADR 0016 to ADR 0020.
 - `PolicyRule.applies(to:)` and `SecurityPolicy.resolve(_:)` are the only public decision APIs. The per-criterion helpers of ADR 0016 to ADR 0020 (`applicationApplies(to:)`, `hostApplies(to:)`, `networkApplies(to:)`, `transportApplies(to:port:)`) are internal: each checks one criterion, so a provider that called one could allow a flow that another criterion of the rule rules out.
 - A policy writer gets a deny on any full tie. To let an allow win, give it a higher priority or narrower criteria.
-- NET-013 can precompile the order; NET-014 reads `mode` around `resolve(_:)`; NET-015 extends `PolicyDecision`.
+- NET-013 precompiles the order ([ADR 0022](0022-policy-snapshots.md)); NET-014 reads `mode` around `resolve(_:)`; NET-015 extends `PolicyDecision`.
 
 ## Validation
 
