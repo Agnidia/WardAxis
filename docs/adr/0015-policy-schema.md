@@ -6,6 +6,8 @@ Accepted on 2026-11-27 (NET-007, #13).
 
 Amended on 2026-11-27 (NET-010, #16): D4 also refuses an IPv6 network inside `::ffff:0:0/96` in its hex spelling. See [D4](#d4-one-spelling-per-network-t3) and [ADR 0018](0018-cidr-network-matching.md) D1.
 
+Amended on 2026-11-28 (NET-012, #18): D3 puts a deny over an allow before the identifier and defines specificity. See [D3](#d3-resolution-order-t2) and [ADR 0021](0021-priority-rule-resolution.md).
+
 ## Context
 
 PRE-009 ([ADR 0011](0011-versioned-schemas.md)) put a first `SecurityPolicy` in `WardAxisCore`. Its rules run in array order, the first match wins, and a rule names only an application and destination hosts. The policy engine (NET-008 to NET-015) needs explicit priority, an enabled flag, an audit mode, networks, transport and ports. It must also live in its own pure package.
@@ -60,7 +62,7 @@ A list that is present must not be empty. Leaving a criterion out is the only wa
 
 ### D3: Resolution order (T2)
 
-A higher `priority` wins. Equal priorities fall to the more specific rule, then to the lower `identifier` in byte order. When no enabled rule matches, `defaultAction` decides. The rule identifier is the last tie-breaker, so it is unique (D2). NET-012 implements this order and defines specificity. The schema fixes the direction now, so no writer can depend on array order.
+A higher `priority` wins. Equal priorities fall to the more specific rule, then to a `deny` over an `allow`, then to the lower `identifier` in byte order. When no enabled rule matches, `defaultAction` decides. The rule identifier is the last tie-breaker, so it is unique (D2). [ADR 0021](0021-priority-rule-resolution.md) implements this order and defines specificity. The schema fixes the direction now, so no writer can depend on array order.
 
 ### D4: One spelling per network (T3)
 
@@ -97,4 +99,4 @@ No build has shipped, so this change redefines the body of `schemaVersion` 1 in 
 | `PolicyBoundsTests` (`WardAxisPolicy`) | Unit tests | Rule, host, network and port limits; empty lists; inclusive priority bounds; disabled rules validated; encoder refusal; a policy at every per-rule limit fits in one document | D2 |
 | `FieldRulesTests` (`WardAxisCore`) | Unit tests | Canonical networks accepted; host bits, leading zeros, prefix range, uppercase or long IPv6, zone, mapped IPv4 refused | D4 |
 | `ConfigurationSchemaTests` (`WardAxisManagement`) | Unit tests | A policy from a feed snapshot decodes; a wrong shape or unknown version is refused | D1 |
-| Code review of NET-012 | Review | The resolver implements D3 | D3 |
+| `RuleResolutionTests` (`WardAxisPolicy`) | Unit and seeded property tests | The resolver implements D3 ([ADR 0021](0021-priority-rule-resolution.md)) | D3 |

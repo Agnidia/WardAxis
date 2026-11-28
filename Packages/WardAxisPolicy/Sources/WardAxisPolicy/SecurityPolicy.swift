@@ -37,7 +37,7 @@ public struct SecurityPolicy: SchemaBody {
     public let defaultAction: PolicyAction
     
     /// Array order carries no meaning; precedence comes from ``PolicyRule/priority``
-    /// and the resolution order in ADR 0015 D3.
+    /// and the resolution order of ``resolve(_:)`` (ADR 0021 D1).
     public let rules: [PolicyRule]
     
     public init(identifier: String, revision: Int64, mode: PolicyMode, defaultAction: PolicyAction, rules: [PolicyRule]) {
