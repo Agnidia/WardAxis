@@ -15,10 +15,11 @@ public struct PolicySnapshot: Sendable {
     public let revision: Int64
     public let mode: PolicyMode
     public let defaultAction: PolicyAction
-
-    /// Enabled rules in the ADR 0021 D1 order: the first that applies wins.
+    
+    /// Enabled rules in the ADR 0021 D1 order. The first that applies is recorded; the
+    /// first not in audit that applies is enforced (ADR 0023 D5).
     let orderedRules: [PolicyRule]
-
+    
     /// The sort relies on validation: over unique identifiers the ADR 0021 D1
     /// order is total, so the first rule that applies is the one a full scan picks.
     public init(compiling policy: SecurityPolicy) throws(SchemaError) {
@@ -35,12 +36,35 @@ public struct PolicySnapshot: Sendable {
             .filter(\.enabled)
             .sorted { $0.outranks($1) }
     }
-
-    /// The same decision as ``SecurityPolicy/resolve(_:)``. ``mode`` is not read (NET-014).
-    public func resolve(_ flow: PolicyFlow) -> PolicyDecision {
-        guard let winner = orderedRules.first(where: { $0.applies(to: flow) }) else {
-            return PolicyDecision(action: defaultAction, ruleIdentifier: nil)
+    
+    /// Internal, so the store is the only decision path and reports every audit-only verdict
+    /// (ADR 0023 D1). One pass: it stops at the first rule not in audit that applies.
+    func decide(_ flow: PolicyFlow) -> PolicyVerdict {
+        var recorded: PolicyRule?
+        var enforced: PolicyRule?
+        for rule in orderedRules where rule.applies(to: flow) {
+            recorded = recorded ?? rule
+            if !rule.audit {
+                enforced = rule
+                break
+            }
         }
-        return PolicyDecision(action: winner.action, ruleIdentifier: winner.identifier)
+        return PolicyVerdict(
+            decision: decision(by: recorded),
+            enforcedDecision: decision(by: enforced),
+            mode: mode,
+            policyIdentifier: identifier,
+            revision: revision
+        )
+    }
+    
+    /// The same decision as ``SecurityPolicy/resolve(_:)``, audit rules included.
+    func resolve(_ flow: PolicyFlow) -> PolicyDecision {
+        decide(flow).decision
+    }
+    
+    private func decision(by rule: PolicyRule?) -> PolicyDecision {
+        rule.map { PolicyDecision(action: $0.action, ruleIdentifier: $0.identifier) }
+            ?? PolicyDecision(action: defaultAction, ruleIdentifier: nil)
     }
 }

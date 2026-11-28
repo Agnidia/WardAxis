@@ -16,17 +16,17 @@ public struct FlowAddress: Sendable, Hashable {
         case ipv4(UInt32)
         case ipv6(UInt128)
     }
-
+    
     public let value: Value
-
+    
     public init(ipv4: UInt32) {
         value = .ipv4(ipv4)
     }
-
+    
     public init(ipv6: UInt128) {
         value = Self.normalized(ipv6)
     }
-
+    
     /// Network byte order, as in `in_addr` and `in6_addr`. `nil` unless 4 or 16 bytes.
     public init?(bytes: some Collection<UInt8>) {
         switch bytes.count {
@@ -35,7 +35,7 @@ public struct FlowAddress: Sendable, Hashable {
         default: return nil
         }
     }
-
+    
     /// Parses an address as a provider reported it; see ``observed(reported:)``.
     public init?(reported: String) {
         guard let value = Self.parse(reported) else {
@@ -43,7 +43,7 @@ public struct FlowAddress: Sendable, Hashable {
         }
         self.value = value
     }
-
+    
     /// The observed address of a flow whose provider reported one as text.
     /// Anything that is not an unambiguous address, a host name included, is
     /// `unknown`, so it never escapes a deny (ADR 0018 D3, N4). A provider
@@ -52,7 +52,7 @@ public struct FlowAddress: Sendable, Hashable {
     public static func observed(reported: String) -> Observed<FlowAddress?> {
         FlowAddress(reported: reported).map { .known($0) } ?? .unknown
     }
-
+    
     /// The IPv4 address embedded in a NAT64 well-known-prefix address
     /// (`64:ff9b::/96`, RFC 6052). Whether the network translates it is not
     /// known here (ADR 0018 D2).
@@ -62,12 +62,12 @@ public struct FlowAddress: Sendable, Hashable {
         }
         return UInt32(truncatingIfNeeded: bits)
     }
-
+    
     // MARK: - Private
-
+    
     private static let ipv4MappedPrefix: UInt128 = 0xFFFF
     private static let nat64WellKnownPrefix: UInt128 = 0x0064FF9B << 64
-
+    
     private static func normalized(_ bits: UInt128) -> Value {
         bits >> 32 == ipv4MappedPrefix ? .ipv4(UInt32(truncatingIfNeeded: bits)) : .ipv6(bits)
     }
@@ -103,18 +103,18 @@ public struct FlowAddress: Sendable, Hashable {
         // ASCII only: a Unicode case map must not be what makes untrusted text parse.
         return ipv6Bits(ASCII.lowercased(text)).map(normalized)
     }
-
+    
     private static func ipv4Bits(_ canonical: some StringProtocol) -> UInt32 {
         canonical.split(separator: ".").compactMap { UInt32($0) }.reduce(0) { $0 << 8 | $1 }
     }
-
+    
     private static func isZone(_ zone: Substring) -> Bool {
         (1...PolicyLimits.maximumZoneLength).contains(zone.utf8.count) && zone.utf8.allSatisfy { byte in
             ASCII.lowercaseLetters.contains(byte) || ASCII.uppercaseLetters.contains(byte) || ASCII.digits.contains(byte)
                 || byte == UInt8(ascii: ".") || byte == UInt8(ascii: "_") || byte == UInt8(ascii: "-")
         }
     }
-
+    
     /// Any RFC 4291 §2.2 text form. A dotted IPv4 tail must be canonical, as
     /// a bare IPv4 address must, so `::ffff:010.0.0.1` cannot read as octal.
     private static func ipv6Bits(_ text: String) -> UInt128? {
@@ -171,9 +171,9 @@ public struct IPNetwork: Sendable, Hashable {
         case ipv4(UInt32, mask: UInt32)
         case ipv6(UInt128, mask: UInt128)
     }
-
+    
     private let base: Base
-
+    
     /// `nil` for a string that validation refuses (ADR 0018 N6).
     public init?(_ cidr: String) {
         guard let (bytes, prefixLength) = FieldRules.canonicalNetwork(cidr) else {
@@ -197,14 +197,14 @@ public struct IPNetwork: Sendable, Hashable {
         case .ipv6(_, let mask): 128 - mask.nonzeroBitCount
         }
     }
-
+    
     var isIPv4: Bool {
         if case .ipv4 = base {
             return true
         }
         return false
     }
-
+    
     /// An IPv4 network against a NAT64 well-known-prefix address is `unknown`:
     /// the flow reaches the embedded IPv4 host only where the network translates
     /// it, so a deny applies and an allow does not. An IPv6 network compares

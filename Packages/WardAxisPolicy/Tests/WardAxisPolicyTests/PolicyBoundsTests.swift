@@ -74,7 +74,7 @@ struct PolicyBoundsTests {
     
     @Test
     func `A disabled rule is validated like an enabled one`() {
-        let disabled = PolicyRule(identifier: "r", priority: 100, enabled: false, action: .allow, match: PolicyMatch())
+        let disabled = PolicyRule(identifier: "r", priority: 100, enabled: false, audit: false, action: .allow, match: PolicyMatch())
         #expect(throws: SchemaViolation(path: "$.body.rules[0].match", reason: .missingRequired)) {
             try Self.policy([disabled]).validate()
         }

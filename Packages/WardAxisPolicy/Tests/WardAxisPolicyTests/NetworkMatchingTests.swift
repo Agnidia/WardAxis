@@ -27,16 +27,16 @@ private func rule(_ action: PolicyAction, networks: [String]?, enabled: Bool = t
 @Suite("CIDR network matching")
 struct NetworkMatchingTests {
     // MARK: - Acceptance
-
+    
     @Test
     func `An IPv6 rule matches an address inside its prefix`() throws {
         let match = PolicyMatch(destinationNetworks: ["2001:db8::/32"])
         #expect(try match.evaluateNetwork(.known(address("2001:db8::1"))) == .match)
         #expect(try rule(.deny, networks: ["2001:db8::/32"]).networkApplies(to: .known(address("2001:db8::1"))))
     }
-
+    
     // MARK: - Boundaries
-
+    
     @Test(arguments: [
         ("192.0.2.0/24", "192.0.2.0", "192.0.2.255", "192.0.1.255", "192.0.3.0"),
         ("10.0.0.0/8", "10.0.0.0", "10.255.255.255", "9.255.255.255", "11.0.0.0"),
@@ -59,19 +59,19 @@ struct NetworkMatchingTests {
         #expect(try !network.contains(address(below)))
         #expect(try !network.contains(address(above)))
     }
-
+    
     @Test(arguments: ["0.0.0.0", "255.255.255.255", "192.0.2.1"])
     func `An IPv4 /0 contains every IPv4 address`(text: String) throws {
         #expect(try network("0.0.0.0/0").contains(address(text)))
     }
-
+    
     @Test(arguments: ["::", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", "2001:db8::1"])
     func `An IPv6 /0 contains every IPv6 address`(text: String) throws {
         #expect(try network("::/0").contains(address(text)))
     }
-
+    
     // MARK: - Families
-
+    
     @Test
     func `A rule of one family never matches an address of the other`() throws {
         #expect(try !network("::/0").contains(address("192.0.2.1")))
@@ -139,7 +139,7 @@ struct NetworkMatchingTests {
     }
     
     // MARK: - Reported addresses
-
+    
     @Test(arguments: [
         ("192.0.2.1", "192.0.2.1"),
         ("2001:DB8::1", "2001:db8::1"),
@@ -161,7 +161,7 @@ struct NetworkMatchingTests {
         #expect(try address(reported) == address(canonical))
         #expect(try FlowAddress.observed(reported: reported) == .known(address(canonical)))
     }
-
+    
     @Test(arguments: [
         "", " ", "0x7f.0.0.1", "127.1", "010.0.0.1", "192.000.2.1", "1.2.3.4.5", "256.0.0.1", "192.0.2.1 ", " 192.0.2.1",
         "[192.0.2.1]", "192.0.2.1%en0", "::1::", ":::", "1:2:3:4:5:6:7:8:9", "1:2:3:4:5:6:7", "1::2::3", ":1::", "1::2:",
@@ -173,7 +173,7 @@ struct NetworkMatchingTests {
         #expect(FlowAddress(reported: reported) == nil)
         #expect(FlowAddress.observed(reported: reported) == .unknown)
     }
-
+    
     @Test
     func `The longest legitimate spelling fits the input bound`() throws {
         let longest = "[2001:0db8:0000:0000:0000:0000:198.151.100.200%25abcdefghijklmnop]"
@@ -195,14 +195,14 @@ struct NetworkMatchingTests {
         #expect(try FlowAddress(bytes: [0x20, 0x01, 0x0D, 0xB8] + Array(repeating: 0, count: 11) + [1]) == address("2001:db8::1"))
         #expect(FlowAddress(ipv4: 0xC0000201) == FlowAddress(bytes: [192, 0, 2, 1]))
     }
-
+    
     @Test(arguments: [0, 1, 3, 5, 8, 15, 17, 32])
     func `Raw bytes of any other length are refused`(count: Int) {
         #expect(FlowAddress(bytes: Array(repeating: 0, count: count)) == nil)
     }
-
+    
     // MARK: - Unvalidated patterns
-
+    
     @Test(arguments: ["192.0.2.1/24", "10.0.0.0/33", "2001:db8::1/32", "2001:DB8::/32", "::/129", "garbage", "", "192.0.2.0", "0.0.0.0/00"])
     func `A pattern that bypassed validation fails closed by action`(pattern: String) throws {
         #expect(IPNetwork(pattern) == nil)
@@ -229,23 +229,23 @@ struct NetworkMatchingTests {
         let encoded = try JSONEncoder().encode(decoded)
         #expect(String(decoding: encoded, as: UTF8.self) == #"{"destinationNetworks":["192.0.2.0\/24"]}"#)
     }
-
+    
     // MARK: - Observed table
-
+    
     @Test
     func `One matching network of the list is enough`() throws {
         let match = PolicyMatch(destinationNetworks: ["198.51.100.0/24", "2001:db8::/32"])
         #expect(try match.evaluateNetwork(.known(address("2001:db8::5"))) == .match)
         #expect(try match.evaluateNetwork(.known(address("203.0.113.1"))) == .noMatch)
     }
-
+    
     @Test
     func `A flow without an address is no match and an unknown address is unknown`() {
         let match = PolicyMatch(destinationNetworks: ["192.0.2.0/24"])
         #expect(match.evaluateNetwork(.known(nil)) == .noMatch)
         #expect(match.evaluateNetwork(.unknown) == .unknown)
     }
-
+    
     @Test
     func `An unknown address applies a deny rule and never an allow rule`() {
         let networks = ["192.0.2.0/24"]
@@ -254,7 +254,7 @@ struct NetworkMatchingTests {
         #expect(!rule(.deny, networks: networks).networkApplies(to: .known(nil)))
         #expect(!rule(.allow, networks: networks).networkApplies(to: .known(nil)))
     }
-
+    
     @Test
     func `A known address applies a rule by containment, whatever the action`() throws {
         let inside = try address("192.0.2.9")
@@ -264,7 +264,7 @@ struct NetworkMatchingTests {
             #expect(!rule(action, networks: ["192.0.2.0/24"]).networkApplies(to: .known(outside)))
         }
     }
-
+    
     @Test
     func `A disabled rule never applies`() throws {
         let inside = try address("192.0.2.9")
@@ -274,7 +274,7 @@ struct NetworkMatchingTests {
             #expect(!disabled.networkApplies(to: .unknown))
         }
     }
-
+    
     @Test
     func `A rule without a network criterion applies to every flow`() throws {
         for observed: Observed<FlowAddress?> in try [.known(address("192.0.2.1")), .known(nil), .unknown] {
@@ -283,12 +283,12 @@ struct NetworkMatchingTests {
             #expect(rule(.deny, networks: nil).networkApplies(to: observed))
         }
     }
-
+    
     // MARK: - Properties
-
+    
     private static let seeds: [UInt64] = [1, 0x5EED, 0xDEADBEEF, 0x0123456789ABCDEF]
     private static let caseCount = 500
-
+    
     @Test(arguments: seeds)
     func `An IPv4 address lies in every network of its own prefixes and leaves it at the last prefix bit`(seed: UInt64) throws {
         var random = SeededGenerator(seed: seed)
@@ -305,7 +305,7 @@ struct NetworkMatchingTests {
             }
         }
     }
-
+    
     @Test(arguments: seeds)
     func `An IPv6 address lies in every network of its own prefixes and leaves it at the last prefix bit`(seed: UInt64) throws {
         var random = SeededGenerator(seed: seed)
@@ -326,7 +326,7 @@ struct NetworkMatchingTests {
             }
         }
     }
-
+    
     @Test(arguments: seeds)
     func `Canonical, expanded, uppercase and bracketed IPv6 spellings parse alike`(seed: UInt64) {
         var random = SeededGenerator(seed: seed)
@@ -348,7 +348,7 @@ struct NetworkMatchingTests {
             }
         }
     }
-
+    
     @Test(arguments: seeds)
     func `Arbitrary accepted input is the address the system parser reads`(seed: UInt64) {
         var random = SeededGenerator(seed: seed)

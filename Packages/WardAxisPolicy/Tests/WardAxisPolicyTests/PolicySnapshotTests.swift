@@ -39,7 +39,7 @@ private func publishedStore(revision: Int64 = 1) throws -> PolicySnapshotStore {
 @Suite("Compiled policy snapshots")
 struct PolicySnapshotTests {
     // MARK: - Last-known-good
-
+    
     @Test
     func `An invalid policy update keeps the previous snapshot active`() throws {
         let store = try publishedStore()
@@ -48,9 +48,9 @@ struct PolicySnapshotTests {
             try store.publish(invalid)
         }
         #expect(store.current?.revision == 1)
-        #expect(store.resolve(exampleFlow) == PolicyDecision(action: .allow, ruleIdentifier: "r1"))
+        #expect(store.decide(exampleFlow).decision == PolicyDecision(action: .allow, ruleIdentifier: "r1"))
     }
-
+    
     @Test(arguments: [
         "policy-duplicate-rule",
         "policy-priority-too-high",
@@ -73,7 +73,7 @@ struct PolicySnapshotTests {
         }
         #expect(store.current?.revision == 1)
     }
-
+    
     @Test
     func `A valid source update replaces the snapshot`() async throws {
         let store = try publishedStore()
@@ -81,9 +81,9 @@ struct PolicySnapshotTests {
         #expect(snapshot.identifier == "office-network")
         #expect(store.current?.revision == 7)
     }
-
+    
     // MARK: - Compile step
-
+    
     @Test
     func `Compilation refuses a policy that bypassed validation`() {
         let overLimit = (0...PolicyLimits.maximumRuleCount).map { PolicyRule.fixture(match: exampleHost, identifier: "r\($0)") }
@@ -104,14 +104,14 @@ struct PolicySnapshotTests {
             try PolicySnapshot(compiling: policy(revision: 0))
         }
     }
-
+    
     @Test
     func `The violation keeps its schema path`() {
         #expect(throws: SchemaError.invalid(SchemaViolation(path: "$.body.rules[1].identifier", reason: .duplicate))) {
             try PolicySnapshot(compiling: policy(revision: 1, rules: [.fixture(.deny, match: exampleHost), .fixture(.allow, match: exampleHost)]))
         }
     }
-
+    
     @Test
     func `Disabled rules are left out and the rest are in resolution order`() throws {
         let snapshot = try PolicySnapshot(compiling: policy(revision: 1, rules: [
@@ -124,7 +124,7 @@ struct PolicySnapshotTests {
         #expect(snapshot.orderedRules.map(\.identifier) == ["a", "b", "wide", "low"])
         #expect(snapshot.resolve(exampleFlow) == PolicyDecision(action: .deny, ruleIdentifier: "a"))
     }
-
+    
     @Test
     func `The snapshot decides like the decoded fixture policy`() throws {
         let decoded = try SchemaCodec.decode(SecurityPolicy.self, from: Fixture.data("policy.v1"))
@@ -141,9 +141,9 @@ struct PolicySnapshotTests {
         #expect(snapshot.mode == decoded.mode)
         #expect(snapshot.defaultAction == decoded.defaultAction)
     }
-
+    
     // MARK: - Replay
-
+    
     @Test(arguments: [Int64(1), 4, 5])
     func `A revision not above the active one is refused as stale`(offered: Int64) throws {
         let store = try publishedStore(revision: 5)
@@ -153,7 +153,7 @@ struct PolicySnapshotTests {
         #expect(store.current?.revision == 5)
         #expect(store.current?.defaultAction == .deny)
     }
-
+    
     @Test
     func `An older revision under another identifier is refused too`() throws {
         let store = try publishedStore(revision: 5)
@@ -162,33 +162,33 @@ struct PolicySnapshotTests {
         }
         #expect(store.current?.identifier == "p1")
     }
-
+    
     @Test
     func `A newer revision replaces the snapshot`() throws {
         let store = try publishedStore(revision: 5)
         try store.publish(policy(revision: 6, defaultAction: .allow, rules: [.fixture(.deny, match: exampleHost, identifier: "block")]))
         #expect(store.current?.revision == 6)
-        #expect(store.resolve(exampleFlow) == PolicyDecision(action: .deny, ruleIdentifier: "block"))
+        #expect(store.decide(exampleFlow).decision == PolicyDecision(action: .deny, ruleIdentifier: "block"))
     }
-
+    
     // MARK: - No snapshot
-
+    
     @Test
     func `A store with no snapshot denies every flow`() {
         let store = PolicySnapshotStore()
         #expect(store.current == nil)
-        #expect(store.resolve(exampleFlow) == PolicyDecision(action: .deny, ruleIdentifier: nil))
-        #expect(store.resolve(PolicyFlow()) == PolicyDecision(action: .deny, ruleIdentifier: nil))
+        #expect(store.decide(exampleFlow).decision == PolicyDecision(action: .deny, ruleIdentifier: nil))
+        #expect(store.decide(PolicyFlow()).decision == PolicyDecision(action: .deny, ruleIdentifier: nil))
     }
-
+    
     @Test
     func `A store built with an initial snapshot decides by it`() throws {
         let store = try PolicySnapshotStore(initial: PolicySnapshot(compiling: policy(revision: 3)))
-        #expect(store.resolve(exampleFlow) == PolicyDecision(action: .allow, ruleIdentifier: "r1"))
+        #expect(store.decide(exampleFlow).decision == PolicyDecision(action: .allow, ruleIdentifier: "r1"))
     }
-
+    
     // MARK: - Atomic replacement
-
+    
     @Test
     func `A snapshot a reader holds keeps its decision after a newer publish`() throws {
         let store = try publishedStore()
@@ -196,11 +196,11 @@ struct PolicySnapshotTests {
         try store.publish(policy(revision: 2, rules: [.fixture(.deny, match: exampleHost, identifier: "block")]))
         #expect(held.revision == 1)
         #expect(held.resolve(exampleFlow) == PolicyDecision(action: .allow, ruleIdentifier: "r1"))
-        #expect(store.resolve(exampleFlow) == PolicyDecision(action: .deny, ruleIdentifier: "block"))
+        #expect(store.decide(exampleFlow).decision == PolicyDecision(action: .deny, ruleIdentifier: "block"))
     }
-
+    
     static let revisionCount: Int64 = 64
-
+    
     /// Each revision carries its number in every field, so a torn snapshot would mix two numbers.
     private static func tagged(_ revision: Int64) -> SecurityPolicy {
         policy(
@@ -210,13 +210,13 @@ struct PolicySnapshotTests {
             rules: [.fixture(.deny, match: exampleHost, identifier: "r\(revision)")]
         )
     }
-
+    
     private static func isWhole(_ snapshot: PolicySnapshot) -> Bool {
         snapshot.identifier == "p\(snapshot.revision)"
             && snapshot.defaultAction == (snapshot.revision.isMultiple(of: 2) ? .allow : .deny)
             && snapshot.orderedRules.map(\.identifier) == ["r\(snapshot.revision)"]
     }
-
+    
     @Test(arguments: [UInt64(1), 7, 42])
     func `Concurrent publishes and reads see only whole snapshots and end on the newest`(seed: UInt64) async {
         var random = SeededGenerator(seed: seed)

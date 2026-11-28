@@ -12,7 +12,7 @@ import WardAxisCore
 /// Holds schema paths and revisions only, so it is safe to log with `privacy: .public`.
 public enum PolicyPublishError: Error, Sendable, Equatable {
     case invalid(SchemaError)
-
+    
     /// Not newer than the active snapshot: a replay or a rollback (ADR 0022 D3).
     case stale(activeRevision: Int64, offeredRevision: Int64)
 }
@@ -21,21 +21,39 @@ public enum PolicyPublishError: Error, Sendable, Equatable {
 /// A lock, not an actor: a provider decides a flow in a synchronous callback that must not wait (TB10).
 public final class PolicySnapshotStore: Sendable {
     private let active: Mutex<PolicySnapshot?>
-
-    public init(initial: PolicySnapshot? = nil) {
+    private let onAuditOnly: (@Sendable (PolicyVerdict) -> Void)?
+    
+    /// `onAuditOnly` runs synchronously on the decision path, outside the lock, for each
+    /// ``PolicyVerdict/isAuditOnly`` verdict. It must not block or do I/O (TB10, ADR 0023 D2).
+    public init(initial: PolicySnapshot? = nil, onAuditOnly: (@Sendable (PolicyVerdict) -> Void)? = nil) {
         active = Mutex(initial)
+        self.onAuditOnly = onAuditOnly
     }
-
-    /// Read once per flow and keep the value, so one flow never sees two policies.
+    
+    /// For inspection only; a flow is decided through ``decide(_:)``, which reports audit-only verdicts.
     public var current: PolicySnapshot? {
         active.withLock { $0 }
     }
-
-    /// Denies every flow until the first valid policy, so a missing policy never allows (ADR 0022 D4).
-    public func resolve(_ flow: PolicyFlow) -> PolicyDecision {
-        current?.resolve(flow) ?? PolicyDecision(action: .deny, ruleIdentifier: nil)
+    
+    /// Denies every flow in enforce mode until the first valid policy, so neither a
+    /// missing policy nor audit mode without one ever allows (ADR 0022 D4, ADR 0023 D3).
+    /// Reads ``current`` once, so one call never sees two policies.
+    public func decide(_ flow: PolicyFlow) -> PolicyVerdict {
+        let verdict = current?.decide(flow) ?? Self.noSnapshotVerdict
+        if verdict.isAuditOnly {
+            onAuditOnly?(verdict)
+        }
+        return verdict
     }
-
+    
+    private static let noSnapshotVerdict = PolicyVerdict(
+        decision: PolicyDecision(action: .deny, ruleIdentifier: nil),
+        enforcedDecision: PolicyDecision(action: .deny, ruleIdentifier: nil),
+        mode: .enforce,
+        policyIdentifier: nil,
+        revision: nil
+    )
+    
     /// On any refusal the active snapshot stays (ADR 0022 D2). A revision not above
     /// the active one is refused whatever the identifier, so a replay cannot roll back (D3).
     @discardableResult
@@ -59,7 +77,7 @@ public final class PolicySnapshotStore: Sendable {
         }
         return snapshot
     }
-
+    
     /// A refusal by the source keeps the active snapshot, as ``PolicySourceProtocol`` requires.
     @discardableResult
     public func publish(from source: some PolicySourceProtocol) async throws(PolicyPublishError) -> PolicySnapshot {

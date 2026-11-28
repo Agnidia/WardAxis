@@ -41,9 +41,10 @@ private func rule(
     _ action: PolicyAction,
     priority: Int = 100,
     enabled: Bool = true,
+    audit: Bool = false,
     _ match: PolicyMatch
 ) -> PolicyRule {
-    .fixture(action, match: match, enabled: enabled, identifier: identifier, priority: priority)
+    .fixture(action, match: match, enabled: enabled, audit: audit, identifier: identifier, priority: priority)
 }
 
 private func policy(_ rules: [PolicyRule], defaultAction: PolicyAction = .allow) -> SecurityPolicy {
@@ -359,6 +360,9 @@ struct RuleResolutionTests {
             #expect(shuffled == expected, "seed \(seed), case \(index)")
             // The snapshot stops at the first rule of its sorted order; it must agree with the full scan.
             #expect((try? PolicySnapshot(compiling: policy(rules)).resolve(candidate)) == expected, "seed \(seed), case \(index)")
+            // Enforcement must decide as if the audit rules were absent (ADR 0023 D5).
+            let enforced = policy(rules.filter { !$0.audit }).resolve(candidate)
+            #expect((try? PolicySnapshot(compiling: policy(rules)).decide(candidate).enforcedDecision) == enforced, "seed \(seed), case \(index)")
             
             let applicable = rules.filter { $0.applies(to: candidate) }
             guard let identifier = expected.ruleIdentifier else {
@@ -394,6 +398,7 @@ struct RuleResolutionTests {
                 random.nextBool() ? .deny : .allow,
                 priority: [0, 10, 10, 20][random.next(below: 4)],
                 enabled: random.next(below: 5) != 0,
+                audit: random.next(below: 4) == 0,
                 matchPool[random.next(below: matchPool.count)]
             )
         }

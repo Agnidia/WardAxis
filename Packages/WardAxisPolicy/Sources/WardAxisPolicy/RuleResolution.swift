@@ -17,7 +17,7 @@ public struct PolicyFlow: Sendable, Hashable {
     public let address: Observed<FlowAddress?>
     public let transport: Observed<TransportProtocol?>
     public let port: Observed<FlowPort?>
-
+    
     public init(
         application: FlowApplication = .unknown,
         host: Observed<FlowHost?> = .unknown,
@@ -33,14 +33,14 @@ public struct PolicyFlow: Sendable, Hashable {
     }
 }
 
-/// The outcome of ``SecurityPolicy/resolve(_:)`` for one flow.
+/// What a policy decides for one flow; read it from ``PolicyVerdict``.
 public struct PolicyDecision: Sendable, Hashable {
     public let action: PolicyAction
-
-    /// The rule that decided, or `nil` when no rule applied and
-    /// ``SecurityPolicy/defaultAction`` decided.
+    
+    /// The rule that decided, or `nil` when ``SecurityPolicy/defaultAction`` decided
+    /// or no policy was active (``PolicyVerdict/revision`` is `nil` then).
     public let ruleIdentifier: String?
-
+    
     public init(action: PolicyAction, ruleIdentifier: String?) {
         self.action = action
         self.ruleIdentifier = ruleIdentifier
@@ -59,26 +59,26 @@ struct RuleSpecificity: Sendable, Hashable, Comparable {
     /// more. A criterion at the broadest value of its component counts as none,
     /// so a criterion that excludes nothing cannot outrank a narrower rule.
     let criteriaCount: Int
-
+    
     /// 0 when absent, 1 when an entry bypassed validation, `1 + labels` for the
     /// broadest wildcard, ``exactHostRank`` when every entry is an exact name.
     let hostRank: Int
-
+    
     /// Address bits after the prefix of the broadest network; fewer is narrower.
     let networkHostBits: Int
-
+    
     /// Ports the ranges cover together, overlaps counted once; fewer is narrower.
     let portCount: Int
-
+    
     /// Above any wildcard: a host name has at most 127 labels.
     static let exactHostRank = 256
-
+    
     private static let bypassedHostRank = 1
     private static let broadestNetworkHostBits = 128
     private static let absentNetworkHostBits = broadestNetworkHostBits + 1
     private static let maximumPortCount = 65_535
     private static let absentPortCount = maximumPortCount + 1
-
+    
     init(
         application: ApplicationMatcher?,
         hosts: CompiledHosts?,
@@ -98,12 +98,12 @@ struct RuleSpecificity: Sendable, Hashable, Comparable {
             ports != nil && portCount != Self.maximumPortCount
         ].count(where: \.self)
     }
-
+    
     static func < (lhs: Self, rhs: Self) -> Bool {
         (lhs.criteriaCount, lhs.hostRank, -lhs.networkHostBits, -lhs.portCount)
             < (rhs.criteriaCount, rhs.hostRank, -rhs.networkHostBits, -rhs.portCount)
     }
-
+    
     private static func hostRank(_ hosts: CompiledHosts) -> Int {
         guard !hosts.hasInvalid, !hosts.patterns.isEmpty else {
             return bypassedHostRank
@@ -114,12 +114,12 @@ struct RuleSpecificity: Sendable, Hashable, Comparable {
             .map { 1 + $0.utf8.count(where: { $0 == UInt8(ascii: ".") }) }
         return wildcardRanks.min() ?? exactHostRank
     }
-
+    
     private static func networkHostBits(_ networks: [IPNetwork?]) -> Int {
         // An entry that bypassed validation could cover anything, so it ranks as `/0` IPv6.
         networks.map { $0?.hostBits ?? broadestNetworkHostBits }.max() ?? broadestNetworkHostBits
     }
-
+    
     /// Both `/0` networks, an entry that bypassed validation, or an empty list.
     private static func coversEveryAddress(_ networks: [IPNetwork?]) -> Bool {
         guard !networks.isEmpty, !networks.contains(nil) else {
@@ -128,7 +128,7 @@ struct RuleSpecificity: Sendable, Hashable, Comparable {
         let everyFamily = networks.compactMap(\.self).filter { $0.hostBits == ($0.isIPv4 ? 32 : 128) }
         return everyFamily.contains(where: \.isIPv4) && everyFamily.contains { !$0.isIPv4 }
     }
-
+    
     private static func portCount(_ ranges: [PortRange]) -> Int {
         // An invalid range could hold any `Int`, and an empty list bypassed validation: both count as every port.
         guard !ranges.isEmpty, ranges.allSatisfy(\.isValid) else {
@@ -144,7 +144,7 @@ struct RuleSpecificity: Sendable, Hashable, Comparable {
     }
 }
 
-public extension PolicyRule {
+extension PolicyRule {
     /// Whether every criterion of this rule lets it apply to `flow`. The
     /// criteria are joined with `MatchResult.and`, so a known contradiction in
     /// one field decides over an unknown field in another (ADR 0020 D4), and the
@@ -166,12 +166,12 @@ public extension PolicyRule {
                 .and(match.evaluateHost(flow.host))
         )
     }
-
+    
     /// The resolution order of ADR 0021 D1: higher priority, then the more
     /// specific rule, then a deny over an allow, then the lower identifier in
     /// byte order. Only two rules with equal identifiers and equal actions tie,
     /// and then either decides the same way.
-    internal func outranks(_ other: PolicyRule) -> Bool {
+    func outranks(_ other: PolicyRule) -> Bool {
         if rankedPriority != other.rankedPriority {
             return rankedPriority > other.rankedPriority
         }
@@ -183,7 +183,7 @@ public extension PolicyRule {
         }
         return identifier.utf8.lexicographicallyPrecedes(other.identifier.utf8)
     }
-
+    
     /// A deny that bypassed validation ranks at the nearest bound of the range,
     /// so it neither wraps nor outranks a valid rule by more than the range allows.
     private var rankedPriority: Int {
@@ -191,14 +191,15 @@ public extension PolicyRule {
     }
 }
 
-public extension SecurityPolicy {
+extension SecurityPolicy {
     /// The decision for one flow (ADR 0021). Array order carries no meaning:
     /// every permutation of ``rules`` gives the same decision (R1).
     ///
     /// One pass over at most ``PolicyLimits/maximumRuleCount`` rules with no
     /// allocation; specificity is computed once per rule, when the policy is
     /// built (R5). A policy over the limit bypassed validation and is denied
-    /// without a scan. ``mode`` is not read here; audit mode belongs to NET-014.
+    /// without a scan. Audit rules are included and ``mode`` is not read, so this is
+    /// the recorded decision only; internal, so nothing enforces it (ADR 0023 D1).
     func resolve(_ flow: PolicyFlow) -> PolicyDecision {
         guard rules.count <= PolicyLimits.maximumRuleCount else {
             return PolicyDecision(action: .deny, ruleIdentifier: nil)

@@ -1,0 +1,36 @@
+{
+  "schema": "wardaxis.security-policy",
+  "schemaVersion": 1,
+  "body": {
+    "identifier": "office-network",
+    "revision": 8,
+    "mode": "enforce",
+    "defaultAction": "allow",
+    "rules": [
+      {
+        "identifier": "trial-block-cdn",
+        "priority": 500,
+        "enabled": true,
+        "audit": true,
+        "action": "deny",
+        "match": {
+          "destinationHosts": [
+            "*.cdn.example.net"
+          ]
+        }
+      },
+      {
+        "identifier": "block-tracker",
+        "priority": 900,
+        "enabled": true,
+        "audit": false,
+        "action": "deny",
+        "match": {
+          "destinationHosts": [
+            "tracker.example.net"
+          ]
+        }
+      }
+    ]
+  }
+}

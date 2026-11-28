@@ -12,11 +12,11 @@ import WardAxisCore
 /// so a provider value can never be out of range (ADR 0020 D1).
 public struct FlowPort: Sendable, Hashable {
     public let value: UInt16
-
+    
     public init(_ value: UInt16) {
         self.value = value
     }
-
+    
     /// Canonical decimal only: ASCII digits, no sign, no space, no leading zero
     /// except `"0"`. A component that reads `053` as octal or skips a leading
     /// `+` must never see a different port than the policy does (ADR 0020 P4).
@@ -32,7 +32,7 @@ public struct FlowPort: Sendable, Hashable {
         }
         self.value = value
     }
-
+    
     /// The observed port of a flow whose provider reported one as text. Text
     /// that is not one canonical port is `unknown`, so it never escapes a deny.
     /// A provider reports `.known(nil)` for a flow that has no port, such as ICMP.
@@ -64,7 +64,7 @@ public extension PolicyMatch {
         }
         return transport.evaluate { $0 == expected ? .match : .noMatch }
     }
-
+    
     /// The port criterion against one flow. A rule without the criterion matches.
     /// The criterion is independent of ``transport``: a ports-only rule covers
     /// TCP and UDP alike.

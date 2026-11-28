@@ -13,7 +13,7 @@ public enum PolicyMode: String, Sendable, Hashable, Codable {
     /// Decisions are applied to flows.
     case enforce
     
-    /// Decisions are evaluated and reported but never applied (NET-014).
+    /// Decisions are evaluated and reported but never applied; every flow is allowed (ADR 0023).
     case audit
 }
 
@@ -37,7 +37,7 @@ public struct SecurityPolicy: SchemaBody {
     public let defaultAction: PolicyAction
     
     /// Array order carries no meaning; precedence comes from ``PolicyRule/priority``
-    /// and the resolution order of ``resolve(_:)`` (ADR 0021 D1).
+    /// and the resolution order of ADR 0021 D1.
     public let rules: [PolicyRule]
     
     public init(identifier: String, revision: Int64, mode: PolicyMode, defaultAction: PolicyAction, rules: [PolicyRule]) {

@@ -8,6 +8,8 @@ Amended on 2026-11-27 (NET-010, #16): D4 also refuses an IPv6 network inside `::
 
 Amended on 2026-11-28 (NET-012, #18): D3 puts a deny over an allow before the identifier and defines specificity. See [D3](#d3-resolution-order-t2) and [ADR 0021](0021-priority-rule-resolution.md).
 
+Amended on 2026-11-28 (NET-014, #20): D2 adds the required rule field `audit`. See [D2](#d2-the-fields-of-a-policy-t1-t4-t5) and [ADR 0023](0023-audit-only-mode.md) D4.
+
 ## Context
 
 PRE-009 ([ADR 0011](0011-versioned-schemas.md)) put a first `SecurityPolicy` in `WardAxisCore`. Its rules run in array order, the first match wins, and a rule names only an application and destination hosts. The policy engine (NET-008 to NET-015) needs explicit priority, an enabled flag, an audit mode, networks, transport and ports. It must also live in its own pure package.
@@ -51,6 +53,7 @@ Trust boundary: TB4 (device and management server) today. TB2 and TB10 use the s
 | `rules` | At most 256, unique `identifier`. Array order carries no meaning |
 | `priority` | Required integer in `0...10_000` |
 | `enabled` | Required. A disabled rule never matches, but it is validated like every other rule |
+| `audit` | Required boolean. An audit rule changes only the recorded decision; enforcement resolves as if it were absent ([ADR 0023](0023-audit-only-mode.md) D4, D5) |
 | `match` | Required. Names at least one criterion. An absent criterion matches anything; within a list, one element must match |
 | `match.application` | `ApplicationMatcher` (ADR 0011 D3), with an optional `bundleIdentifier` ([ADR 0016](0016-application-identity-matching.md) D1) |
 | `match.destinationHosts` | Host names or `*.` patterns (ADR 0011 D3), 1 to 64, no duplicates |
@@ -88,7 +91,7 @@ No build has shipped, so this change redefines the body of `schemaVersion` 1 in 
 - `FieldRules`, `SchemaPath`, `ApplicationMatcher.validate(at:)` and `SchemaCodec.requireCodec(_:)` are public API of `WardAxisCore`. Each is a pure check or a path builder and holds no state.
 - `0.0.0.0/0` and `::/0` pass validation. They are valid "all IPv4" and "all IPv6" criteria; review of the policy content catches a misuse, not the schema.
 - A public-suffix wildcard (`*.co.uk`) still passes (ADR 0011 known gap, still open after [ADR 0017](0017-host-name-matching.md)).
-- Audit mode is data only here. NET-014 defines what an audit decision reports.
+- Audit mode is data only here. NET-014 defines what an audit decision reports ([ADR 0023](0023-audit-only-mode.md)).
 - The Xcode project references `WardAxisPolicy` as a local package, so it shows in the navigator, but no target links it yet. A target links its product when it first imports it.
 
 ## Validation

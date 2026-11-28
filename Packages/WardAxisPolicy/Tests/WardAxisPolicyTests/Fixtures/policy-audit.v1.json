@@ -11,6 +11,7 @@
         "identifier": "browser-web",
         "priority": 100,
         "enabled": true,
+        "audit": false,
         "action": "allow",
         "match": {
           "application": {
@@ -39,6 +40,7 @@
         "identifier": "system-curl",
         "priority": 50,
         "enabled": true,
+        "audit": false,
         "action": "allow",
         "match": {
           "application": {
@@ -51,6 +53,7 @@
         "identifier": "block-tracker",
         "priority": 900,
         "enabled": true,
+        "audit": false,
         "action": "deny",
         "match": {
           "destinationHosts": [
@@ -62,6 +65,7 @@
         "identifier": "block-test-networks",
         "priority": 800,
         "enabled": false,
+        "audit": false,
         "action": "deny",
         "match": {
           "destinationNetworks": [

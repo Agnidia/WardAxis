@@ -21,13 +21,18 @@ public struct PolicyRule: Sendable, Hashable, Codable {
     /// enabling it later cannot introduce a rule that was never checked.
     public let enabled: Bool
     
+    /// Required, so a reader never guesses whether a rule is enforced. An audit rule
+    /// changes only the recorded decision: enforcement resolves as if it were absent (ADR 0023 D5).
+    public let audit: Bool
+    
     public let action: PolicyAction
     public let match: PolicyMatch
     
-    public init(identifier: String, priority: Int, enabled: Bool, action: PolicyAction, match: PolicyMatch) {
+    public init(identifier: String, priority: Int, enabled: Bool, audit: Bool, action: PolicyAction, match: PolicyMatch) {
         self.identifier = identifier
         self.priority = priority
         self.enabled = enabled
+        self.audit = audit
         self.action = action
         self.match = match
     }

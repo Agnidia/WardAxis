@@ -53,7 +53,7 @@ struct HostMatchingTests {
         #expect(try !host("www.example.test").matches(pattern))
         #expect(try !host("example.test").matches(pattern))
     }
-
+    
     @Test(arguments: ["EXAMPLE.TEST", "*", "example.test.", "exa mple.test", ""])
     func `A pattern that bypassed validation fails closed by action`(pattern: String) throws {
         let match = PolicyMatch(destinationHosts: [pattern])
@@ -62,7 +62,7 @@ struct HostMatchingTests {
         #expect(try !rule(.allow, hosts: [pattern]).hostApplies(to: .known(host("example.test"))))
         #expect(match.evaluateHost(.known(nil)) == .noMatch)
     }
-
+    
     @Test
     func `A valid host pattern that matches still decides next to one that bypassed validation`() throws {
         let match = PolicyMatch(destinationHosts: ["EXAMPLE.TEST", "*.other.test"])

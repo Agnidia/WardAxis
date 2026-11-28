@@ -6,6 +6,8 @@ Accepted on 2026-11-28 (NET-012, #18). Amends [ADR 0015](0015-policy-schema.md) 
 
 Amended on 2026-11-28 (#19): rules are sorted once per policy in a compiled snapshot. See [ADR 0022](0022-policy-snapshots.md) D1.
 
+Amended on 2026-11-28 (NET-014, #20): `SecurityPolicy.resolve(_:)` and `PolicyRule.applies(to:)` are internal; a flow is decided through `PolicySnapshotStore.decide(_:)`. See [ADR 0023](0023-audit-only-mode.md) D1.
+
 ## Context
 
 Each rule criterion has an evaluator that returns a `MatchResult`, and `PolicyRule.applies(_:)` turns one result into a decision by action ([ADR 0016](0016-application-identity-matching.md) to [ADR 0020](0020-transport-port-matching.md)). Nothing joined every criterion of a rule or chose between two rules that both apply. ADR 0015 D3 fixed the direction (priority, then specificity, then rule identifier, then `defaultAction`) and left specificity to this issue.
@@ -42,7 +44,7 @@ Trust boundary: TB10 (network flows and NE providers). The policy data crosses T
 
 When no rule applies, `defaultAction` decides. Step 3 is new. It replaces "lower identifier" as the first tie-breaker after specificity, so a naming convention can never turn a conflict into an allow. The order is total, and the scan is one pass, so every permutation of `rules` gives the same decision.
 
-`PolicyRule.applies(to:)` joins the transport, port, application, network and host criteria with `MatchResult.and`, cheapest first. It then applies the joined result by action once (R4). `mode` is not read; audit is NET-014.
+`PolicyRule.applies(to:)` joins the transport, port, application, network and host criteria with `MatchResult.and`, cheapest first. It then applies the joined result by action once (R4). `mode` is not read; audit mode is applied around the snapshot decision ([ADR 0023](0023-audit-only-mode.md)).
 
 ### D2: Specificity is a static tuple per rule (R5, R6)
 
@@ -77,9 +79,9 @@ A list is as broad as its broadest entry. An empty list bypassed validation and 
 ## Consequences
 
 - Per flow, resolution is one pass over at most 256 rules with no allocation; each rule evaluates its criteria with the bounds of ADR 0016 to ADR 0020.
-- `PolicyRule.applies(to:)` and `SecurityPolicy.resolve(_:)` are the only public decision APIs. The per-criterion helpers of ADR 0016 to ADR 0020 (`applicationApplies(to:)`, `hostApplies(to:)`, `networkApplies(to:)`, `transportApplies(to:port:)`) are internal: each checks one criterion, so a provider that called one could allow a flow that another criterion of the rule rules out.
+- `PolicySnapshotStore.decide(_:)` is the only public decision API ([ADR 0023](0023-audit-only-mode.md) D1); `PolicyRule.applies(to:)` and `SecurityPolicy.resolve(_:)` are internal. The per-criterion helpers of ADR 0016 to ADR 0020 (`applicationApplies(to:)`, `hostApplies(to:)`, `networkApplies(to:)`, `transportApplies(to:port:)`) are internal: each checks one criterion, so a provider that called one could allow a flow that another criterion of the rule rules out.
 - A policy writer gets a deny on any full tie. To let an allow win, give it a higher priority or narrower criteria.
-- NET-013 precompiles the order ([ADR 0022](0022-policy-snapshots.md)); NET-014 reads `mode` around `resolve(_:)`; NET-015 extends `PolicyDecision`.
+- NET-013 precompiles the order ([ADR 0022](0022-policy-snapshots.md)); NET-014 reads `mode` around the snapshot decision ([ADR 0023](0023-audit-only-mode.md)); NET-015 extends `PolicyDecision`.
 
 ## Validation
 
