@@ -27,7 +27,7 @@ public struct SecurityPolicy: SchemaBody {
     
     public let identifier: String
     
-    /// Grows with every change the issuer makes, so a consumer can refuse a replayed older policy.
+    /// Grows with every change the issuer makes; ``PolicySnapshotStore`` refuses one not above the active revision.
     public let revision: Int64
     
     /// Required, so a reader never guesses between enforcing and only reporting.

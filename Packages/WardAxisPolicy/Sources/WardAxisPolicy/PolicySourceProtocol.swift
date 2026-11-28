@@ -11,6 +11,6 @@ import WardAxisCore
 /// Supplies the policy that a component enforces.
 public protocol PolicySourceProtocol: Sendable {
     /// The current policy, decoded through ``SchemaCodec``. A refusal leaves
-    /// the caller on its last good policy.
+    /// the caller on its last good policy (``PolicySnapshotStore/publish(from:)``).
     func currentPolicy() async throws(SchemaError) -> SecurityPolicy
 }

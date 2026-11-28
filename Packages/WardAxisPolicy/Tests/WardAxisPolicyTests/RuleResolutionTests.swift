@@ -66,7 +66,7 @@ private let anyHost = PolicyMatch(destinationHosts: ["*.example.test"])
 @Suite("Priority-based rule resolution")
 struct RuleResolutionTests {
     // MARK: - Acceptance
-
+    
     @Test(arguments: [PolicyAction.deny, .allow])
     func `The higher priority decides between two conflicting rules, every time`(winner: PolicyAction) {
         let loser: PolicyAction = winner == .deny ? .allow : .deny
@@ -75,28 +75,28 @@ struct RuleResolutionTests {
             #expect(resolve(rules) == decided(by: "high", winner))
         }
     }
-
+    
     @Test
     func `Priority decides before specificity`() {
         let narrow = rule("narrow", .deny, priority: 10, PolicyMatch(application: browser, destinationHosts: ["www.example.test"], transport: .tcp))
         let broad = rule("broad", .allow, priority: 11, anyHost)
         #expect(resolve([narrow, broad]) == decided(by: "broad", .allow))
     }
-
+    
     @Test
     func `The bounds of the priority range order like any other value`() {
         let rules = [rule("min", .deny, priority: 0, anyHost), rule("max", .allow, priority: 10_000, anyHost)]
         #expect(resolve(rules) == decided(by: "max", .allow))
     }
-
+    
     // MARK: - Specificity
-
+    
     @Test
     func `More named criteria are more specific`() {
         let rules = [rule("a", .deny, anyHost), rule("b", .allow, PolicyMatch(destinationHosts: ["*.example.test"], transport: .tcp))]
         #expect(resolve(rules) == decided(by: "b", .allow))
     }
-
+    
     @Test
     func `A bundle identifier counts as one more criterion`() {
         let pinned = ApplicationMatcher(
@@ -108,27 +108,27 @@ struct RuleResolutionTests {
         let rules = [rule("a", .deny, PolicyMatch(application: browser)), rule("b", .allow, PolicyMatch(application: pinned))]
         #expect(resolve(rules) == decided(by: "b", .allow))
     }
-
+    
     @Test
     func `An exact host is more specific than a wildcard`() {
         let rules = [rule("a", .deny, anyHost), rule("b", .allow, PolicyMatch(destinationHosts: ["www.example.test"]))]
         #expect(resolve(rules) == decided(by: "b", .allow))
     }
-
+    
     @Test
     func `A wildcard with more labels is more specific`() {
         let deep = PolicyMatch(destinationHosts: ["*.eu.example.test"])
         let rules = [rule("a", .deny, anyHost), rule("b", .allow, deep)]
         #expect(resolve(rules, flow(host: "www.eu.example.test")) == decided(by: "b", .allow))
     }
-
+    
     @Test
     func `The broadest host of a list decides its rank`() {
         let mixed = PolicyMatch(destinationHosts: ["www.example.test", "*.example.test"])
         let rules = [rule("a", .allow, mixed), rule("b", .deny, PolicyMatch(destinationHosts: ["www.example.test"]))]
         #expect(resolve(rules) == decided(by: "b", .deny))
     }
-
+    
     @Test
     func `A longer prefix is more specific`() {
         let rules = [
@@ -137,7 +137,7 @@ struct RuleResolutionTests {
         ]
         #expect(resolve(rules) == decided(by: "b", .allow))
     }
-
+    
     @Test
     func `An IPv4 host network ranks with an IPv6 host network`() {
         let rules = [
@@ -147,7 +147,7 @@ struct RuleResolutionTests {
         // Equal specificity and action, so the lower identifier decides.
         #expect(resolve(rules) == decided(by: "a", .allow))
     }
-
+    
     @Test
     func `The broadest network of a list decides its rank`() {
         let rules = [
@@ -156,7 +156,7 @@ struct RuleResolutionTests {
         ]
         #expect(resolve(rules) == decided(by: "b", .deny))
     }
-
+    
     @Test
     func `Fewer covered ports are more specific`() {
         let rules = [
@@ -165,7 +165,7 @@ struct RuleResolutionTests {
         ]
         #expect(resolve(rules) == decided(by: "b", .allow))
     }
-
+    
     @Test
     func `Overlapping port ranges count each port once`() {
         let rules = [
@@ -178,7 +178,7 @@ struct RuleResolutionTests {
         // 20 ports each: a full tie, so the deny decides.
         #expect(resolve([adjacent, single], flow(port: 5)) == decided(by: "single", .deny))
     }
-
+    
     @Test
     func `A criterion that excludes nothing earns no specificity`() {
         let deny = rule("deny", .deny, PolicyMatch(destinationHosts: ["www.example.test"]))
@@ -190,7 +190,7 @@ struct RuleResolutionTests {
         let ipv4Only = rule("allow", .allow, PolicyMatch(destinationHosts: ["*.example.test"], destinationNetworks: ["0.0.0.0/0"]))
         #expect(resolve([deny, ipv4Only]) == decided(by: "allow", .allow))
     }
-
+    
     @Test
     func `The criteria are ranked in the order application, host, network, ports`() {
         let hostRule = rule("a", .allow, PolicyMatch(destinationHosts: ["www.example.test"]))
@@ -199,45 +199,45 @@ struct RuleResolutionTests {
         #expect(resolve([networkRule, hostRule, portRule]) == decided(by: "a", .allow))
         #expect(resolve([portRule, networkRule]) == decided(by: "b", .deny))
     }
-
+    
     // MARK: - Ties
-
+    
     @Test
     func `A deny wins over an allow of equal priority and specificity`() {
         let rules = [rule("a", .allow, anyHost), rule("z", .deny, anyHost)]
         #expect(resolve(rules) == decided(by: "z", .deny))
     }
-
+    
     @Test
     func `The lower identifier in byte order decides between equal rules of one action`() {
         #expect(resolve([rule("r9", .deny, anyHost), rule("r10", .deny, anyHost)]) == decided(by: "r10", .deny))
         #expect(resolve([rule("b", .allow, anyHost), rule("B", .allow, anyHost)]) == decided(by: "B", .allow))
     }
-
+    
     @Test
     func `Duplicate identifiers that bypassed validation resolve to the deny`() {
         let rules = [rule("dup", .allow, anyHost), rule("dup", .deny, anyHost)]
         #expect(resolve(rules) == decided(by: "dup", .deny))
     }
-
+    
     // MARK: - Default action
-
+    
     @Test(arguments: [PolicyAction.deny, .allow])
     func `The default action decides when no rule applies`(defaultAction: PolicyAction) {
         #expect(resolve([], defaultAction: defaultAction) == PolicyDecision(action: defaultAction, ruleIdentifier: nil))
         let other = rule("a", .deny, PolicyMatch(destinationHosts: ["other.example"]))
         #expect(resolve([other], defaultAction: defaultAction) == PolicyDecision(action: defaultAction, ruleIdentifier: nil))
     }
-
+    
     @Test
     func `A disabled rule never decides, whatever its priority`() {
         let disabled = rule("off", .allow, priority: 10_000, enabled: false, anyHost)
         #expect(resolve([disabled], defaultAction: .deny) == PolicyDecision(action: .deny, ruleIdentifier: nil))
         #expect(resolve([disabled, rule("on", .deny, priority: 0, anyHost)]) == decided(by: "on", .deny))
     }
-
+    
     // MARK: - Every criterion
-
+    
     @Test
     func `A rule applies only when every criterion it names applies`() {
         let match = PolicyMatch(
@@ -255,9 +255,9 @@ struct RuleResolutionTests {
         #expect(!all.applies(to: flow(transport: .udp)))
         #expect(!all.applies(to: flow(port: 80)))
     }
-
+    
     // MARK: - Unknown fields
-
+    
     @Test
     func `An allow with an unknown field falls through to the next rule`() {
         let unknownHost = PolicyFlow(application: browserFlow, host: .unknown, address: .known(nil), transport: .known(.tcp), port: .known(FlowPort(443)))
@@ -265,29 +265,29 @@ struct RuleResolutionTests {
         #expect(resolve(rules, unknownHost) == decided(by: "fallback", .deny))
         #expect(resolve([rules[0]], defaultAction: .deny, unknownHost) == PolicyDecision(action: .deny, ruleIdentifier: nil))
     }
-
+    
     @Test
     func `A deny with an unknown field applies and outranks a lower allow`() {
         let unknownApplication = flow(application: .unknown)
         let rules = [rule("deny", .deny, priority: 900, PolicyMatch(application: browser)), rule("allow", .allow, priority: 100, anyHost)]
         #expect(resolve(rules, unknownApplication) == decided(by: "deny", .deny))
     }
-
+    
     @Test
     func `A known contradiction keeps a deny from applying despite an unknown field`() {
         let unknownHost = PolicyFlow(application: browserFlow, host: .unknown, transport: .known(.udp), port: .known(FlowPort(53)))
         let tcpOnly = rule("deny", .deny, PolicyMatch(destinationHosts: ["*.example.test"], transport: .tcp))
         #expect(resolve([tcpOnly], unknownHost) == PolicyDecision(action: .allow, ruleIdentifier: nil))
     }
-
+    
     // MARK: - Bypassed validation
-
+    
     @Test(arguments: [10_001, Int.max, -1, Int.min])
     func `An allow with a priority outside the range never applies`(priority: Int) {
         let rules = [rule("rogue", .allow, priority: priority, anyHost), rule("deny", .deny, priority: 0, PolicyMatch(transport: .tcp))]
         #expect(resolve(rules) == decided(by: "deny", .deny))
     }
-
+    
     @Test
     func `A deny with a priority outside the range applies at the nearest bound`() {
         let high = rule("high", .deny, priority: Int.max, anyHost)
@@ -296,20 +296,20 @@ struct RuleResolutionTests {
         #expect(resolve([low, rule("min", .allow, priority: 1, anyHost)]) == decided(by: "min", .allow))
         #expect(resolve([low], defaultAction: .allow) == decided(by: "low", .deny))
     }
-
+    
     @Test
     func `Entries that bypassed validation rank as the broadest`() {
         let invalidHost = rule("a", .deny, PolicyMatch(destinationHosts: ["www.example.test", "*.test", "*"]))
         #expect(resolve([invalidHost, rule("b", .allow, anyHost)]) == decided(by: "b", .allow))
-
+        
         let invalidNetwork = rule("a", .deny, PolicyMatch(destinationNetworks: ["192.0.2.10/32", "192.0.2.10/24"]))
         #expect(resolve([invalidNetwork, rule("b", .allow, PolicyMatch(destinationNetworks: ["::/0", "0.0.0.0/0"]))]) == decided(by: "a", .deny))
         #expect(resolve([invalidNetwork, rule("b", .allow, PolicyMatch(destinationNetworks: ["0.0.0.0/0"]))]) == decided(by: "b", .allow))
-
+        
         let invalidPort = rule("a", .deny, PolicyMatch(destinationPorts: [PortRange(first: 443, last: 443), PortRange(first: 5, last: 1)]))
         #expect(resolve([invalidPort, rule("b", .allow, PolicyMatch(destinationPorts: [PortRange(first: 1, last: 65_534)]))]) == decided(by: "b", .allow))
     }
-
+    
     @Test
     func `Empty lists that bypassed validation rank as an invalid entry does`() {
         #expect(PolicyMatch(destinationHosts: []).specificity == PolicyMatch(destinationHosts: ["*"]).specificity)
@@ -317,9 +317,9 @@ struct RuleResolutionTests {
         #expect(PolicyMatch(destinationPorts: []).specificity == PolicyMatch(destinationPorts: [PortRange(first: 5, last: 1)]).specificity)
         #expect(PolicyMatch(destinationPorts: []).specificity < PolicyMatch(destinationPorts: [PortRange(first: 1, last: 65_534)]).specificity)
     }
-
+    
     // MARK: - Bounds and fixtures
-
+    
     @Test
     func `A policy at the rule limit resolves to its highest rule`() {
         let rules = (0..<PolicyLimits.maximumRuleCount).map { index in
@@ -328,13 +328,13 @@ struct RuleResolutionTests {
         let last = PolicyLimits.maximumRuleCount - 1
         #expect(resolve(rules) == decided(by: "r\(last)", last.isMultiple(of: 2) ? .deny : .allow))
     }
-
+    
     @Test
     func `A policy over the rule limit that bypassed validation is denied`() {
         let rules = (0...PolicyLimits.maximumRuleCount).map { rule("r\($0)", .allow, anyHost) }
         #expect(resolve(rules) == PolicyDecision(action: .deny, ruleIdentifier: nil))
     }
-
+    
     @Test
     func `The decoded fixture policy resolves by priority`() throws {
         let policy = try SchemaCodec.decode(SecurityPolicy.self, from: Fixture.data("policy.v1"))
@@ -342,12 +342,12 @@ struct RuleResolutionTests {
         #expect(policy.resolve(flow(host: "tracker.example.net")) == decided(by: "block-tracker", .deny))
         #expect(policy.resolve(flow(host: "www.example.org", transport: .udp)) == PolicyDecision(action: .deny, ruleIdentifier: nil))
     }
-
+    
     // MARK: - Properties
-
+    
     static let seeds: [UInt64] = [1, 7, 42, 0xDEADBEEF]
     static let caseCount = 500
-
+    
     @Test(arguments: seeds)
     func `Every order of the rules gives the same decision`(seed: UInt64) {
         var random = SeededGenerator(seed: seed)
@@ -357,7 +357,9 @@ struct RuleResolutionTests {
             let expected = policy(rules).resolve(candidate)
             let shuffled = policy(rules.shuffled(using: &random)).resolve(candidate)
             #expect(shuffled == expected, "seed \(seed), case \(index)")
-
+            // The snapshot stops at the first rule of its sorted order; it must agree with the full scan.
+            #expect((try? PolicySnapshot(compiling: policy(rules)).resolve(candidate)) == expected, "seed \(seed), case \(index)")
+            
             let applicable = rules.filter { $0.applies(to: candidate) }
             guard let identifier = expected.ruleIdentifier else {
                 #expect(applicable.isEmpty, "seed \(seed), case \(index)")
@@ -373,7 +375,7 @@ struct RuleResolutionTests {
             }
         }
     }
-
+    
     private static let matchPool: [PolicyMatch] = [
         anyHost,
         PolicyMatch(destinationHosts: ["www.example.test"]),
@@ -384,7 +386,7 @@ struct RuleResolutionTests {
         PolicyMatch(application: browser, destinationHosts: ["*.example.test"]),
         PolicyMatch(application: browser)
     ]
-
+    
     private static func randomRules(using random: inout SeededGenerator) -> [PolicyRule] {
         (0..<(1 + random.next(below: 12))).map { index in
             rule(
@@ -396,7 +398,7 @@ struct RuleResolutionTests {
             )
         }
     }
-
+    
     private static func randomFlow(using random: inout SeededGenerator) -> PolicyFlow {
         PolicyFlow(
             application: random.nextBool() ? browserFlow : .unknown,
