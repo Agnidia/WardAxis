@@ -14,7 +14,7 @@ import WardAxisPolicy
 @Suite("Typed configuration values")
 struct ConfigurationSchemaTests {
     private static let policyFrame = #"""
-    {"type":"snapshot","version":3,"values":{"policy":{"schema":"wardaxis.security-policy","schemaVersion":1,"body":{"identifier":"office-network","revision":7,"mode":"enforce","defaultAction":"deny","rules":[{"identifier":"block-tracker","priority":100,"enabled":true,"action":"deny","match":{"destinationHosts":["tracker.example.net"]}}]}}}}
+    {"type":"snapshot","version":3,"values":{"policy":{"schema":"wardaxis.security-policy","schemaVersion":1,"body":{"identifier":"office-network","revision":7,"mode":"enforce","defaultAction":"deny","rules":[{"identifier":"block-tracker","priority":100,"enabled":true,"audit":false,"action":"deny","match":{"destinationHosts":["tracker.example.net"]}}]}}}}
     """#
     
     private static func configuration(policy: ConfigurationValue) -> ManagedConfiguration {

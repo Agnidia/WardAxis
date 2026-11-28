@@ -65,7 +65,14 @@ struct PolicyFixtureTests {
         #expect(policy.mode == .audit)
     }
     
-    @Test(arguments: ["policy.v1", "policy-audit.v1"])
+    @Test
+    func `A rule in audit decodes with its flag`() throws {
+        let policy = try SchemaCodec.decode(SecurityPolicy.self, from: Fixture.data("policy-audit-rule.v1"))
+        #expect(policy.mode == .enforce)
+        #expect(policy.rules.map(\.audit) == [true, false])
+    }
+    
+    @Test(arguments: ["policy.v1", "policy-audit.v1", "policy-audit-rule.v1"])
     func `A valid policy survives encode and decode unchanged`(fixture: String) throws {
         let policy = try SchemaCodec.decode(SecurityPolicy.self, from: Fixture.data(fixture))
         let encoded = try SchemaCodec.encode(policy)
@@ -118,6 +125,8 @@ struct PolicyFixtureTests {
         ("policy-unknown-mode", "$.body.mode"),
         ("policy-missing-priority", "$.body.rules[0].priority"),
         ("policy-missing-enabled", "$.body.rules[0].enabled"),
+        ("policy-missing-audit", "$.body.rules[0].audit"),
+        ("policy-audit-as-string", "$.body.rules[0].audit"),
         ("policy-rule-without-criteria", "$.body.rules[0].match"),
         ("policy-unknown-transport", "$.body.rules[0].match.transport")
     ])

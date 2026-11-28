@@ -4,6 +4,8 @@
 
 Accepted on 2026-11-28 (NET-013, #19). Completes the deferred alternative "Sort rules once per policy" of [ADR 0021](0021-priority-rule-resolution.md).
 
+Amended on 2026-11-28 (NET-014, #20): a flow is decided only through `PolicySnapshotStore.decide(_:)`, which returns a `PolicyVerdict` with audit applied and reports audit-only verdicts; the snapshot decision is internal and `PolicySnapshotStore.resolve(_:)` is removed. See [ADR 0023](0023-audit-only-mode.md) D1, D2.
+
 ## Context
 
 `SecurityPolicy.resolve(_:)` decides a flow from a policy value. Nothing held the active policy of an enforcement component, checked an update before it took effect, or kept the previous policy when an update was bad.
@@ -32,13 +34,13 @@ Trust boundary: TB4 (policy data from the server) into TB10 (the decision path o
 
 `PolicySnapshot(compiling:)` is the only way to build a snapshot. It runs `SecurityPolicy.validate()` again, so a policy built in code meets the same rules as one decoded by `SchemaCodec`, including the rule-count bound and unique identifiers. A violation is thrown as `SchemaError.invalid` with its schema path.
 
-The compiled form keeps `identifier`, `revision`, `mode` and `defaultAction`, and only the enabled rules, sorted once by the ADR 0021 D1 order. Over unique identifiers that order is total. `resolve(_:)` therefore stops at the first rule that applies and returns the decision of `SecurityPolicy.resolve(_:)`. Host, network and specificity compilation stay in `PolicyMatch` (ADR 0017 D3, ADR 0018 D3, ADR 0021 D2). `mode` is not read; audit is NET-014.
+The compiled form keeps `identifier`, `revision`, `mode` and `defaultAction`, and only the enabled rules, sorted once by the ADR 0021 D1 order. Over unique identifiers that order is total. The decision therefore needs only the first rules that apply in this order, and equals the full scan of `SecurityPolicy.resolve(_:)`. Host, network and specificity compilation stay in `PolicyMatch` (ADR 0017 D3, ADR 0018 D3, ADR 0021 D2). Audit mode and audit rules are applied around this order ([ADR 0023](0023-audit-only-mode.md) D1, D5).
 
 ### D2: One store per component, replaced atomically (S1, S3, S4)
 
 `PolicySnapshotStore` holds an optional `PolicySnapshot` in a `Mutex`. `publish(_:)` compiles outside the lock. It then checks the revision and swaps the value in one critical section. Every refusal throws `PolicyPublishError` and leaves the active snapshot as it was. `publish(from:)` maps a `PolicySourceProtocol` refusal to `.invalid` in the same way.
 
-A snapshot is an immutable value. A reader takes `current` once per flow and decides from that value, so a flow never sees two revisions, and a publish never changes a snapshot already read. The lock covers one copy of a reference-sized value; a reader never waits for a compile.
+A snapshot is an immutable value. `decide(_:)` takes `current` once per call and decides from that value, so a flow never sees two revisions, and a publish never changes a snapshot already read. The lock covers one copy of a reference-sized value; a reader never waits for a compile.
 
 `PolicyPublishError` carries schema paths and revisions only, so a caller can log it with `privacy: .public`.
 
@@ -48,7 +50,7 @@ A snapshot is an immutable value. A reader takes `current` once per flow and dec
 
 ### D4: No snapshot denies (S1)
 
-Before the first valid policy, `PolicySnapshotStore.resolve(_:)` returns `deny` with no rule identifier. A missing or refused first policy is never a reason to allow.
+Before the first valid policy, `PolicySnapshotStore.decide(_:)` returns `deny` with no rule identifier, in `enforce` mode ([ADR 0023](0023-audit-only-mode.md) D3). A missing or refused first policy is never a reason to allow.
 
 ## Alternatives considered
 
@@ -61,10 +63,10 @@ Before the first valid policy, `PolicySnapshotStore.resolve(_:)` returns `deny` 
 
 ## Consequences
 
-- An enforcement component holds one `PolicySnapshotStore`, publishes each update to it and decides flows through it or through a `current` value it keeps for the flow.
+- An enforcement component holds one `PolicySnapshotStore`, publishes each update to it and decides flows through its `decide(_:)` ([ADR 0023](0023-audit-only-mode.md) D1).
 - Per flow, a decision is one lock read and at most one pass over the sorted enabled rules, with no allocation.
 - A server that reuses or lowers a revision has its update refused; the device keeps the previous policy.
-- NET-014 reads `mode` around `PolicySnapshot.resolve(_:)`; NET-015 extends `PolicyDecision`.
+- NET-014 reads `mode` around the snapshot decision ([ADR 0023](0023-audit-only-mode.md)); NET-015 extends `PolicyDecision`.
 - Open: persistence and integrity of snapshots on disk (A2, TM2; roadmap ADR-003, ADR-011).
 
 ## Validation
