@@ -31,6 +31,7 @@ Logic that an extension or the future agent must share lives in the `WardAxis*` 
         │  alertManager · logReaderService ·             │
         │  hapticFeedback · telemetry ·                  │
         │  configurationService · systemExtensionService │
+        │  decisionEvents                                │
         └───────────────┬────────────────────────────────┘
                         │ each slot is a Sendable protocol
                         ▼
@@ -39,6 +40,8 @@ Logic that an extension or the future agent must share lives in the `WardAxis*` 
    │ AlertManager             │   │ WardAxisTelemetry             │
    │ LogReaderService         │   │ WardAxisManagement            │
    │ HapticFeedbackService    │   │   └─ WardAxisManagementAPI    │
+   │ DecisionEventService     │   │ WardAxisPolicy                │
+   │                          │   │   └─ WardAxisCore             │
    └──────────────────────────┘   └───────────────────────────────┘
 ```
 

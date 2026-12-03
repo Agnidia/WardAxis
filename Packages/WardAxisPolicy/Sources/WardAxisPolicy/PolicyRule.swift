@@ -46,7 +46,7 @@ public struct PolicyRule: Sendable, Hashable, Codable {
             throw SchemaViolation(path: Self.identifierPath(at: path), reason: .malformedIdentifier)
         }
         guard PolicyLimits.priorityRange.contains(priority) else {
-            throw SchemaViolation(path: SchemaPath.member(path, CodingKeys.priority), reason: .outOfRange)
+            throw SchemaViolation(at: path, CodingKeys.priority, reason: .outOfRange)
         }
         try match.validate(at: SchemaPath.member(path, CodingKeys.match))
     }

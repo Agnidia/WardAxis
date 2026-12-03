@@ -21,6 +21,7 @@ struct RouteResolver {
         case .settings: SettingsView()
         case .help: HelpView()
         case .logs: LogsViewerView()
+        case .decisions: DecisionsView()
         }
     }
 }

@@ -42,4 +42,11 @@ public enum PolicyLimits {
     /// A higher priority wins (ADR 0015 D3). The upper bound leaves room to
     /// insert a rule between two others without renumbering.
     public static let priorityRange = 0...10_000
+    
+    /// Audit-only verdicts one ``AuditVerdictBuffer`` holds between drains (ADR 0024 D4).
+    public static let auditBufferCapacity = 256
+    
+    /// The largest capacity ``AuditVerdictBuffer`` accepts, so a caller cannot make its
+    /// one allocation trap or exhaust a provider's memory budget.
+    public static let auditBufferMaximumCapacity = 4096
 }

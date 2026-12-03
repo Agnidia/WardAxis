@@ -36,10 +36,31 @@ struct SchemaFixtureTests {
         #expect(flow.kind == .flowDecision)
         #expect(flow.provenance == .synthetic)
         #expect(flow.occurredAt == Date(timeIntervalSince1970: 1_795_687_200))
-        #expect(flow.flow == FlowSummary(remoteHost: "tracker.example.net", remotePort: 443, transport: .tcp, action: .deny, ruleIdentifier: "block-tracker"))
+        #expect(flow.flow == FlowSummary(
+            remoteHost: "tracker.example.net",
+            remotePort: 443,
+            transport: .tcp,
+            action: .deny,
+            decision: DecisionExplanation(
+                action: .deny,
+                reason: .ruleMatched,
+                ruleIdentifier: "block-tracker",
+                policy: PolicyReference(identifier: "example-policy", revision: 7),
+                mode: .enforce,
+                audit: false
+            )
+        ))
         #expect(applied.kind == .policyApplied)
         #expect(applied.provenance == .lab)
         #expect(applied.policy == PolicyReference(identifier: "office-network", revision: 7))
+    }
+    
+    @Test
+    func `An audit-rule event names the enforced rule that set the applied action`() throws {
+        let event = try SchemaCodec.decode(SecurityEvent.self, from: Fixture.data("event-flow-decision-audit-rule.v1"))
+        #expect(event.flow?.action == .allow)
+        #expect(event.flow?.decision.ruleIdentifier == "trial-block")
+        #expect(event.flow?.decision.enforced == EnforcedDecision(action: .allow, reason: .ruleMatched, ruleIdentifier: "allow-web"))
     }
     
     @Test
@@ -51,7 +72,7 @@ struct SchemaFixtureTests {
         #expect(platform == ApplicationIdentity(signingIdentifier: "com.apple.curl", teamIdentifier: nil, isPlatformBinary: true, bundleIdentifier: nil))
     }
     
-    @Test(arguments: ["event-flow-decision.v1", "event-policy-applied.v1", "application-identity.v1"])
+    @Test(arguments: ["event-flow-decision.v1", "event-flow-decision-audit-rule.v1", "event-flow-decision-audit-policy.v1", "event-policy-applied.v1", "application-identity.v1"])
     func `A valid fixture survives encode and decode unchanged`(fixture: String) throws {
         let data = try Fixture.data(fixture)
         switch fixture {
@@ -142,12 +163,37 @@ struct SchemaFixtureTests {
         try expectRefusal(ApplicationIdentity.self, fixture: "application-identity-unknown-envelope-field", .unknownField(path: "$"))
     }
     
+    @Test
+    func `A flow without its decision explanation is a wrong shape`() throws {
+        try expectRefusal(SecurityEvent.self, fixture: "event-decision-missing", .wrongShape(path: "$.body.flow.decision"))
+    }
+    
+    @Test
+    func `A reason outside the closed set is a wrong shape, so no event carries free text`() throws {
+        try expectRefusal(SecurityEvent.self, fixture: "event-decision-unknown-reason", .wrongShape(path: "$.body.flow.decision.reason"))
+        try expectRefusal(SecurityEvent.self, fixture: "event-decision-free-text", .unknownField(path: "$.body.flow.decision"))
+    }
+    
     // MARK: - Validation
     
     @Test(arguments: [
         ("event-flow-missing", SchemaViolation(path: "$.body.flow", reason: .missingRequired)),
         ("event-port-zero", SchemaViolation(path: "$.body.flow.remotePort", reason: .outOfRange)),
-        ("event-url-as-host", SchemaViolation(path: "$.body.flow.remoteHost", reason: .malformedHost))
+        ("event-url-as-host", SchemaViolation(path: "$.body.flow.remoteHost", reason: .malformedHost)),
+        ("event-decision-rule-without-id", SchemaViolation(path: "$.body.flow.decision.ruleIdentifier", reason: .missingRequired)),
+        ("event-decision-default-with-rule", SchemaViolation(path: "$.body.flow.decision.ruleIdentifier", reason: .contradictory)),
+        ("event-decision-no-policy-with-reference", SchemaViolation(path: "$.body.flow.decision.policy", reason: .contradictory)),
+        ("event-decision-rule-without-policy", SchemaViolation(path: "$.body.flow.decision.policy", reason: .missingRequired)),
+        ("event-decision-action-mismatch", SchemaViolation(path: "$.body.flow.decision.action", reason: .contradictory)),
+        ("event-decision-audit-without-policy", SchemaViolation(path: "$.body.flow.decision.audit", reason: .contradictory)),
+        ("event-decision-unknown-field-allow", SchemaViolation(path: "$.body.flow.decision.action", reason: .contradictory)),
+        ("event-decision-audit-forged", SchemaViolation(path: "$.body.flow.decision.audit", reason: .contradictory)),
+        ("event-decision-enforced-same", SchemaViolation(path: "$.body.flow.decision.enforced", reason: .contradictory)),
+        ("event-decision-enforced-mismatch", SchemaViolation(path: "$.body.flow.decision.enforced.action", reason: .contradictory)),
+        ("event-decision-default-with-enforced", SchemaViolation(path: "$.body.flow.decision.enforced", reason: .contradictory)),
+        ("event-decision-enforced-same-rule", SchemaViolation(path: "$.body.flow.decision.enforced", reason: .contradictory)),
+        ("event-decision-enforce-reported-allowed", SchemaViolation(path: "$.body.flow.decision.mode", reason: .contradictory)),
+        ("event-decision-no-policy-audit-mode", SchemaViolation(path: "$.body.flow.decision.mode", reason: .contradictory))
     ])
     func `An event that breaks a rule is refused at the offending path`(fixture: String, violation: SchemaViolation) throws {
         try expectRefusal(SecurityEvent.self, fixture: fixture, .invalid(violation))

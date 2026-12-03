@@ -32,6 +32,9 @@ final class AppCoordinator {
     /// Push path of the Home tab.
     var navigationPath = NavigationPath()
     
+    /// Push path of the Decisions tab.
+    var decisionsNavigationPath = NavigationPath()
+    
     /// Push path of the Settings tab, so a route pushed from settings lands on
     /// the stack the user sees.
     var settingsNavigationPath = NavigationPath()
@@ -67,11 +70,13 @@ final class AppCoordinator {
     /// distinct from `Route` — routes are pure values without UI metadata.
     enum Tab: String, CaseIterable, Sendable {
         case home
+        case decisions
         case settings
         
         var title: LocalizedStringKey {
             switch self {
             case .home: L.Main.Tab.home
+            case .decisions: L.Main.Tab.decisions
             case .settings: L.Main.Tab.settings
             }
         }
@@ -79,6 +84,7 @@ final class AppCoordinator {
         var systemImage: String {
             switch self {
             case .home: Symbol.home
+            case .decisions: Symbol.decisions
             case .settings: Symbol.settings
             }
         }
@@ -163,6 +169,7 @@ final class AppCoordinator {
     func path(of tab: Tab) -> NavigationPath {
         switch tab {
         case .home: navigationPath
+        case .decisions: decisionsNavigationPath
         case .settings: settingsNavigationPath
         }
     }
@@ -170,6 +177,7 @@ final class AppCoordinator {
     private func updatePath(of tab: Tab, _ change: (inout NavigationPath) -> Void) {
         switch tab {
         case .home: change(&navigationPath)
+        case .decisions: change(&decisionsNavigationPath)
         case .settings: change(&settingsNavigationPath)
         }
     }
@@ -258,6 +266,7 @@ final class AppCoordinator {
     func reset() {
         logger.info("Resetting coordinator state")
         navigationPath = NavigationPath()
+        decisionsNavigationPath = NavigationPath()
         settingsNavigationPath = NavigationPath()
         tabsWithUnsavedChanges = []
         blockedTabSwitch = nil

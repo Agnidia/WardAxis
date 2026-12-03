@@ -80,7 +80,7 @@ The snapshot keeps the ADR 0021 order; `audit` does not change a rule's rank. On
 - A provider creates one `PolicySnapshotStore` with an `onAuditOnly` closure, decides every flow through `decide(_:)` and applies `appliedAction`.
 - Every policy document names `audit` on every rule. The fixtures and the configuration feed test documents carry it.
 - Audit gives the policy issuer no new power: a policy that allows everything was already possible. The authenticity of the policy is TB4 work (signed policy, roadmap ADR-011, phase 5).
-- NET-015 extends `PolicyDecision` with the explanation and defines the event and the buffer behind `onAuditOnly`.
+- NET-015 extends `PolicyDecision` with the explanation and defines the event and the buffer behind `onAuditOnly` ([ADR 0024](0024-decision-explanations.md) D1, D2, D4).
 
 ## Validation
 

@@ -47,4 +47,43 @@ public struct PolicyVerdict: Sendable, Hashable {
     public var isAuditOnly: Bool {
         decision.action != appliedAction || enforcedDecision.action != appliedAction
     }
+    
+    /// `nil` only for the no-snapshot deny.
+    public var policy: PolicyReference? {
+        guard let policyIdentifier, let revision else {
+            return nil
+        }
+        return PolicyReference(identifier: policyIdentifier, revision: revision)
+    }
+    
+    /// The recorded decision as an event carries it, with the enforced decision whenever an
+    /// audit rule changed it, so the rule or default that set the applied action is always named (ADR 0024 D2).
+    public var explanation: DecisionExplanation {
+        DecisionExplanation(
+            action: decision.action,
+            reason: decision.reason,
+            ruleIdentifier: decision.ruleIdentifier,
+            policy: policy,
+            mode: mode,
+            audit: isAuditOnly,
+            enforced: enforcedDecision == decision ? nil : EnforcedDecision(enforcedDecision)
+        )
+    }
+    
+    /// The flow part of a `flowDecision` event. The provider supplies the flow fields,
+    /// as a verdict holds none (ADR 0023 D2).
+    public func flowSummary(remoteHost: String, remotePort: Int, transport: TransportProtocol) -> FlowSummary {
+        FlowSummary(remoteHost: remoteHost, remotePort: remotePort, transport: transport, action: appliedAction, decision: explanation)
+    }
+    
+    /// No flow field; log it as `.private`, as its identifiers are issuer-chosen (ADR 0024 D3).
+    public var logDescription: String {
+        explanation.logDescription(appliedAction: appliedAction)
+    }
+}
+
+extension EnforcedDecision {
+    init(_ decision: PolicyDecision) {
+        self.init(action: decision.action, reason: decision.reason, ruleIdentifier: decision.ruleIdentifier)
+    }
 }

@@ -22,7 +22,8 @@ struct RouteResolverTests {
             .home,
             .settings,
             .help,
-            .logs
+            .logs,
+            .decisions
         ]
         
         for route in routes {

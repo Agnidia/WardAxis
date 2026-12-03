@@ -68,6 +68,8 @@
             "UnitTests/Core/LocalizationCoverageTests.swift",
             "UnitTests/Core/SystemExtensionIdentifierTests.swift",
             "UnitTests/Core/SystemExtensionServiceTests.swift",
+            "UnitTests/Features/Decisions/DecisionEventServiceTests.swift",
+            "UnitTests/Features/Decisions/DecisionsViewModelTests.swift",
             "UnitTests/Features/Settings/SettingsViewModelTests.swift",
             "UnitTests/Features/Settings/SystemExtensionDebugViewModelTests.swift",
             "UnitTests/Logger/LogEntryParserTests.swift",
@@ -271,7 +273,13 @@
       ],
       "package-product-members": [
         {
+          "product-name": "WardAxisCore",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "product-name": "WardAxisManagement",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "WardAxisPolicy",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "product-name": "WardAxisTelemetry",

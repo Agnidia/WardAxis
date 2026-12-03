@@ -165,7 +165,7 @@ public enum FieldRules {
     /// Throws ``SchemaViolation/Reason/malformedIdentifier`` at `key` unless `value` passes ``isIdentifier(_:)``.
     public static func requireIdentifier(_ value: String, at path: String, _ key: some CodingKey) throws(SchemaViolation) {
         guard isIdentifier(value) else {
-            throw SchemaViolation(path: SchemaPath.member(path, key), reason: .malformedIdentifier)
+            throw SchemaViolation(at: path, key, reason: .malformedIdentifier)
         }
     }
     
@@ -173,14 +173,14 @@ public enum FieldRules {
     /// or passes ``isSigningIdentifier(_:)``. Bundle identifiers use the same grammar.
     public static func requireSigningIdentifier(_ value: String?, at path: String, _ key: some CodingKey) throws(SchemaViolation) {
         if let value, !isSigningIdentifier(value) {
-            throw SchemaViolation(path: SchemaPath.member(path, key), reason: .malformedIdentifier)
+            throw SchemaViolation(at: path, key, reason: .malformedIdentifier)
         }
     }
     
     /// Throws ``SchemaViolation/Reason/outOfRange`` at `key` below ``SchemaLimits/minimumRevision``.
     public static func requireRevision(_ value: Int64, at path: String, _ key: some CodingKey) throws(SchemaViolation) {
         guard value >= SchemaLimits.minimumRevision else {
-            throw SchemaViolation(path: SchemaPath.member(path, key), reason: .outOfRange)
+            throw SchemaViolation(at: path, key, reason: .outOfRange)
         }
     }
     

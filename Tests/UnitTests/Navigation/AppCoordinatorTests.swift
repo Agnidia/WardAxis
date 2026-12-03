@@ -41,6 +41,18 @@ struct AppCoordinatorTests {
     }
     
     @Test
+    func `The Decisions tab sits after Home and keeps its own stack`() {
+        #expect(AppCoordinator.Tab.allCases.prefix(2) == [.home, .decisions])
+        let coordinator = AppCoordinator()
+        coordinator.switchTab(to: .decisions)
+        coordinator.push(.help)
+        #expect(coordinator.decisionsNavigationPath.count == 1)
+        #expect(coordinator.navigationPath.isEmpty)
+        coordinator.reset()
+        #expect(coordinator.decisionsNavigationPath.isEmpty)
+    }
+    
+    @Test
     func `pop and popToRoot act on the named tab`() {
         let coordinator = AppCoordinator()
         coordinator.push(.help, in: .home)

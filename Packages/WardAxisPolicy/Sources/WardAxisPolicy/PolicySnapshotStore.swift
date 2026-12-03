@@ -47,8 +47,8 @@ public final class PolicySnapshotStore: Sendable {
     }
     
     private static let noSnapshotVerdict = PolicyVerdict(
-        decision: PolicyDecision(action: .deny, ruleIdentifier: nil),
-        enforcedDecision: PolicyDecision(action: .deny, ruleIdentifier: nil),
+        decision: .noActivePolicy,
+        enforcedDecision: .noActivePolicy,
         mode: .enforce,
         policyIdentifier: nil,
         revision: nil

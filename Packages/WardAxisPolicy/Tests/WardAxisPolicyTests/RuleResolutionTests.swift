@@ -58,8 +58,8 @@ private func resolve(_ rules: [PolicyRule], defaultAction: PolicyAction = .allow
     return forward
 }
 
-private func decided(by identifier: String, _ action: PolicyAction) -> PolicyDecision {
-    PolicyDecision(action: action, ruleIdentifier: identifier)
+private func decided(by identifier: String, _ action: PolicyAction, _ reason: DecisionReason = .ruleMatched) -> PolicyDecision {
+    PolicyDecision(action: action, reason: reason, ruleIdentifier: identifier)
 }
 
 private let anyHost = PolicyMatch(destinationHosts: ["*.example.test"])
@@ -225,15 +225,15 @@ struct RuleResolutionTests {
     
     @Test(arguments: [PolicyAction.deny, .allow])
     func `The default action decides when no rule applies`(defaultAction: PolicyAction) {
-        #expect(resolve([], defaultAction: defaultAction) == PolicyDecision(action: defaultAction, ruleIdentifier: nil))
+        #expect(resolve([], defaultAction: defaultAction) == PolicyDecision(action: defaultAction, reason: .defaultAction, ruleIdentifier: nil))
         let other = rule("a", .deny, PolicyMatch(destinationHosts: ["other.example"]))
-        #expect(resolve([other], defaultAction: defaultAction) == PolicyDecision(action: defaultAction, ruleIdentifier: nil))
+        #expect(resolve([other], defaultAction: defaultAction) == PolicyDecision(action: defaultAction, reason: .defaultAction, ruleIdentifier: nil))
     }
     
     @Test
     func `A disabled rule never decides, whatever its priority`() {
         let disabled = rule("off", .allow, priority: 10_000, enabled: false, anyHost)
-        #expect(resolve([disabled], defaultAction: .deny) == PolicyDecision(action: .deny, ruleIdentifier: nil))
+        #expect(resolve([disabled], defaultAction: .deny) == PolicyDecision(action: .deny, reason: .defaultAction, ruleIdentifier: nil))
         #expect(resolve([disabled, rule("on", .deny, priority: 0, anyHost)]) == decided(by: "on", .deny))
     }
     
@@ -264,21 +264,21 @@ struct RuleResolutionTests {
         let unknownHost = PolicyFlow(application: browserFlow, host: .unknown, address: .known(nil), transport: .known(.tcp), port: .known(FlowPort(443)))
         let rules = [rule("allow", .allow, priority: 900, anyHost), rule("fallback", .deny, priority: 1, PolicyMatch(transport: .tcp))]
         #expect(resolve(rules, unknownHost) == decided(by: "fallback", .deny))
-        #expect(resolve([rules[0]], defaultAction: .deny, unknownHost) == PolicyDecision(action: .deny, ruleIdentifier: nil))
+        #expect(resolve([rules[0]], defaultAction: .deny, unknownHost) == PolicyDecision(action: .deny, reason: .defaultAction, ruleIdentifier: nil))
     }
     
     @Test
     func `A deny with an unknown field applies and outranks a lower allow`() {
         let unknownApplication = flow(application: .unknown)
         let rules = [rule("deny", .deny, priority: 900, PolicyMatch(application: browser)), rule("allow", .allow, priority: 100, anyHost)]
-        #expect(resolve(rules, unknownApplication) == decided(by: "deny", .deny))
+        #expect(resolve(rules, unknownApplication) == decided(by: "deny", .deny, .ruleUnknownField))
     }
     
     @Test
     func `A known contradiction keeps a deny from applying despite an unknown field`() {
         let unknownHost = PolicyFlow(application: browserFlow, host: .unknown, transport: .known(.udp), port: .known(FlowPort(53)))
         let tcpOnly = rule("deny", .deny, PolicyMatch(destinationHosts: ["*.example.test"], transport: .tcp))
-        #expect(resolve([tcpOnly], unknownHost) == PolicyDecision(action: .allow, ruleIdentifier: nil))
+        #expect(resolve([tcpOnly], unknownHost) == PolicyDecision(action: .allow, reason: .defaultAction, ruleIdentifier: nil))
     }
     
     // MARK: - Bypassed validation
@@ -333,7 +333,7 @@ struct RuleResolutionTests {
     @Test
     func `A policy over the rule limit that bypassed validation is denied`() {
         let rules = (0...PolicyLimits.maximumRuleCount).map { rule("r\($0)", .allow, anyHost) }
-        #expect(resolve(rules) == PolicyDecision(action: .deny, ruleIdentifier: nil))
+        #expect(resolve(rules) == PolicyDecision(action: .deny, reason: .noActivePolicy, ruleIdentifier: nil))
     }
     
     @Test
@@ -341,13 +341,39 @@ struct RuleResolutionTests {
         let policy = try SchemaCodec.decode(SecurityPolicy.self, from: Fixture.data("policy.v1"))
         #expect(policy.resolve(flow(host: "www.example.org", port: 8080)) == decided(by: "browser-web", .allow))
         #expect(policy.resolve(flow(host: "tracker.example.net")) == decided(by: "block-tracker", .deny))
-        #expect(policy.resolve(flow(host: "www.example.org", transport: .udp)) == PolicyDecision(action: .deny, ruleIdentifier: nil))
+        #expect(policy.resolve(flow(host: "www.example.org", transport: .udp)) == PolicyDecision(action: .deny, reason: .defaultAction, ruleIdentifier: nil))
     }
     
     // MARK: - Properties
     
     static let seeds: [UInt64] = [1, 7, 42, 0xDEADBEEF]
     static let caseCount = 500
+    
+    @Test(arguments: seeds)
+    func `Every engine verdict, enforce or audit, builds an event that validates`(seed: UInt64) throws {
+        var random = SeededGenerator(seed: seed)
+        for index in 0..<Self.caseCount {
+            let rules = Self.randomRules(using: &random)
+            let candidate = Self.randomFlow(using: &random)
+            for mode in [PolicyMode.enforce, .audit] {
+                for defaultAction in [PolicyAction.allow, .deny] {
+                    let store = try PolicySnapshotStore.published(SecurityPolicy(identifier: "p1", revision: 1, mode: mode, defaultAction: defaultAction, rules: rules))
+                    let verdict = store.decide(candidate)
+                    let event = SecurityEvent(
+                        identifier: UUID(),
+                        occurredAt: Date(timeIntervalSince1970: 0),
+                        provenance: .synthetic,
+                        kind: .flowDecision,
+                        application: nil,
+                        flow: verdict.flowSummary(remoteHost: "www.example.org", remotePort: 443, transport: .tcp),
+                        policy: nil
+                    )
+                    #expect(throws: Never.self, "seed \(seed), case \(index), \(mode), \(defaultAction)") { try event.validate() }
+                    #expect((verdict.explanation.enforced == nil) == (verdict.enforcedDecision == verdict.decision))
+                }
+            }
+        }
+    }
     
     @Test(arguments: seeds)
     func `Every order of the rules gives the same decision`(seed: UInt64) {
@@ -365,12 +391,15 @@ struct RuleResolutionTests {
             #expect((try? PolicySnapshot(compiling: policy(rules)).decide(candidate).enforcedDecision) == enforced, "seed \(seed), case \(index)")
             
             let applicable = rules.filter { $0.applies(to: candidate) }
+            // A rule reason names a rule, and only a rule reason does (ADR 0024 D1).
+            #expect(expected.reason.namesRule == (expected.ruleIdentifier != nil), "seed \(seed), case \(index)")
             guard let identifier = expected.ruleIdentifier else {
                 #expect(applicable.isEmpty, "seed \(seed), case \(index)")
                 continue
             }
             let winner = applicable.first { $0.identifier == identifier && $0.action == expected.action }
             #expect(winner != nil, "seed \(seed), case \(index)")
+            #expect(winner?.application(to: candidate) == expected.reason, "seed \(seed), case \(index)")
             let topPriority = applicable.map(\.priority).max()
             #expect(winner?.priority == topPriority, "seed \(seed), case \(index)")
             // A rule of the same shape and priority is a full tie, so an allow may win only when no such deny exists.

@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import WardAxisCore
 
 /// One flow field as an enforcement component saw it. `unknown` means the
 /// platform or the provider could not supply the field; it is never the same
@@ -54,16 +55,20 @@ extension PolicyRule {
     /// The only place a criterion result becomes a decision, so every criterion
     /// fails closed the same way (ADR 0016 D3): `unknown` lets a `deny` rule
     /// apply and never an `allow` rule. A disabled rule never applies, and its
-    /// criterion is not evaluated.
-    func applies(_ result: @autoclosure () -> MatchResult) -> Bool {
+    /// criterion is not evaluated. `nil` when the rule does not apply.
+    func application(_ result: @autoclosure () -> MatchResult) -> DecisionReason? {
         guard enabled else {
-            return false
+            return nil
         }
         
         return switch result() {
-        case .match: true
-        case .noMatch: false
-        case .unknown: action == .deny
+        case .match: .ruleMatched
+        case .noMatch: nil
+        case .unknown: action == .deny ? .ruleUnknownField : nil
         }
+    }
+    
+    func applies(_ result: @autoclosure () -> MatchResult) -> Bool {
+        application(result()) != nil
     }
 }

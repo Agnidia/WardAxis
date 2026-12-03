@@ -23,6 +23,9 @@ public actor SyntheticEventSource: SecurityEventSourceProtocol {
     /// Reserved documentation names and addresses only (RFC 2606, RFC 5737, RFC 3849).
     public static let defaultHosts = ["example.com", "www.example.org", "api.example.net", "192.0.2.10", "2001:db8::1"]
     
+    /// The policy every synthetic decision names.
+    public static let syntheticPolicy = PolicyReference(identifier: "synthetic-policy", revision: 1)
+    
     private var generator: SeededGenerator
     private var remaining: Int
     private var nextOccurrence: Date
@@ -87,7 +90,20 @@ public actor SyntheticEventSource: SecurityEventSourceProtocol {
             provenance: .synthetic,
             kind: .flowDecision,
             application: application,
-            flow: FlowSummary(remoteHost: host, remotePort: port, transport: transport, action: isDenied ? .deny : .allow, ruleIdentifier: isDenied ? "synthetic-deny" : nil),
+            flow: FlowSummary(
+                remoteHost: host,
+                remotePort: port,
+                transport: transport,
+                action: isDenied ? .deny : .allow,
+                decision: DecisionExplanation(
+                    action: isDenied ? .deny : .allow,
+                    reason: isDenied ? .ruleMatched : .defaultAction,
+                    ruleIdentifier: isDenied ? "synthetic-deny" : nil,
+                    policy: syntheticPolicy,
+                    mode: .enforce,
+                    audit: false
+                )
+            ),
             policy: nil
         )
     }
