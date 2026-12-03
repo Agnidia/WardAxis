@@ -28,6 +28,9 @@ enum Route: Hashable, Sendable {
     /// Decisions tab content: recent flow decisions with their explanations.
     case decisions
     
+    /// Network Filter tab content (macOS): the system extension lifecycle.
+    case networkFilter
+    
     // MARK: - Push Routes
     
     /// Application settings screen.

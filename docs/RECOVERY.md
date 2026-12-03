@@ -18,11 +18,11 @@ Trust boundaries: TB2 (host app, embedded components and their data) and TB3 (Ke
 
 ## What each component leaves behind
 
-State of the shells today: every shell fails closed ([ADR 0005](adr/0005-extension-shells.md) D2), and the app saves no network configuration ([ADR 0006](adr/0006-debug-system-extension-activation.md) D3). Only a Debug build can activate a component, the NetworkFilter system extension.
+State of the shells today: every shell fails closed ([ADR 0005](adr/0005-extension-shells.md) D2), and the app saves no network configuration ([ADR 0006](adr/0006-debug-system-extension-activation.md) D3). The only component the app activates is the NetworkFilter system extension, from the Network Filter tab on macOS ([ADR 0025](adr/0025-system-extension-lifecycle.md)).
 
 | Component | Platforms | Turned on by | Turn it off | Removed with the app |
 |---|---|---|---|---|
-| NetworkFilter, TransparentProxy, DNSProxy (system extensions) | macOS | User approval in System Settings. Today only NetworkFilter, from Settings → Developer in a Debug build | Settings → Developer → **Deactivate network filter**, or the **Network Extension** switch under System Settings → General → Login Items & Extensions → **WardAxis Extensions** (ⓘ) | Yes, when Finder moves the app to the Trash. The row reads `[terminated waiting to uninstall on reboot]` until the next restart |
+| NetworkFilter, TransparentProxy, DNSProxy (system extensions) | macOS | User approval in System Settings. Today only NetworkFilter, from the Network Filter tab | Network Filter tab → **Turn Off Network Filter**, or the **Network Extension** switch under System Settings → General → Login Items & Extensions → **WardAxis Extensions** (ⓘ) | Yes, when Finder moves the app to the Trash. The row reads `[terminated waiting to uninstall on reboot]` until the next restart |
 | Network configurations of these providers | macOS | A configuration saved by the app or an MDM profile. None today | System Settings → Network → Filters: select the WardAxis entry and delete it | One saved by the app, yes. One from MDM only with its profile |
 | URLFilter | macOS, iOS | A saved URL filter configuration. None today | macOS: the `url-filter-control` switch under **WardAxis Extensions**. iOS: delete the app | Yes |
 | PacketTunnel | iOS, tvOS | A saved VPN configuration. None today | iOS: Settings → General → VPN & Device Management. tvOS: delete the app | Yes |
@@ -44,7 +44,7 @@ macOS asks for permission before one app reads or deletes the container of anoth
 
 ### macOS
 
-1. A Debug build only: open WardAxis → Settings → Developer, and select **Deactivate network filter**.
+1. Open WardAxis → Network Filter, and select **Turn Off Network Filter**.
 2. Open System Settings → General → Login Items & Extensions → **WardAxis Extensions** (ⓘ). Turn off every switch, select **Done** and enter your password.
 3. Open System Settings → Network → Filters. Delete every WardAxis entry.
 4. Open System Settings → General → Device Management. Remove every profile that configures WardAxis.

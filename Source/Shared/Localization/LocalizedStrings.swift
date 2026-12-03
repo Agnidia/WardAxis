@@ -43,6 +43,10 @@ enum L {
                 "main.tab.decisions"
             }
             
+            static var networkFilter: LocalizedStringKey {
+                "main.tab.networkFilter"
+            }
+            
             static var settings: LocalizedStringKey {
                 "main.tab.settings"
             }
@@ -67,6 +71,124 @@ enum L {
             
             static var noDecisions: LocalizedStringKey {
                 "main.home.noDecisions"
+            }
+        }
+    }
+    
+    // MARK: - Network Filter
+    
+    enum NetworkFilter {
+        static var title: LocalizedStringKey {
+            "networkFilter.title"
+        }
+        
+        static var controlSection: LocalizedStringKey {
+            "networkFilter.control.section"
+        }
+        
+        static var footer: LocalizedStringKey {
+            "networkFilter.footer"
+        }
+        
+        static var enable: LocalizedStringKey {
+            "networkFilter.enable"
+        }
+        
+        static var disable: LocalizedStringKey {
+            "networkFilter.disable"
+        }
+        
+        static var confirmTitle: LocalizedStringKey {
+            "networkFilter.confirm.title"
+        }
+        
+        static var confirmMessage: LocalizedStringKey {
+            "networkFilter.confirm.message"
+        }
+        
+        static var confirmAction: LocalizedStringKey {
+            "networkFilter.confirm.action"
+        }
+        
+        static var approvalTitle: LocalizedStringKey {
+            "networkFilter.approval.title"
+        }
+        
+        static var approvalGuidance: LocalizedStringKey {
+            "networkFilter.approval.guidance"
+        }
+        
+        static var unavailable: LocalizedStringKey {
+            "networkFilter.unavailable"
+        }
+        
+        static var stateTitle: LocalizedStringKey {
+            "networkFilter.state.title"
+        }
+        
+        static var stateUnknown: LocalizedStringKey {
+            "networkFilter.state.unknown"
+        }
+        
+        static var stateNotInstalled: LocalizedStringKey {
+            "networkFilter.state.notInstalled"
+        }
+        
+        static var stateAwaitingApproval: LocalizedStringKey {
+            "networkFilter.state.awaitingApproval"
+        }
+        
+        static var stateEnabled: LocalizedStringKey {
+            "networkFilter.state.enabled"
+        }
+        
+        static var stateDisabled: LocalizedStringKey {
+            "networkFilter.state.disabled"
+        }
+        
+        static var stateUninstalling: LocalizedStringKey {
+            "networkFilter.state.uninstalling"
+        }
+        
+        static var statusTitle: LocalizedStringKey {
+            "networkFilter.status.title"
+        }
+        
+        static var statusIdle: LocalizedStringKey {
+            "networkFilter.status.idle"
+        }
+        
+        static var statusInProgress: LocalizedStringKey {
+            "networkFilter.status.inProgress"
+        }
+        
+        static var statusNeedsApproval: LocalizedStringKey {
+            "networkFilter.status.needsApproval"
+        }
+        
+        static var statusActivated: LocalizedStringKey {
+            "networkFilter.status.activated"
+        }
+        
+        static var statusDeactivated: LocalizedStringKey {
+            "networkFilter.status.deactivated"
+        }
+        
+        static var statusPendingReboot: LocalizedStringKey {
+            "networkFilter.status.pendingReboot"
+        }
+        
+        static func failure(_ reason: NetworkFilterViewModel.FailureReason) -> LocalizedStringKey {
+            switch reason {
+            case .unsupportedPlatform: "networkFilter.failure.unsupportedPlatform"
+            case .moveToApplications: "networkFilter.failure.moveToApplications"
+            case .reinstall: "networkFilter.failure.reinstall"
+            case .blockedByPolicy: "networkFilter.failure.blockedByPolicy"
+            case .needsAdministrator: "networkFilter.failure.needsAdministrator"
+            case .canceled: "networkFilter.failure.canceled"
+            case .superseded: "networkFilter.failure.superseded"
+            case .noResult: "networkFilter.failure.noResult"
+            case .unknown(let code): "networkFilter.failure.unknown \(code)"
             }
         }
     }
@@ -120,82 +242,6 @@ enum L {
         
         static var diagnostics: LocalizedStringKey {
             "settings.diagnostics"
-        }
-        
-        // MARK: - Developer (DEBUG, macOS)
-        
-        enum Developer {
-            static var title: LocalizedStringKey {
-                "settings.developer.title"
-            }
-            
-            static var footer: LocalizedStringKey {
-                "settings.developer.footer"
-            }
-            
-            static var activate: LocalizedStringKey {
-                "settings.developer.activate"
-            }
-            
-            static var deactivate: LocalizedStringKey {
-                "settings.developer.deactivate"
-            }
-            
-            static var statusIdle: LocalizedStringKey {
-                "settings.developer.status.idle"
-            }
-            
-            static var statusInProgress: LocalizedStringKey {
-                "settings.developer.status.inProgress"
-            }
-            
-            static var statusNeedsApproval: LocalizedStringKey {
-                "settings.developer.status.needsApproval"
-            }
-            
-            static var statusActivated: LocalizedStringKey {
-                "settings.developer.status.activated"
-            }
-            
-            static var statusDeactivated: LocalizedStringKey {
-                "settings.developer.status.deactivated"
-            }
-            
-            static var statusPendingReboot: LocalizedStringKey {
-                "settings.developer.status.pendingReboot"
-            }
-            
-            static func statusFailed(_ reason: String) -> LocalizedStringKey {
-                "settings.developer.status.failed \(reason)"
-            }
-            
-            static var stateTitle: LocalizedStringKey {
-                "settings.developer.state.title"
-            }
-            
-            static var stateUnknown: LocalizedStringKey {
-                "settings.developer.state.unknown"
-            }
-            
-            static var stateNotInstalled: LocalizedStringKey {
-                "settings.developer.state.notInstalled"
-            }
-            
-            static var stateAwaitingApproval: LocalizedStringKey {
-                "settings.developer.state.awaitingApproval"
-            }
-            
-            static var stateEnabled: LocalizedStringKey {
-                "settings.developer.state.enabled"
-            }
-            
-            static var stateDisabled: LocalizedStringKey {
-                "settings.developer.state.disabled"
-            }
-            
-            static var stateUninstalling: LocalizedStringKey {
-                "settings.developer.state.uninstalling"
-            }
         }
         
         // MARK: - Logs Viewer

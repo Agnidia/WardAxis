@@ -53,6 +53,33 @@ struct AppCoordinatorTests {
     }
     
     @Test
+    func `The Network Filter tab sits after Decisions and keeps its own stack`() {
+        #expect(AppCoordinator.Tab.allCases.prefix(3) == [.home, .decisions, .networkFilter])
+        let coordinator = AppCoordinator()
+        coordinator.push(.help, in: .networkFilter)
+        #expect(coordinator.networkFilterNavigationPath.count == 1)
+        #expect(coordinator.navigationPath.isEmpty)
+        coordinator.reset()
+        #expect(coordinator.networkFilterNavigationPath.isEmpty)
+    }
+    
+    @Test
+    func `The Network Filter tab is selectable only where system extensions exist`() {
+        let coordinator = AppCoordinator()
+        
+        coordinator.switchTab(to: .networkFilter)
+
+#if os(macOS)
+        #expect(AppCoordinator.Tab.networkFilter.isAvailable)
+        #expect(coordinator.selectedTab == .networkFilter)
+#else
+        #expect(!AppCoordinator.Tab.networkFilter.isAvailable)
+        #expect(coordinator.selectedTab == .home)
+        #expect(coordinator.blockedTabSwitch == nil)
+#endif
+    }
+    
+    @Test
     func `pop and popToRoot act on the named tab`() {
         let coordinator = AppCoordinator()
         coordinator.push(.help, in: .home)

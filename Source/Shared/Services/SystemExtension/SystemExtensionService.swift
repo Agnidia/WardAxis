@@ -71,7 +71,7 @@ final class SystemExtensionService: SystemExtensionServiceProtocol {
         }
     }
     
-    /// Not logged: the Developer section polls it every second.
+    /// Not logged: the Network Filter tab polls it every second.
     private func queryInstallState() -> AsyncThrowingStream<SystemExtensionInstallState, any Error> {
         AsyncThrowingStream { continuation in
             guard let extensionID = resolvedIdentifier(or: continuation) else {
@@ -139,7 +139,7 @@ final class SystemExtensionService: SystemExtensionServiceProtocol {
         }
         
         /// The OS offers a replacement only for the extension embedded in this signed
-        /// app, so a newer debug build may replace the installed one.
+        /// app, so an app update replaces the installed extension (ADR 0025 D4).
         func request(
             _ request: OSSystemExtensionRequest,
             actionForReplacingExtension existing: OSSystemExtensionProperties,

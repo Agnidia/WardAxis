@@ -35,6 +35,9 @@ final class AppCoordinator {
     /// Push path of the Decisions tab.
     var decisionsNavigationPath = NavigationPath()
     
+    /// Push path of the Network Filter tab (macOS).
+    var networkFilterNavigationPath = NavigationPath()
+    
     /// Push path of the Settings tab, so a route pushed from settings lands on
     /// the stack the user sees.
     var settingsNavigationPath = NavigationPath()
@@ -71,12 +74,14 @@ final class AppCoordinator {
     enum Tab: String, CaseIterable, Sendable {
         case home
         case decisions
+        case networkFilter
         case settings
         
         var title: LocalizedStringKey {
             switch self {
             case .home: L.Main.Tab.home
             case .decisions: L.Main.Tab.decisions
+            case .networkFilter: L.Main.Tab.networkFilter
             case .settings: L.Main.Tab.settings
             }
         }
@@ -85,7 +90,22 @@ final class AppCoordinator {
             switch self {
             case .home: Symbol.home
             case .decisions: Symbol.decisions
+            case .networkFilter: Symbol.networkFilter
             case .settings: Symbol.settings
+            }
+        }
+        
+        /// Only macOS has system extensions, so only macOS shows the Network Filter tab.
+        var isAvailable: Bool {
+            switch self {
+            case .home, .decisions, .settings:
+                true
+            case .networkFilter:
+#if os(macOS)
+                true
+#else
+                false
+#endif
             }
         }
     }
@@ -170,6 +190,7 @@ final class AppCoordinator {
         switch tab {
         case .home: navigationPath
         case .decisions: decisionsNavigationPath
+        case .networkFilter: networkFilterNavigationPath
         case .settings: settingsNavigationPath
         }
     }
@@ -178,6 +199,7 @@ final class AppCoordinator {
         switch tab {
         case .home: change(&navigationPath)
         case .decisions: change(&decisionsNavigationPath)
+        case .networkFilter: change(&networkFilterNavigationPath)
         case .settings: change(&settingsNavigationPath)
         }
     }
@@ -215,6 +237,10 @@ final class AppCoordinator {
     ///
     /// - Parameter tab: The tab to switch to.
     func switchTab(to tab: Tab) {
+        guard tab.isAvailable else {
+            logger.warning("Tab switch refused: tab not available on this platform", privacy: .public)
+            return
+        }
         guard selectedTab != tab else { return }
         if tabsWithUnsavedChanges.contains(selectedTab) {
             logger.debug("Tab switch to \(tab.rawValue) waits for \(selectedTab.rawValue) to confirm")
@@ -267,6 +293,7 @@ final class AppCoordinator {
         logger.info("Resetting coordinator state")
         navigationPath = NavigationPath()
         decisionsNavigationPath = NavigationPath()
+        networkFilterNavigationPath = NavigationPath()
         settingsNavigationPath = NavigationPath()
         tabsWithUnsavedChanges = []
         blockedTabSwitch = nil

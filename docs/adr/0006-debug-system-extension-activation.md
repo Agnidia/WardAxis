@@ -4,6 +4,8 @@
 
 Accepted on 2026-11-25 (PRE-006, #6).
 
+D1 superseded by [ADR 0025](0025-system-extension-lifecycle.md) on 2026-12-03 (#22): a shipped Network Filter tab on macOS replaces the DEBUG Developer section. D2–D6 stay in force; D6 now applies to that tab.
+
 ## Context
 
 PRE-006 requires that system extension approval works on the test Mac. The app has no product code that activates an extension yet. The shells of [ADR 0005](0005-extension-shells.md) refuse to start (D2), and they stay that way. To test approval, the app must submit an `OSSystemExtensionRequest` for its own embedded extension. The user then allows the extension in System Settings.

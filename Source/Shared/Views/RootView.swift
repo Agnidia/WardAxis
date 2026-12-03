@@ -106,6 +106,9 @@ struct CoordinatedMainTabView: View {
         TabView(selection: Binding(get: { coordinator.selectedTab }, set: { coordinator.switchTab(to: $0) })) {
             homeTab
             decisionsTab
+#if os(macOS)
+            networkFilterTab
+#endif
         }
         .logAppearance("CoordinatedMainTabView")
         .onChange(of: coordinator.selectedTab) { _, newTab in
@@ -141,6 +144,21 @@ struct CoordinatedMainTabView: View {
         }
         .tag(AppCoordinator.Tab.decisions)
     }
+
+#if os(macOS)
+    private var networkFilterTab: some View {
+        NavigationStack(path: $coordinator.networkFilterNavigationPath) {
+            NetworkFilterView()
+                .navigationDestination(for: Route.self) { route in
+                    resolver.view(for: route)
+                }
+        }
+        .tabItem {
+            Label(AppCoordinator.Tab.networkFilter.title, systemImage: AppCoordinator.Tab.networkFilter.systemImage)
+        }
+        .tag(AppCoordinator.Tab.networkFilter)
+    }
+#endif
 }
 
 // MARK: - Preview
