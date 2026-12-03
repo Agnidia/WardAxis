@@ -23,7 +23,8 @@ struct RouteResolverTests {
             .settings,
             .help,
             .logs,
-            .decisions
+            .decisions,
+            .networkFilter
         ]
         
         for route in routes {

@@ -24,10 +24,7 @@ struct SettingsView: View {
     @Environment(\.appContainer) private var container
     
     @State private var viewModel: SettingsViewModel?
-#if DEBUG && os(macOS)
-    @State private var systemExtensionViewModel: SystemExtensionDebugViewModel?
-#endif
-
+    
     private let logger = Log(category: .ui)
     
     var body: some View {
@@ -50,9 +47,6 @@ struct SettingsView: View {
                     Label(L.Settings.Logs.title, systemImage: Symbol.logs)
                 }
             }
-#if DEBUG && os(macOS)
-            developerSection
-#endif
         }
         .padding(.padding.xl)
         .navigationTitle(L.Settings.title)
@@ -71,11 +65,6 @@ struct SettingsView: View {
             if viewModel == nil {
                 viewModel = SettingsViewModel(logReader: container.logReaderService)
             }
-#if DEBUG && os(macOS)
-            if systemExtensionViewModel == nil {
-                systemExtensionViewModel = SystemExtensionDebugViewModel(service: container.systemExtensionService)
-            }
-#endif
             await viewModel?.refreshHasEntries()
         }
         .accessibilityIdentifier(AccessibilityID.Screen.settings)
@@ -83,45 +72,7 @@ struct SettingsView: View {
     }
     
     // MARK: - Subviews
-
-#if DEBUG && os(macOS)
-    /// Absent from release builds: a shipped control that installs extensions is attack surface (ADR 0006 D1).
-    private var developerSection: some View {
-        let isBusy = systemExtensionViewModel?.isBusy ?? true
-        return Section {
-            Button(L.Settings.Developer.activate) {
-                Task { await systemExtensionViewModel?.activate() }
-            }
-            .disabled(isBusy)
-            .accessibilityIdentifier(AccessibilityID.Developer.activateButton.id)
-            
-            Button(L.Settings.Developer.deactivate) {
-                Task { await systemExtensionViewModel?.deactivate() }
-            }
-            .disabled(isBusy)
-            .accessibilityIdentifier(AccessibilityID.Developer.deactivateButton.id)
-            
-            LabeledContent(L.Settings.Developer.stateTitle) {
-                Text(systemExtensionViewModel?.installStateText ?? L.Settings.Developer.stateUnknown)
-            }
-            .accessibilityIdentifier(AccessibilityID.Developer.installState.id)
-            
-            Text(systemExtensionViewModel?.statusText ?? L.Settings.Developer.statusIdle)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier(AccessibilityID.Developer.status.id)
-        } header: {
-            Text(L.Settings.Developer.title)
-        } footer: {
-            Text(L.Settings.Developer.footer)
-        }
-        // Restarts once the view model exists; cancelled when Settings closes, which stops the polling.
-        .task(id: systemExtensionViewModel == nil) {
-            await systemExtensionViewModel?.monitorInstallState()
-        }
-    }
-#endif
-
+    
     private var placeholderContent: some View {
         VStack(alignment: .leading, spacing: CGFloat.spacing.m) {
             Text(L.Settings.placeholder)

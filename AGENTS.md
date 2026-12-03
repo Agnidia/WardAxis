@@ -190,9 +190,9 @@ Add `(cd Server && swift test)` when the change touches `Server/` or the contrac
   - Entry point: `Application.swift`
   - Core: `Core/Container/` (`AppContainer`), `Core/Error/` (`AppError`)
   - Views: `Views/RootView.swift` (root view, tab container)
-  - Features: `Features/<Name>/`, view and view model side by side. Folders: Decisions, Help, Home, Logs, Settings, Splash
+  - Features: `Features/<Name>/`, view and view model side by side. Folders: Decisions, Help, Home, Logs, NetworkFilter (macOS tab; [ADR 0025](docs/adr/0025-system-extension-lifecycle.md)), Settings, Splash
   - Navigation: `Navigation/` (`AppCoordinator`, `Route`, `RoutePresentation`, `RouteResolver`)
-  - Services: `Services/Alert/` (`AlertManager`, `AlertManagerProtocol`, `InAppAlert`), `Services/SystemExtension/` (`SystemExtensionService`, `SystemExtensionIdentifier`; [ADR 0006](docs/adr/0006-debug-system-extension-activation.md)), `Services/DecisionEvents/` (`DecisionEventService`; [ADR 0024](docs/adr/0024-decision-explanations.md))
+  - Services: `Services/Alert/` (`AlertManager`, `AlertManagerProtocol`, `InAppAlert`), `Services/SystemExtension/` (`SystemExtensionService`, `SystemExtensionIdentifier`; [ADR 0006](docs/adr/0006-debug-system-extension-activation.md), [ADR 0025](docs/adr/0025-system-extension-lifecycle.md)), `Services/DecisionEvents/` (`DecisionEventService`; [ADR 0024](docs/adr/0024-decision-explanations.md))
   - Mocks: `Mocks/` (`DemoDecisionEventSource`, `MockConfigurationService`, `MockDecisionEventService`, `MockLogReaderService`, `MockSystemExtensionService`, `MockTelemetryService`). `MockAlertManager` and `MockHapticFeedbackService` sit next to their implementations
   - Logger UI and log reading: `Logger/` (`Models/`, `Service/`, `UI/`). The `Log` API itself is in the `WardAxisTelemetry` package
   - Design system: `Design/` (`Topology`, `Typography`, `Font+Custom`, `Buttons/`); controls in `Controls/`
@@ -219,7 +219,7 @@ Add `(cd Server && swift test)` when the change touches `Server/` or the contrac
 - **`AppStore/`** - App Store listing in the `asc` layout (metadata, screenshots, changelog), publishing steps and open submission items; see [AppStore/README.md](AppStore/README.md)
 - **`Resources/`** - `AppIcon.icon` (iOS, macOS), `AppIconTV.xcassets` (tvOS Brand Assets), `Assets.xcassets`, `Colors.xcassets`, `Localizable.xcstrings`, `InfoPlist.xcstrings`, `Info.plist`, `PrivacyInfo.xcprivacy`
 - **`Configurations/`** - `base.xcconfig`, `debug.xcconfig`, `release.xcconfig`, `sign.xcconfig`, `app/`, `extensions/` (one file per shell target), `tests/`, `Entitlements/` (one entitlements file per target and SDK; [ADR 0004](docs/adr/0004-network-extension-entitlements.md), [ADR 0005](docs/adr/0005-extension-shells.md))
-- **`Tests/UnitTests/`** - Swift Testing suites: `Core/`, `Features/Decisions/`, `Features/Settings/`, `Logger/`, `Navigation/`
+- **`Tests/UnitTests/`** - Swift Testing suites: `Core/`, `Features/Decisions/`, `Features/NetworkFilter/`, `Features/Settings/`, `Logger/`, `Navigation/`
 - **`Tests/UITests/`** - XCUITest
 - **`Server/`** - Management server (Hummingbird 2, PostgreSQL); see [Server/README.md](Server/README.md)
 

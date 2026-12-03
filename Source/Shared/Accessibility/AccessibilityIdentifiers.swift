@@ -77,6 +77,7 @@ enum AccessibilityID: Sendable {
         static let settings = "screen.settings"
         static let help = "screen.help"
         static let decisions = "screen.decisions"
+        static let networkFilter = "screen.networkFilter"
     }
     
     // MARK: - Home
@@ -102,13 +103,13 @@ enum AccessibilityID: Sendable {
         }
     }
     
-    // MARK: - Developer (DEBUG, macOS)
+    // MARK: - Network Filter
     
-    enum Developer: String, AccessibilityProtocol, CaseIterable, Sendable {
-        case activateButton = "developer.activateButton"
-        case deactivateButton = "developer.deactivateButton"
-        case status = "developer.status"
-        case installState = "developer.installState"
+    enum NetworkFilter: String, AccessibilityProtocol, CaseIterable, Sendable {
+        case enableButton = "networkFilter.enableButton"
+        case disableButton = "networkFilter.disableButton"
+        case status = "networkFilter.status"
+        case installState = "networkFilter.installState"
         
         var id: String {
             rawValue

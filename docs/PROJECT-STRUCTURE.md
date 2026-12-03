@@ -49,9 +49,9 @@ WardAxis/
 | `Core/Error/` | `AppError` |
 | `Navigation/` | `AppCoordinator`, `Route`, `RoutePresentation`, `RouteResolver` |
 | `Views/` | `RootView.swift`: root view, splash-to-main switch, tab view |
-| `Features/<Name>/` | View and view model side by side. Folders: `Decisions`, `Help`, `Home`, `Logs`, `Settings`, `Splash` |
+| `Features/<Name>/` | View and view model side by side. Folders: `Decisions`, `Help`, `Home`, `Logs`, `NetworkFilter` (macOS tab, [ADR 0025](adr/0025-system-extension-lifecycle.md)), `Settings`, `Splash` |
 | `Services/Alert/` | `AlertManagerProtocol`, `AlertManager` (and `MockAlertManager`), `InAppAlert` |
-| `Services/SystemExtension/` | `SystemExtensionServiceProtocol`, `SystemExtensionService`, `SystemExtensionIdentifier` ([ADR 0006](adr/0006-debug-system-extension-activation.md)) |
+| `Services/SystemExtension/` | `SystemExtensionServiceProtocol`, `SystemExtensionService`, `SystemExtensionIdentifier` ([ADR 0006](adr/0006-debug-system-extension-activation.md), [ADR 0025](adr/0025-system-extension-lifecycle.md)) |
 | `Services/DecisionEvents/` | `DecisionEventServiceProtocol`, `DecisionEventService` ([ADR 0024](adr/0024-decision-explanations.md)) |
 | `Mocks/` | `DemoDecisionEventSource`, `MockConfigurationService`, `MockDecisionEventService`, `MockLogReaderService`, `MockSystemExtensionService`, `MockTelemetryService` |
 | `Logger/` | Log reading and viewer parts: `Models/` (`LogEntry`, `LogDateRange`), `Service/` (`LogReaderService`, `LogEntryParser`, `LogReaderError`), `UI/` (rows, filter bars, unavailable view). See the [Logger README](../Source/Shared/Logger/README.md) |
@@ -152,6 +152,7 @@ Edit build settings here, not in the Xcode UI.
 |---|---|
 | `Tests/UnitTests/Core/` | `AppContainer` factories; host app configuration (`Info.plist`, bundle ID); signed entitlements (macOS); embedded bundles |
 | `Tests/UnitTests/Features/Decisions/` | `DecisionEventService`, `DecisionsViewModel` |
+| `Tests/UnitTests/Features/NetworkFilter/` | `NetworkFilterViewModel` |
 | `Tests/UnitTests/Features/Settings/` | `SettingsViewModel` |
 | `Tests/UnitTests/Logger/` | Log parser, `LogReaderService`, `LogsViewerViewModel` |
 | `Tests/UnitTests/Navigation/` | `AppCoordinator`, `RoutePresentation`, `RouteResolver` |

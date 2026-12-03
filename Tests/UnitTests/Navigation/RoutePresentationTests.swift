@@ -24,7 +24,8 @@ struct RoutePresentationTests {
             .home,
             .help,
             .logs,
-            .decisions
+            .decisions,
+            .networkFilter
         ]
         
         for route in pushRoutes {
