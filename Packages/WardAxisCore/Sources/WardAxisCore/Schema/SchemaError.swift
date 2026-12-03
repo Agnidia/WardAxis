@@ -60,4 +60,10 @@ public struct SchemaViolation: Error, Sendable, Equatable {
         self.path = path
         self.reason = reason
     }
+    
+    /// The violation at member `key` of the object at `path`; the key comes from a
+    /// type's `CodingKeys`, so the reported path never carries input.
+    public init(at path: String, _ key: some CodingKey, reason: Reason) {
+        self.init(path: SchemaPath.member(path, key), reason: reason)
+    }
 }

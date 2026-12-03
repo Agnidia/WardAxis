@@ -40,18 +40,22 @@ public struct PolicySnapshot: Sendable {
     /// Internal, so the store is the only decision path and reports every audit-only verdict
     /// (ADR 0023 D1). One pass: it stops at the first rule not in audit that applies.
     func decide(_ flow: PolicyFlow) -> PolicyVerdict {
-        var recorded: PolicyRule?
-        var enforced: PolicyRule?
-        for rule in orderedRules where rule.applies(to: flow) {
-            recorded = recorded ?? rule
+        var recorded: PolicyDecision?
+        var enforced: PolicyDecision?
+        for rule in orderedRules {
+            guard let reason = rule.application(to: flow) else {
+                continue
+            }
+            let decision = PolicyDecision(action: rule.action, reason: reason, ruleIdentifier: rule.identifier)
+            recorded = recorded ?? decision
             if !rule.audit {
-                enforced = rule
+                enforced = decision
                 break
             }
         }
         return PolicyVerdict(
-            decision: decision(by: recorded),
-            enforcedDecision: decision(by: enforced),
+            decision: recorded ?? defaultDecision,
+            enforcedDecision: enforced ?? defaultDecision,
             mode: mode,
             policyIdentifier: identifier,
             revision: revision
@@ -63,8 +67,7 @@ public struct PolicySnapshot: Sendable {
         decide(flow).decision
     }
     
-    private func decision(by rule: PolicyRule?) -> PolicyDecision {
-        rule.map { PolicyDecision(action: $0.action, ruleIdentifier: $0.identifier) }
-            ?? PolicyDecision(action: defaultAction, ruleIdentifier: nil)
+    private var defaultDecision: PolicyDecision {
+        PolicyDecision(action: defaultAction, reason: .defaultAction, ruleIdentifier: nil)
     }
 }

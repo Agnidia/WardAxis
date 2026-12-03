@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import WardAxisCore
 import WardAxisManagement
 import WardAxisTelemetry
 
@@ -47,6 +48,9 @@ final class AppContainer {
     /// Activates and removes the macOS NetworkFilter system extension.
     let systemExtensionService: any SystemExtensionServiceProtocol
     
+    /// Recent flow decisions with their explanations.
+    let decisionEvents: any DecisionEventServiceProtocol
+    
     // MARK: - Initialization
     
     private init(
@@ -55,7 +59,8 @@ final class AppContainer {
         hapticFeedback: any HapticFeedbackServiceProtocol,
         telemetry: any TelemetryServiceProtocol,
         configurationService: any ConfigurationServiceProtocol,
-        systemExtensionService: any SystemExtensionServiceProtocol
+        systemExtensionService: any SystemExtensionServiceProtocol,
+        decisionEvents: any DecisionEventServiceProtocol
     ) {
         self.alertManager = alertManager
         self.logReaderService = logReaderService
@@ -63,6 +68,7 @@ final class AppContainer {
         self.telemetry = telemetry
         self.configurationService = configurationService
         self.systemExtensionService = systemExtensionService
+        self.decisionEvents = decisionEvents
     }
     
     // MARK: - Factories
@@ -82,29 +88,46 @@ final class AppContainer {
             hapticFeedback: HapticFeedbackService(),
             telemetry: TelemetryService(),
             configurationService: configurationService,
-            systemExtensionService: SystemExtensionService(bundle: .main)
+            systemExtensionService: SystemExtensionService(bundle: .main),
+            decisionEvents: DecisionEventService(source: liveDecisionSource)
         )
+    }
+    
+    /// No provider delivers events yet (NET-016+). A DEBUG build shows engine-built
+    /// synthetic decisions instead; each carries the synthetic provenance and badge.
+    /// An existential, as the concrete source differs per build configuration and may be absent.
+    private static var liveDecisionSource: any SecurityEventSourceProtocol? {
+#if DEBUG
+        DemoDecisionEventSource()
+#else
+        nil
+#endif
     }
 
 #if DEBUG
     /// Builds a container suitable for SwiftUI previews. All services are mocked.
     static func preview(configurationService: MockConfigurationService = MockConfigurationService()) -> AppContainer {
-        mocked(logScenario: .sampleEntries, configurationService: configurationService)
+        mocked(logScenario: .sampleEntries, configurationService: configurationService, decisionEvents: MockDecisionEventService())
     }
     
     /// Builds a container suitable for unit tests. All services are mocked.
     static func testing() -> AppContainer {
-        mocked(logScenario: .empty, configurationService: MockConfigurationService())
+        mocked(logScenario: .empty, configurationService: MockConfigurationService(), decisionEvents: MockDecisionEventService(events: []))
     }
     
-    private static func mocked(logScenario: MockLogReaderService.Scenario, configurationService: MockConfigurationService) -> AppContainer {
+    private static func mocked(
+        logScenario: MockLogReaderService.Scenario,
+        configurationService: MockConfigurationService,
+        decisionEvents: MockDecisionEventService
+    ) -> AppContainer {
         AppContainer(
             alertManager: MockAlertManager(),
             logReaderService: MockLogReaderService(scenario: logScenario),
             hapticFeedback: MockHapticFeedbackService(),
             telemetry: MockTelemetryService(),
             configurationService: configurationService,
-            systemExtensionService: MockSystemExtensionService()
+            systemExtensionService: MockSystemExtensionService(),
+            decisionEvents: decisionEvents
         )
     }
 #endif

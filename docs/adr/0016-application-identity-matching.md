@@ -80,7 +80,7 @@ Losing or hiding the identity therefore never escapes a deny and never earns an 
 
 ## Consequences
 
-- On a provider with no identity (tvOS `PacketTunnel`, iOS `URLFilter`), an application-scoped `deny` rule denies its destinations for every application, and an application-scoped `allow` rule never applies. A policy for those platforms uses rules without an application criterion. Decision explanations (NET-015) report the `unknown` result, so the effect is visible.
+- On a provider with no identity (tvOS `PacketTunnel`, iOS `URLFilter`), an application-scoped `deny` rule denies its destinations for every application, and an application-scoped `allow` rule never applies. A policy for those platforms uses rules without an application criterion. Decision explanations report the `unknown` result as `ruleUnknownField`, so the effect is visible ([ADR 0024](0024-decision-explanations.md) D1).
 - Each provider owns its mapping to `FlowApplication`. A provider that cannot prove a field marks it `unknown`; it never guesses.
 - `bundleIdentifier` is a new field of the policy schema v1, redefined in place before release ([ADR 0015](0015-policy-schema.md) D5).
 

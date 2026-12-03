@@ -37,14 +37,20 @@ public struct PolicyFlow: Sendable, Hashable {
 public struct PolicyDecision: Sendable, Hashable {
     public let action: PolicyAction
     
+    /// Why ``action`` was decided (ADR 0024 D1); a rule reason if and only if ``ruleIdentifier`` is set.
+    public let reason: DecisionReason
+    
     /// The rule that decided, or `nil` when ``SecurityPolicy/defaultAction`` decided
     /// or no policy was active (``PolicyVerdict/revision`` is `nil` then).
     public let ruleIdentifier: String?
     
-    public init(action: PolicyAction, ruleIdentifier: String?) {
+    public init(action: PolicyAction, reason: DecisionReason, ruleIdentifier: String?) {
         self.action = action
+        self.reason = reason
         self.ruleIdentifier = ruleIdentifier
     }
+    
+    static let noActivePolicy = PolicyDecision(action: .deny, reason: .noActivePolicy, ruleIdentifier: nil)
 }
 
 /// How narrow a rule is, independent of any flow, so two rules always resolve
@@ -153,18 +159,22 @@ extension PolicyRule {
     /// A priority outside ``PolicyLimits/priorityRange`` bypassed validation and
     /// could outrank every valid rule, so such a rule applies only as a `deny`
     /// (ADR 0021 D3, R3).
-    func applies(to flow: PolicyFlow) -> Bool {
+    func application(to flow: PolicyFlow) -> DecisionReason? {
         guard PolicyLimits.priorityRange.contains(priority) || action == .deny else {
-            return false
+            return nil
         }
         // Cheapest criteria first: `and` skips the rest after a `noMatch`.
-        return applies(
+        return application(
             match.evaluateTransport(flow.transport)
                 .and(match.evaluatePort(flow.port))
                 .and(match.application?.evaluate(flow.application) ?? .match)
                 .and(match.evaluateNetwork(flow.address))
                 .and(match.evaluateHost(flow.host))
         )
+    }
+    
+    func applies(to flow: PolicyFlow) -> Bool {
+        application(to: flow) != nil
     }
     
     /// The resolution order of ADR 0021 D1: higher priority, then the more
@@ -201,18 +211,23 @@ extension SecurityPolicy {
     /// without a scan. Audit rules are included and ``mode`` is not read, so this is
     /// the recorded decision only; internal, so nothing enforces it (ADR 0023 D1).
     func resolve(_ flow: PolicyFlow) -> PolicyDecision {
+        // Validation refuses such a policy, so it is not a valid one and counts as no active
+        // policy. No explanation is built here: a verdict comes only from a compiled snapshot.
         guard rules.count <= PolicyLimits.maximumRuleCount else {
-            return PolicyDecision(action: .deny, ruleIdentifier: nil)
+            return .noActivePolicy
         }
-        var best: PolicyRule?
-        for rule in rules where rule.applies(to: flow) {
-            if best.map(rule.outranks) ?? true {
-                best = rule
+        var best: (rule: PolicyRule, reason: DecisionReason)?
+        for rule in rules {
+            guard let reason = rule.application(to: flow) else {
+                continue
+            }
+            if best.map({ rule.outranks($0.rule) }) ?? true {
+                best = (rule, reason)
             }
         }
         guard let best else {
-            return PolicyDecision(action: defaultAction, ruleIdentifier: nil)
+            return PolicyDecision(action: defaultAction, reason: .defaultAction, ruleIdentifier: nil)
         }
-        return PolicyDecision(action: best.action, ruleIdentifier: best.identifier)
+        return PolicyDecision(action: best.rule.action, reason: best.reason, ruleIdentifier: best.rule.identifier)
     }
 }

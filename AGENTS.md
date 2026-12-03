@@ -99,6 +99,7 @@ The `docs/` directory holds the long-form reference. Read these instead of guess
 | `telemetry` | `TelemetryServiceProtocol` (`WardAxisTelemetry`) | `TelemetryService` (drops every event without consent) | `MockTelemetryService` |
 | `configurationService` | `ConfigurationServiceProtocol` (`WardAxisManagement`) | `ConfigurationService.live(bundle:identityProvider:)` with `NoClientIdentityProvider` | `MockConfigurationService` |
 | `systemExtensionService` | `SystemExtensionServiceProtocol` | `SystemExtensionService(bundle:)` (macOS NetworkFilter; fails as unsupported elsewhere) | `MockSystemExtensionService` |
+| `decisionEvents` | `DecisionEventServiceProtocol` | `DecisionEventService(source:)` (no source in Release; `DemoDecisionEventSource` in DEBUG; [ADR 0024](docs/adr/0024-decision-explanations.md)) | `MockDecisionEventService` |
 
 ### Reading services from a view
 
@@ -189,10 +190,10 @@ Add `(cd Server && swift test)` when the change touches `Server/` or the contrac
   - Entry point: `Application.swift`
   - Core: `Core/Container/` (`AppContainer`), `Core/Error/` (`AppError`)
   - Views: `Views/RootView.swift` (root view, tab container)
-  - Features: `Features/<Name>/`, view and view model side by side. Folders: Help, Home, Logs, Settings, Splash
+  - Features: `Features/<Name>/`, view and view model side by side. Folders: Decisions, Help, Home, Logs, Settings, Splash
   - Navigation: `Navigation/` (`AppCoordinator`, `Route`, `RoutePresentation`, `RouteResolver`)
-  - Services: `Services/Alert/` (`AlertManager`, `AlertManagerProtocol`, `InAppAlert`), `Services/SystemExtension/` (`SystemExtensionService`, `SystemExtensionIdentifier`; [ADR 0006](docs/adr/0006-debug-system-extension-activation.md))
-  - Mocks: `Mocks/` (`MockConfigurationService`, `MockLogReaderService`, `MockSystemExtensionService`, `MockTelemetryService`). `MockAlertManager` and `MockHapticFeedbackService` sit next to their implementations
+  - Services: `Services/Alert/` (`AlertManager`, `AlertManagerProtocol`, `InAppAlert`), `Services/SystemExtension/` (`SystemExtensionService`, `SystemExtensionIdentifier`; [ADR 0006](docs/adr/0006-debug-system-extension-activation.md)), `Services/DecisionEvents/` (`DecisionEventService`; [ADR 0024](docs/adr/0024-decision-explanations.md))
+  - Mocks: `Mocks/` (`DemoDecisionEventSource`, `MockConfigurationService`, `MockDecisionEventService`, `MockLogReaderService`, `MockSystemExtensionService`, `MockTelemetryService`). `MockAlertManager` and `MockHapticFeedbackService` sit next to their implementations
   - Logger UI and log reading: `Logger/` (`Models/`, `Service/`, `UI/`). The `Log` API itself is in the `WardAxisTelemetry` package
   - Design system: `Design/` (`Topology`, `Typography`, `Font+Custom`, `Buttons/`); controls in `Controls/`
   - Accessibility: `Accessibility/` (`AccessibilityModifiers`, `AccessibilityIdentifiers`, `AccessibilityAnnouncer`, `HapticFeedbackService`)
@@ -205,8 +206,8 @@ Add `(cd Server && swift test)` when the change touches `Server/` or the contrac
 
 | Package | Products | Content |
 |---|---|---|
-| `WardAxisCore` | `WardAxisCore`, `WardAxisCoreSynthetic` | Versioned event and application identity schemas, the schema envelope, `SchemaCodec` and field rules, source protocols; synthetic sources ([ADR 0011](docs/adr/0011-versioned-schemas.md)) |
-| `WardAxisPolicy` | `WardAxisPolicy`, `WardAxisPolicyTestSupport` | Versioned `SecurityPolicy` and `PolicyRule` models, `PolicySourceProtocol`, application identity matching ([ADR 0016](docs/adr/0016-application-identity-matching.md)), host name matching ([ADR 0017](docs/adr/0017-host-name-matching.md)), CIDR network matching ([ADR 0018](docs/adr/0018-cidr-network-matching.md)), transport and port matching ([ADR 0020](docs/adr/0020-transport-port-matching.md)), priority-based rule resolution ([ADR 0021](docs/adr/0021-priority-rule-resolution.md)), compiled policy snapshots with last-known-good and replay refusal ([ADR 0022](docs/adr/0022-policy-snapshots.md)), audit-only policies and rules ([ADR 0023](docs/adr/0023-audit-only-mode.md)); `FixturePolicySource` for tests ([ADR 0015](docs/adr/0015-policy-schema.md)) |
+| `WardAxisCore` | `WardAxisCore`, `WardAxisCoreSynthetic` | Versioned event and application identity schemas, decision explanations, the schema envelope, `SchemaCodec` and field rules, source protocols; synthetic sources ([ADR 0011](docs/adr/0011-versioned-schemas.md)) |
+| `WardAxisPolicy` | `WardAxisPolicy`, `WardAxisPolicyTestSupport` | Versioned `SecurityPolicy` and `PolicyRule` models, `PolicySourceProtocol`, application identity matching ([ADR 0016](docs/adr/0016-application-identity-matching.md)), host name matching ([ADR 0017](docs/adr/0017-host-name-matching.md)), CIDR network matching ([ADR 0018](docs/adr/0018-cidr-network-matching.md)), transport and port matching ([ADR 0020](docs/adr/0020-transport-port-matching.md)), priority-based rule resolution ([ADR 0021](docs/adr/0021-priority-rule-resolution.md)), compiled policy snapshots with last-known-good and replay refusal ([ADR 0022](docs/adr/0022-policy-snapshots.md)), audit-only policies and rules ([ADR 0023](docs/adr/0023-audit-only-mode.md)), decision explanations and the audit verdict buffer ([ADR 0024](docs/adr/0024-decision-explanations.md)); `FixturePolicySource` for tests ([ADR 0015](docs/adr/0015-policy-schema.md)) |
 | `WardAxisTelemetry` | `WardAxisTelemetry` | `Log` facade over `os.Logger`, file sink, `TelemetryService` (opt-in) |
 | `WardAxisManagement` | `WardAxisManagement`, `WardAxisManagementTestSupport` | Server endpoint configuration, configuration feed and its typed read, client identity, Keychain storage |
 | `WardAxisManagementAPI` | `WardAxisAPIClient`, `WardAxisAPIServer`, `WardAxisAPIContract`, `WardAxisAPIFixtures` | OpenAPI contract and generated code; hand-written stream path, close codes, frame bounds and error codes shared by server and client ([ADR 0019](docs/adr/0019-shared-api-contract-constants.md)); golden frames |
@@ -218,7 +219,7 @@ Add `(cd Server && swift test)` when the change touches `Server/` or the contrac
 - **`AppStore/`** - App Store listing in the `asc` layout (metadata, screenshots, changelog), publishing steps and open submission items; see [AppStore/README.md](AppStore/README.md)
 - **`Resources/`** - `AppIcon.icon` (iOS, macOS), `AppIconTV.xcassets` (tvOS Brand Assets), `Assets.xcassets`, `Colors.xcassets`, `Localizable.xcstrings`, `InfoPlist.xcstrings`, `Info.plist`, `PrivacyInfo.xcprivacy`
 - **`Configurations/`** - `base.xcconfig`, `debug.xcconfig`, `release.xcconfig`, `sign.xcconfig`, `app/`, `extensions/` (one file per shell target), `tests/`, `Entitlements/` (one entitlements file per target and SDK; [ADR 0004](docs/adr/0004-network-extension-entitlements.md), [ADR 0005](docs/adr/0005-extension-shells.md))
-- **`Tests/UnitTests/`** - Swift Testing suites: `Core/`, `Features/Settings/`, `Logger/`, `Navigation/`
+- **`Tests/UnitTests/`** - Swift Testing suites: `Core/`, `Features/Decisions/`, `Features/Settings/`, `Logger/`, `Navigation/`
 - **`Tests/UITests/`** - XCUITest
 - **`Server/`** - Management server (Hummingbird 2, PostgreSQL); see [Server/README.md](Server/README.md)
 

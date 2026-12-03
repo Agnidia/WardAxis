@@ -102,7 +102,7 @@ extension PolicyRule {
     /// a flow. Both must hold, so `UDP 53` never applies to a TCP flow to port
     /// 53 (ADR 0020 P2). An unknown field fails closed by action (ADR 0016 D3):
     /// a `deny` rule applies and an `allow` rule does not. A disabled rule never applies.
-    /// One criterion only, for tests; enforcement calls ``PolicyRule/applies(to:)`` (ADR 0021 D1).
+    /// One criterion only, for tests; enforcement calls ``PolicyRule/application(to:)`` (ADR 0021 D1).
     func transportApplies(to transport: Observed<TransportProtocol?>, port: Observed<FlowPort?>) -> Bool {
         applies(match.evaluateTransport(transport).and(match.evaluatePort(port)))
     }

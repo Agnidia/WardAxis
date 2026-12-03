@@ -48,11 +48,11 @@ public struct ApplicationIdentity: SchemaBody, Hashable {
         try FieldRules.requireSigningIdentifier(signingIdentifier, at: path, CodingKeys.signingIdentifier)
         if let teamIdentifier {
             guard FieldRules.isTeamIdentifier(teamIdentifier) else {
-                throw SchemaViolation(path: SchemaPath.member(path, CodingKeys.teamIdentifier), reason: .malformedTeamIdentifier)
+                throw SchemaViolation(at: path, CodingKeys.teamIdentifier, reason: .malformedTeamIdentifier)
             }
             // Apple signs platform binaries with no Team ID; a claim of both is forged.
             guard !isPlatformBinary else {
-                throw SchemaViolation(path: SchemaPath.member(path, CodingKeys.teamIdentifier), reason: .contradictory)
+                throw SchemaViolation(at: path, CodingKeys.teamIdentifier, reason: .contradictory)
             }
         }
         try FieldRules.requireSigningIdentifier(bundleIdentifier, at: path, CodingKeys.bundleIdentifier)
@@ -88,14 +88,14 @@ public struct ApplicationMatcher: Sendable, Hashable, Codable {
         switch (teamIdentifier, isPlatformBinary) {
         case (.some(let team), false):
             guard FieldRules.isTeamIdentifier(team) else {
-                throw SchemaViolation(path: SchemaPath.member(path, CodingKeys.teamIdentifier), reason: .malformedTeamIdentifier)
+                throw SchemaViolation(at: path, CodingKeys.teamIdentifier, reason: .malformedTeamIdentifier)
             }
         case (nil, true):
             break
         case (nil, false):
-            throw SchemaViolation(path: SchemaPath.member(path, CodingKeys.teamIdentifier), reason: .missingRequired)
+            throw SchemaViolation(at: path, CodingKeys.teamIdentifier, reason: .missingRequired)
         case (.some, true):
-            throw SchemaViolation(path: SchemaPath.member(path, CodingKeys.teamIdentifier), reason: .contradictory)
+            throw SchemaViolation(at: path, CodingKeys.teamIdentifier, reason: .contradictory)
         }
         try FieldRules.requireSigningIdentifier(bundleIdentifier, at: path, CodingKeys.bundleIdentifier)
     }

@@ -76,23 +76,23 @@ public struct SecurityEvent: SchemaBody {
     public func validate() throws(SchemaViolation) {
         // The wire carries whole seconds, so a fraction would not survive an encode and decode.
         guard occurredAt.timeIntervalSince1970.rounded(.down) == occurredAt.timeIntervalSince1970 else {
-            throw SchemaViolation(path: SchemaPath.member(SchemaPath.body, CodingKeys.occurredAt), reason: .outOfRange)
+            throw SchemaViolation(at: SchemaPath.body, CodingKeys.occurredAt, reason: .outOfRange)
         }
         switch kind {
         case .flowDecision:
             guard let flow else {
-                throw SchemaViolation(path: SchemaPath.member(SchemaPath.body, CodingKeys.flow), reason: .missingRequired)
+                throw SchemaViolation(at: SchemaPath.body, CodingKeys.flow, reason: .missingRequired)
             }
             guard policy == nil else {
-                throw SchemaViolation(path: SchemaPath.member(SchemaPath.body, CodingKeys.policy), reason: .contradictory)
+                throw SchemaViolation(at: SchemaPath.body, CodingKeys.policy, reason: .contradictory)
             }
             try flow.validate(at: SchemaPath.member(SchemaPath.body, CodingKeys.flow))
         case .policyApplied:
             guard let policy else {
-                throw SchemaViolation(path: SchemaPath.member(SchemaPath.body, CodingKeys.policy), reason: .missingRequired)
+                throw SchemaViolation(at: SchemaPath.body, CodingKeys.policy, reason: .missingRequired)
             }
             guard flow == nil else {
-                throw SchemaViolation(path: SchemaPath.member(SchemaPath.body, CodingKeys.flow), reason: .contradictory)
+                throw SchemaViolation(at: SchemaPath.body, CodingKeys.flow, reason: .contradictory)
             }
             try policy.validate(at: SchemaPath.member(SchemaPath.body, CodingKeys.policy))
         }
@@ -110,29 +110,29 @@ public struct FlowSummary: Sendable, Hashable, Codable {
     public let remoteHost: String
     public let remotePort: Int
     public let transport: TransportProtocol
+    
+    /// The action the component applied (ADR 0023 D1).
     public let action: PolicyAction
     
-    /// `nil` when the policy's default action decided.
-    public let ruleIdentifier: String?
+    /// The recorded decision and what decided it (ADR 0024 D2).
+    public let decision: DecisionExplanation
     
-    public init(remoteHost: String, remotePort: Int, transport: TransportProtocol, action: PolicyAction, ruleIdentifier: String?) {
+    public init(remoteHost: String, remotePort: Int, transport: TransportProtocol, action: PolicyAction, decision: DecisionExplanation) {
         self.remoteHost = remoteHost
         self.remotePort = remotePort
         self.transport = transport
         self.action = action
-        self.ruleIdentifier = ruleIdentifier
+        self.decision = decision
     }
     
     func validate(at path: String) throws(SchemaViolation) {
         guard FieldRules.isRemoteHost(remoteHost) else {
-            throw SchemaViolation(path: SchemaPath.member(path, CodingKeys.remoteHost), reason: .malformedHost)
+            throw SchemaViolation(at: path, CodingKeys.remoteHost, reason: .malformedHost)
         }
         guard FieldRules.isPort(remotePort) else {
-            throw SchemaViolation(path: SchemaPath.member(path, CodingKeys.remotePort), reason: .outOfRange)
+            throw SchemaViolation(at: path, CodingKeys.remotePort, reason: .outOfRange)
         }
-        if let ruleIdentifier, !FieldRules.isIdentifier(ruleIdentifier) {
-            throw SchemaViolation(path: SchemaPath.member(path, CodingKeys.ruleIdentifier), reason: .malformedIdentifier)
-        }
+        try decision.validate(at: SchemaPath.member(path, CodingKeys.decision), appliedAction: action)
     }
 }
 

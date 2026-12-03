@@ -25,6 +25,9 @@ enum Route: Hashable, Sendable {
     /// Home tab content.
     case home
     
+    /// Decisions tab content: recent flow decisions with their explanations.
+    case decisions
+    
     // MARK: - Push Routes
     
     /// Application settings screen.

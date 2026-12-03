@@ -13,7 +13,8 @@ import WardAxisTelemetry
 /// Demonstrates:
 /// - `L.Settings.*` localized strings
 /// - `L.Common.done` for toolbar action
-/// - NavigationStack in sheet context
+/// - Hosted by the presenter's `NavigationStack` (`RootView` wraps every sheet
+///   route in one); a second stack here would nest and rebuild the view each frame
 ///
 /// Diagnostics section exposes a navigation entry into the in-app log
 /// viewer, which owns the share and clear actions.
@@ -30,54 +31,52 @@ struct SettingsView: View {
     private let logger = Log(category: .ui)
     
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    placeholderContent
+        Form {
+            Section {
+                placeholderContent
+            }
+            
+            Section(L.Settings.appearance) {
+                Toggle(L.Settings.darkMode, isOn: .constant(false))
+            }
+            
+            Section(L.Settings.privacy) {
+                // Telemetry is opt-in; the consent flow will bind this. Off until then.
+                Toggle(L.Settings.analyticsEnabled, isOn: .constant(false))
+            }
+            
+            Section(L.Settings.diagnostics) {
+                NavigationLink(value: Route.logs) {
+                    Label(L.Settings.Logs.title, systemImage: Symbol.logs)
                 }
-                
-                Section(L.Settings.appearance) {
-                    Toggle(L.Settings.darkMode, isOn: .constant(false))
-                }
-                
-                Section(L.Settings.privacy) {
-                    // Telemetry is opt-in; the consent flow will bind this. Off until then.
-                    Toggle(L.Settings.analyticsEnabled, isOn: .constant(false))
-                }
-                
-                Section(L.Settings.diagnostics) {
-                    NavigationLink(value: Route.logs) {
-                        Label(L.Settings.Logs.title, systemImage: Symbol.logs)
-                    }
-                }
+            }
 #if DEBUG && os(macOS)
-                developerSection
+            developerSection
 #endif
-            }
-            .padding(.padding.xl)
-            .navigationTitle(L.Settings.title)
-            .navigationDestination(for: Route.self) { route in
-                RouteResolver().view(for: route)
-            }
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L.Common.done) {
-                        logger.debug("Settings dismissed")
-                        dismiss()
-                    }
+        }
+        .padding(.padding.xl)
+        .navigationTitle(L.Settings.title)
+        .navigationDestination(for: Route.self) { route in
+            RouteResolver().view(for: route)
+        }
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L.Common.done) {
+                    logger.debug("Settings dismissed")
+                    dismiss()
                 }
             }
-            .task {
-                if viewModel == nil {
-                    viewModel = SettingsViewModel(logReader: container.logReaderService)
-                }
+        }
+        .task {
+            if viewModel == nil {
+                viewModel = SettingsViewModel(logReader: container.logReaderService)
+            }
 #if DEBUG && os(macOS)
-                if systemExtensionViewModel == nil {
-                    systemExtensionViewModel = SystemExtensionDebugViewModel(service: container.systemExtensionService)
-                }
-#endif
-                await viewModel?.refreshHasEntries()
+            if systemExtensionViewModel == nil {
+                systemExtensionViewModel = SystemExtensionDebugViewModel(service: container.systemExtensionService)
             }
+#endif
+            await viewModel?.refreshHasEntries()
         }
         .accessibilityIdentifier(AccessibilityID.Screen.settings)
         .logAppearance("SettingsView")
@@ -137,7 +136,9 @@ struct SettingsView: View {
 
 #if PREVIEW_DEBUG
 #Preview {
-    SettingsView()
-        .environment(\.appContainer, AppContainer.preview())
+    NavigationStack {
+        SettingsView()
+    }
+    .environment(\.appContainer, AppContainer.preview())
 }
 #endif

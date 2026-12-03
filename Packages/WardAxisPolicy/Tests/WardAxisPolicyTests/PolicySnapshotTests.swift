@@ -14,12 +14,7 @@ import WardAxisPolicyTestSupport
 
 private let exampleHost = PolicyMatch(destinationHosts: ["www.example.test"])
 
-private let exampleFlow = PolicyFlow(
-    host: .known(FlowHost(normalizing: "www.example.test")),
-    address: .known(FlowAddress(reported: "192.0.2.10")),
-    transport: .known(.tcp),
-    port: .known(FlowPort(443))
-)
+private let exampleFlow = PolicyFlow.fixture(host: "www.example.test", address: "192.0.2.10", transport: .tcp, port: 443)
 
 private func policy(
     revision: Int64,
@@ -31,9 +26,7 @@ private func policy(
 }
 
 private func publishedStore(revision: Int64 = 1) throws -> PolicySnapshotStore {
-    let store = PolicySnapshotStore()
-    try store.publish(policy(revision: revision))
-    return store
+    try PolicySnapshotStore.published(policy(revision: revision))
 }
 
 @Suite("Compiled policy snapshots")
@@ -48,7 +41,7 @@ struct PolicySnapshotTests {
             try store.publish(invalid)
         }
         #expect(store.current?.revision == 1)
-        #expect(store.decide(exampleFlow).decision == PolicyDecision(action: .allow, ruleIdentifier: "r1"))
+        #expect(store.decide(exampleFlow).decision == PolicyDecision(action: .allow, reason: .ruleMatched, ruleIdentifier: "r1"))
     }
     
     @Test(arguments: [
@@ -122,7 +115,7 @@ struct PolicySnapshotTests {
             .fixture(.allow, match: PolicyMatch(destinationHosts: ["*.example.test"]), identifier: "wide", priority: 50)
         ]))
         #expect(snapshot.orderedRules.map(\.identifier) == ["a", "b", "wide", "low"])
-        #expect(snapshot.resolve(exampleFlow) == PolicyDecision(action: .deny, ruleIdentifier: "a"))
+        #expect(snapshot.resolve(exampleFlow) == PolicyDecision(action: .deny, reason: .ruleMatched, ruleIdentifier: "a"))
     }
     
     @Test
@@ -131,8 +124,8 @@ struct PolicySnapshotTests {
         let snapshot = try PolicySnapshot(compiling: decoded)
         let flows = [
             exampleFlow,
-            PolicyFlow(host: .known(FlowHost(normalizing: "tracker.example.net")), transport: .known(.tcp), port: .known(FlowPort(443))),
-            PolicyFlow(host: .known(FlowHost(normalizing: "www.example.org")), transport: .known(.udp), port: .known(FlowPort(443))),
+            PolicyFlow.fixture(host: "tracker.example.net", transport: .tcp, port: 443),
+            PolicyFlow.fixture(host: "www.example.org", transport: .udp, port: 443),
             PolicyFlow()
         ]
         for flow in flows {
@@ -168,7 +161,7 @@ struct PolicySnapshotTests {
         let store = try publishedStore(revision: 5)
         try store.publish(policy(revision: 6, defaultAction: .allow, rules: [.fixture(.deny, match: exampleHost, identifier: "block")]))
         #expect(store.current?.revision == 6)
-        #expect(store.decide(exampleFlow).decision == PolicyDecision(action: .deny, ruleIdentifier: "block"))
+        #expect(store.decide(exampleFlow).decision == PolicyDecision(action: .deny, reason: .ruleMatched, ruleIdentifier: "block"))
     }
     
     // MARK: - No snapshot
@@ -177,14 +170,14 @@ struct PolicySnapshotTests {
     func `A store with no snapshot denies every flow`() {
         let store = PolicySnapshotStore()
         #expect(store.current == nil)
-        #expect(store.decide(exampleFlow).decision == PolicyDecision(action: .deny, ruleIdentifier: nil))
-        #expect(store.decide(PolicyFlow()).decision == PolicyDecision(action: .deny, ruleIdentifier: nil))
+        #expect(store.decide(exampleFlow).decision == PolicyDecision(action: .deny, reason: .noActivePolicy, ruleIdentifier: nil))
+        #expect(store.decide(PolicyFlow()).decision == PolicyDecision(action: .deny, reason: .noActivePolicy, ruleIdentifier: nil))
     }
     
     @Test
     func `A store built with an initial snapshot decides by it`() throws {
         let store = try PolicySnapshotStore(initial: PolicySnapshot(compiling: policy(revision: 3)))
-        #expect(store.decide(exampleFlow).decision == PolicyDecision(action: .allow, ruleIdentifier: "r1"))
+        #expect(store.decide(exampleFlow).decision == PolicyDecision(action: .allow, reason: .ruleMatched, ruleIdentifier: "r1"))
     }
     
     // MARK: - Atomic replacement
@@ -195,8 +188,8 @@ struct PolicySnapshotTests {
         let held = try #require(store.current)
         try store.publish(policy(revision: 2, rules: [.fixture(.deny, match: exampleHost, identifier: "block")]))
         #expect(held.revision == 1)
-        #expect(held.resolve(exampleFlow) == PolicyDecision(action: .allow, ruleIdentifier: "r1"))
-        #expect(store.decide(exampleFlow).decision == PolicyDecision(action: .deny, ruleIdentifier: "block"))
+        #expect(held.resolve(exampleFlow) == PolicyDecision(action: .allow, reason: .ruleMatched, ruleIdentifier: "r1"))
+        #expect(store.decide(exampleFlow).decision == PolicyDecision(action: .deny, reason: .ruleMatched, ruleIdentifier: "block"))
     }
     
     static let revisionCount: Int64 = 64

@@ -23,7 +23,8 @@ struct RoutePresentationTests {
         let pushRoutes: [Route] = [
             .home,
             .help,
-            .logs
+            .logs,
+            .decisions
         ]
         
         for route in pushRoutes {

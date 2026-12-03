@@ -8,15 +8,6 @@
 import Foundation
 import WardAxisCore
 
-/// Whether a policy's decisions take effect.
-public enum PolicyMode: String, Sendable, Hashable, Codable {
-    /// Decisions are applied to flows.
-    case enforce
-    
-    /// Decisions are evaluated and reported but never applied; every flow is allowed (ADR 0023).
-    case audit
-}
-
 /// A security policy: data only, with no expression or control flow (ADR 0010 D3).
 ///
 /// Decode it only through ``SchemaCodec``; the rules it must satisfy are in ADR 0015.

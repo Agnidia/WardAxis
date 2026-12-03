@@ -39,6 +39,10 @@ enum L {
                 "main.tab.home"
             }
             
+            static var decisions: LocalizedStringKey {
+                "main.tab.decisions"
+            }
+            
             static var settings: LocalizedStringKey {
                 "main.tab.settings"
             }
@@ -57,12 +61,12 @@ enum L {
                 "main.home.welcomeSubtitle"
             }
             
-            static var features: LocalizedStringKey {
-                "main.home.features"
+            static var lastDecision: LocalizedStringKey {
+                "main.home.lastDecision"
             }
             
-            static var helpCenter: LocalizedStringKey {
-                "main.home.helpCenter"
+            static var noDecisions: LocalizedStringKey {
+                "main.home.noDecisions"
             }
         }
     }
@@ -311,6 +315,78 @@ enum L {
                     "settings.logs.dateRange.all"
                 }
             }
+        }
+    }
+    
+    // MARK: - Decisions
+    
+    enum Decisions {
+        static var title: LocalizedStringKey {
+            "decisions.title"
+        }
+        
+        static var empty: LocalizedStringKey {
+            "decisions.empty"
+        }
+        
+        static var emptyDetail: LocalizedStringKey {
+            "decisions.emptyDetail"
+        }
+        
+        static var allowed: LocalizedStringKey {
+            "decisions.action.allow"
+        }
+        
+        static var blocked: LocalizedStringKey {
+            "decisions.action.deny"
+        }
+        
+        static var enforcedAllow: LocalizedStringKey {
+            "decisions.enforced.allow"
+        }
+        
+        static var enforcedDeny: LocalizedStringKey {
+            "decisions.enforced.deny"
+        }
+        
+        static var recordedAllow: LocalizedStringKey {
+            "decisions.recorded.allow"
+        }
+        
+        static var recordedDeny: LocalizedStringKey {
+            "decisions.recorded.deny"
+        }
+        
+        static var audit: LocalizedStringKey {
+            "decisions.audit"
+        }
+        
+        static var lab: LocalizedStringKey {
+            "decisions.lab"
+        }
+        
+        static var synthetic: LocalizedStringKey {
+            "decisions.synthetic"
+        }
+        
+        static func ruleMatched(_ rule: String) -> LocalizedStringKey {
+            "decisions.reason.ruleMatched \(rule)"
+        }
+        
+        static func ruleUnknownField(_ rule: String) -> LocalizedStringKey {
+            "decisions.reason.ruleUnknownField \(rule)"
+        }
+        
+        static var defaultAction: LocalizedStringKey {
+            "decisions.reason.defaultAction"
+        }
+        
+        static var noActivePolicy: LocalizedStringKey {
+            "decisions.reason.noActivePolicy"
+        }
+        
+        static func policy(_ identifier: String, _ revision: Int64) -> LocalizedStringKey {
+            "decisions.policy \(identifier) \(revision)"
         }
     }
     

@@ -105,6 +105,7 @@ struct CoordinatedMainTabView: View {
         // Through switchTab(to:), so a tab with unsaved changes can hold the switch.
         TabView(selection: Binding(get: { coordinator.selectedTab }, set: { coordinator.switchTab(to: $0) })) {
             homeTab
+            decisionsTab
         }
         .logAppearance("CoordinatedMainTabView")
         .onChange(of: coordinator.selectedTab) { _, newTab in
@@ -126,6 +127,19 @@ struct CoordinatedMainTabView: View {
             Label(AppCoordinator.Tab.home.title, systemImage: AppCoordinator.Tab.home.systemImage)
         }
         .tag(AppCoordinator.Tab.home)
+    }
+    
+    private var decisionsTab: some View {
+        NavigationStack(path: $coordinator.decisionsNavigationPath) {
+            DecisionsView()
+                .navigationDestination(for: Route.self) { route in
+                    resolver.view(for: route)
+                }
+        }
+        .tabItem {
+            Label(AppCoordinator.Tab.decisions.title, systemImage: AppCoordinator.Tab.decisions.systemImage)
+        }
+        .tag(AppCoordinator.Tab.decisions)
     }
 }
 

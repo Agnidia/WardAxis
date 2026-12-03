@@ -259,7 +259,7 @@ extension PolicyRule {
     /// Whether the network criterion lets this rule apply to a flow. An unknown
     /// address fails closed by action (ADR 0016 D3): a `deny` rule applies and
     /// an `allow` rule does not. A disabled rule never applies.
-    /// One criterion only, for tests; enforcement calls ``PolicyRule/applies(to:)`` (ADR 0021 D1).
+    /// One criterion only, for tests; enforcement calls ``PolicyRule/application(to:)`` (ADR 0021 D1).
     func networkApplies(to address: Observed<FlowAddress?>) -> Bool {
         applies(match.evaluateNetwork(address))
     }

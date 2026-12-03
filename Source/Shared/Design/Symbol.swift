@@ -15,4 +15,8 @@ enum Symbol {
     static let help = "questionmark.circle"
     static let logs = "doc.text.magnifyingglass"
     static let share = "square.and.arrow.up"
+    static let decisions = "list.bullet.rectangle"
+    static let refresh = "arrow.clockwise"
+    static let allowed = "checkmark.shield"
+    static let blocked = "xmark.shield"
 }

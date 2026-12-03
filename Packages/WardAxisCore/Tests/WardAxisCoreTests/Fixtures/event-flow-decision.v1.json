@@ -7,6 +7,6 @@
     "provenance": "synthetic",
     "kind": "flowDecision",
     "application": {"signingIdentifier": "com.example.browser", "teamIdentifier": "EXAMPLE001", "isPlatformBinary": false, "bundleIdentifier": "com.example.browser"},
-    "flow": {"remoteHost": "tracker.example.net", "remotePort": 443, "transport": "tcp", "action": "deny", "ruleIdentifier": "block-tracker"}
+    "flow": {"remoteHost": "tracker.example.net", "remotePort": 443, "transport": "tcp", "action": "deny", "decision": {"action": "deny", "reason": "ruleMatched", "ruleIdentifier": "block-tracker", "policy": {"identifier": "example-policy", "revision": 7}, "mode": "enforce", "audit": false}}
   }
 }

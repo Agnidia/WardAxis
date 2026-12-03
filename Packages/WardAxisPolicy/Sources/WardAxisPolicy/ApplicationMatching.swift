@@ -164,7 +164,7 @@ public extension ApplicationMatcher {
 
 extension PolicyRule {
     /// Whether the application criterion lets this rule apply to `flow`.
-    /// One criterion only, for tests; enforcement calls ``PolicyRule/applies(to:)`` (ADR 0021 D1).
+    /// One criterion only, for tests; enforcement calls ``PolicyRule/application(to:)`` (ADR 0021 D1).
     ///
     /// Unknown identity fails closed by action (ADR 0016 D3): a `deny` rule
     /// applies and an `allow` rule does not. Hiding or losing the identity

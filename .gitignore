@@ -67,3 +67,7 @@ fastlane/test_output
 # Local secrets and tool artifacts
 Server/.env
 .context/
+
+# Python bytecode
+__pycache__/
+*.pyc

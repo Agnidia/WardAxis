@@ -76,12 +76,26 @@ enum AccessibilityID: Sendable {
         static let home = "screen.home"
         static let settings = "screen.settings"
         static let help = "screen.help"
+        static let decisions = "screen.decisions"
     }
     
     // MARK: - Home
     
     enum Home: String, AccessibilityProtocol, CaseIterable, Sendable {
         case settingsButton = "home.settings"
+        case helpButton = "home.help"
+        case lastDecision = "home.lastDecision"
+        
+        var id: String {
+            rawValue
+        }
+    }
+    
+    // MARK: - Decisions
+    
+    enum Decisions: String, AccessibilityProtocol, CaseIterable, Sendable {
+        case refreshButton = "decisions.refresh"
+        case row = "decisions.row"
         
         var id: String {
             rawValue
