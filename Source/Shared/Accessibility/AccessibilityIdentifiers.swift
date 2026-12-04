@@ -110,6 +110,9 @@ enum AccessibilityID: Sendable {
         case disableButton = "networkFilter.disableButton"
         case status = "networkFilter.status"
         case installState = "networkFilter.installState"
+        case filteringToggle = "networkFilter.filteringToggle"
+        case filteringState = "networkFilter.filteringState"
+        case removeForeignButton = "networkFilter.removeForeignButton"
         
         var id: String {
             rawValue

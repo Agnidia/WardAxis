@@ -63,6 +63,7 @@
             "UnitTests/Core/AppContainerTests.swift",
             "UnitTests/Core/EmbeddedBundlesTests.swift",
             "UnitTests/Core/EntitlementsTests.swift",
+            "UnitTests/Core/FilterConfigurationServiceTests.swift",
             "UnitTests/Core/HostConfigurationTests.swift",
             "UnitTests/Core/LabExclusionTests.swift",
             "UnitTests/Core/LocalizationCoverageTests.swift",

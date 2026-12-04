@@ -1,0 +1,108 @@
+#!/bin/bash
+# Guides the system extension and filter configuration checks in the macOS test VM
+# (docs/TEST-DEVICES.md, steps 4 to 10). For each step it says what to do in the app or
+# System Settings, waits for Return, then checks what it can read from the shell and
+# asks about the rest. Ends with a summary; exits 1 when any step failed.
+# Runs inside the VM after install-build.sh, from the folder that holds the other
+# scripts. Changes nothing itself: every change is a step the tester takes.
+#
+# Usage: run-checks.sh [--from STEP]
+#   --from STEP   Start at step STEP (1 to 9), for example after a restart.
+
+set -uo pipefail
+
+DIR="$(cd "$(dirname "$0")" && pwd)"
+STARTED="$(date '+%Y-%m-%d %H:%M:%S')"
+readonly DIR STARTED
+
+from=1
+if [[ "${1:-}" == "--from" && "${2:-}" =~ ^[0-9]+$ ]]; then
+    from="$2"
+elif (($#)); then
+    sed -n '9,10p' "$0" >&2
+    exit 2
+fi
+
+[[ "$(sysctl -n kern.hv_vmm_present 2>/dev/null)" == "1" ]] || { echo "FAIL: not a VM" >&2; exit 1; }
+for script in lib.sh check-state.sh watch-cpu.sh check-logs.sh; do
+    [[ -f "$DIR/$script" ]] || { echo "FAIL: $DIR/$script is missing" >&2; exit 1; }
+done
+
+results=()
+step_number=0
+
+# step "title" "what to do"; returns 1 when the step is skipped by --from.
+step() {
+    step_number=$((step_number + 1))
+    ((step_number >= from)) || return 1
+    printf '\n\033[1m%s. %s\033[0m\n%s\n' "$step_number" "$1" "$2"
+    read -r -p "Press Return when done (s to skip) " answer
+    [[ "$answer" == "s" ]] && { record "skip" "$1"; return 1; }
+    return 0
+}
+
+record() { results+=("$(printf '%-5s %s. %s' "$1" "$step_number" "$2")"); }
+
+# confirm "question" "title": asks the tester about what only the screen shows.
+confirm() {
+    local answer
+    read -r -p "$1 [y/n] " answer
+    if [[ "$answer" == "y" ]]; then record "pass" "$2"; else record "FAIL" "$2"; fi
+}
+
+# expect "title" args...: runs check-state.sh with expectations.
+expect() {
+    local title="$1"; shift
+    if "$DIR/check-state.sh" "$@"; then record "pass" "$title"; else record "FAIL" "$title"; fi
+}
+
+if step "Activate the extension" "WardAxis -> Network Filter: Turn On Network Filter, then Turn On. In the macOS prompt choose Open System Settings and turn on Network Extension under WardAxis Extensions (you type the password)."; then
+    expect "extension enabled, no filter saved" --extension enabled --filter none
+fi
+
+if step "Filtering confirmation" "Turn on Filter Network Traffic, look at the dialog, then choose Cancel."; then
+    confirm "Did exactly one confirmation dialog show, and does the switch stay off?" "filtering confirmation shows once"
+    if "$DIR/check-state.sh" --filter none >/dev/null; then record "pass" "cancel saves nothing"; else record "FAIL" "cancel saves nothing"; fi
+fi
+
+if step "Turn on filtering" "Turn on Filter Network Traffic again, choose Turn On Filtering, then Allow in the macOS prompt."; then
+    expect "filter configuration saved" --extension enabled --filter present
+    confirm "Does Configuration read On, and does Network -> Filters list WardAxis as enabled but not running?" "filter shown on"
+fi
+
+if step "Relaunch" "Quit WardAxis (WardAxis -> Quit) and open it again, then open Network Filter."; then
+    expect "configuration survives a relaunch" --filter present
+    confirm "Does Configuration still read On?" "on after a relaunch"
+fi
+
+if step "No read loop" "Leave the Network Filter tab on screen and do not touch anything for the next minute."; then
+    if "$DIR/watch-cpu.sh" 60 5; then record "pass" "no read loop"; else record "FAIL" "no read loop"; fi
+fi
+
+if step "Change made in System Settings" "In System Settings -> Network -> Filters, turn the WardAxis filter off."; then
+    confirm "Within a few seconds, does the tab read Off?" "outside change is read"
+fi
+
+if step "Save waits on the prompt" "In WardAxis, turn filtering on and confirm, but leave the macOS allow prompt open."; then
+    confirm "Is Turn Off Network Filter disabled while the prompt is open?" "no removal during a pending save"
+    printf 'Now answer the prompt (Allow), then press Return.\n'
+    read -r
+fi
+
+if step "Turn off the network filter" "Choose Turn Off Network Filter. If macOS asks for approval, leave it waiting for now."; then
+    confirm "While the removal waits (or once it ends), is Filter Network Traffic disabled?" "no enable during a pending removal"
+    printf 'Approve the removal if macOS asks, then press Return.\n'
+    read -r
+    expect "configuration removed with the extension" --extension none --filter none
+    confirm "Is Network -> Filters empty?" "filters list empty"
+fi
+
+if step "Logs" "Nothing to do; the script reads the filter log of this run."; then
+    minutes=$(( ($(date +%s) - $(date -j -f '%Y-%m-%d %H:%M:%S' "$STARTED" +%s)) / 60 + 1 ))
+    if "$DIR/check-logs.sh" "$minutes"; then record "pass" "logs hold fixed error names"; else record "FAIL" "logs hold fixed error names"; fi
+fi
+
+printf '\n\033[1mSummary\033[0m (started %s)\n' "$STARTED"
+printf '%s\n' "${results[@]:-nothing run}"
+printf '\nWhen you are done: vm/collect-report.sh for an issue, then vm/cleanup.sh.\n'
+! grep -q '^FAIL' <<<"$(printf '%s\n' "${results[@]:-}")"

@@ -10,12 +10,15 @@ import SwiftUI
 import WardAxisTelemetry
 
 /// Drives the Network Filter tab: activation, replacement and deactivation of the
-/// NetworkFilter system extension, and the approval state the OS reports (ADR 0025).
+/// NetworkFilter system extension, the approval state the OS reports (ADR 0025), and
+/// the saved filter configuration (ADR 0026).
 ///
 /// Trust boundary: the host app and `sysextd`. Activation installs a bundle that runs
 /// as root, so it starts only after the user confirms in the app (``confirmEnable()``)
-/// and then allows the extension in System Settings. Removal needs no confirmation:
-/// it is the safe direction.
+/// and then allows the extension in System Settings. An enabled filter configuration
+/// sends every flow of the Mac to that bundle, so it too needs a confirmation
+/// (``confirmEnableFiltering()``). Removal and turning off need none: they are the
+/// safe direction.
 @Observable @MainActor
 final class NetworkFilterViewModel {
     enum Status: Equatable {
@@ -57,7 +60,47 @@ final class NetworkFilterViewModel {
         }
     }
     
+    /// What the user can do about a failed configuration change (ADR 0026 D5).
+    enum FilteringFailureReason: Equatable {
+        case unsupportedPlatform
+        case reinstall
+        case removeForeign
+        case tryAgain
+        case permissionDenied
+        case managedByProfile
+        case unknown(code: Int)
+        
+        init(_ error: FilterConfigurationError) {
+            self = switch error {
+            case .unsupportedPlatform: .unsupportedPlatform
+            case .invalidIdentifier, .configurationInvalid: .reinstall
+            case .foreignConfiguration: .removeForeign
+            case .configurationDisabled, .configurationStale, .internalError: .tryAgain
+            case .permissionDenied: .permissionDenied
+            case .configurationCannotBeRemoved: .managedByProfile
+            case .unknown(let code): .unknown(code: code)
+            }
+        }
+    }
+    
+    enum FilteringStatus: Equatable {
+        case idle
+        case inProgress
+        case failed(FilterConfigurationError)
+    }
+    
     private(set) var status: Status = .idle
+    
+    /// The saved configuration; `nil` before the first answer or after a failed read.
+    private(set) var filterState: FilterConfigurationState?
+    
+    private(set) var filteringStatus: FilteringStatus = .idle
+    
+    /// Why the last read failed; `nil` once a read succeeds.
+    private(set) var filterReadError: FilterConfigurationError?
+    
+    /// Bound to the confirmation dialog that precedes enabling the filter.
+    var isConfirmingFiltering = false
     
     /// Bound to the confirmation dialog that precedes activation.
     var isConfirmingEnable = false
@@ -78,9 +121,11 @@ final class NetworkFilterViewModel {
     }
     
     /// An unknown state still allows removal: removal is the recovery path when the
-    /// state query fails.
+    /// state query fails. Blocked while a configuration change is pending: a save that
+    /// waits on the macOS prompt would land after the removal and name a removed
+    /// extension (ADR 0026 D4).
     var canDisable: Bool {
-        guard !isBusy else { return false }
+        guard !isBusy, filteringStatus != .inProgress else { return false }
         switch installState {
         case .enabled, .awaitingApproval, .disabled, nil: return true
         case .notInstalled, .uninstalling: return status == .needsApproval
@@ -100,10 +145,12 @@ final class NetworkFilterViewModel {
     private var pendingCompletion: Status?
     
     private let service: any SystemExtensionServiceProtocol
+    private let filterService: any FilterConfigurationServiceProtocol
     private let logger = Log(category: .filter)
     
-    init(service: any SystemExtensionServiceProtocol) {
+    init(service: any SystemExtensionServiceProtocol, filterService: any FilterConfigurationServiceProtocol) {
         self.service = service
+        self.filterService = filterService
     }
     
     /// Opens the confirmation; sends nothing to the OS.
@@ -123,9 +170,147 @@ final class NetworkFilterViewModel {
         await run(completedStatus: .activated) { $0.activate() }
     }
     
+    /// Removes the filter configuration first, so no saved configuration outlives the
+    /// extension it names (ADR 0026 D4).
     func disable() async {
         guard canDisable else { return }
-        await run(completedStatus: .deactivated) { $0.deactivate() }
+        await run(completedStatus: .deactivated, before: removeFilterConfigurationBeforeDeactivation) { $0.deactivate() }
+    }
+    
+    // MARK: - Filter configuration
+    
+    var isFilteringOn: Bool {
+        if case .saved(let configuration) = filterState {
+            configuration.isEnabled
+        } else {
+            false
+        }
+    }
+    
+    /// Only a running extension may receive flows (ADR 0026 D3); a foreign
+    /// configuration is never adopted (D2). A request that waits for approval may be
+    /// a removal, and the OS still reports the extension as enabled until it ends (D4).
+    var canEnableFiltering: Bool {
+        guard filteringStatus != .inProgress, !isBusy, status != .needsApproval, installState == .enabled else {
+            return false
+        }
+        switch filterState {
+        case .notConfigured: return true
+        case .saved(let configuration): return !configuration.isEnabled
+        case .foreign, nil: return false
+        }
+    }
+    
+    var canDisableFiltering: Bool {
+        filteringStatus != .inProgress && isFilteringOn
+    }
+    
+    var canRemoveForeignConfiguration: Bool {
+        filteringStatus != .inProgress && filterState == .foreign
+    }
+    
+    /// Opens the confirmation; saves nothing.
+    func requestEnableFiltering() {
+        guard canEnableFiltering else { return }
+        isConfirmingFiltering = true
+    }
+    
+    func cancelEnableFiltering() {
+        isConfirmingFiltering = false
+    }
+    
+    /// The only path that saves an enabled configuration: the user confirmed the dialog.
+    func confirmEnableFiltering() async {
+        isConfirmingFiltering = false
+        guard canEnableFiltering else { return }
+        await changeFiltering { service throws(FilterConfigurationError) in try await service.setEnabled(true) }
+    }
+    
+    func disableFiltering() async {
+        guard canDisableFiltering else { return }
+        await changeFiltering { service throws(FilterConfigurationError) in try await service.setEnabled(false) }
+    }
+    
+    func removeForeignConfiguration() async {
+        guard canRemoveForeignConfiguration else { return }
+        await changeFiltering { service throws(FilterConfigurationError) in
+            try await service.remove()
+            return .notConfigured
+        }
+    }
+    
+    /// Reads the configuration, then again on every change macOS reports, until the
+    /// calling task is cancelled.
+    func monitorFilterConfiguration() async {
+        let changes = filterService.changes()
+        await refreshFilterConfiguration()
+        for await _ in changes {
+            await refreshFilterConfiguration()
+        }
+    }
+    
+    func refreshFilterConfiguration() async {
+        do throws(FilterConfigurationError) {
+            filterState = try await filterService.load()
+            filterReadError = nil
+        } catch {
+            // Logged once per outage and cause, not once per change.
+            if filterReadError != error, !Task.isCancelled {
+                logger.warning("Filter configuration read failed: \(error.logName)", privacy: .public)
+            }
+            filterReadError = error
+            filterState = nil
+        }
+    }
+    
+    var filterStateText: LocalizedStringKey {
+        switch filterState {
+        case nil: L.NetworkFilter.filteringStateUnknown
+        case .notConfigured: L.NetworkFilter.filteringStateNotConfigured
+        case .saved(let configuration):
+            configuration.isEnabled ? L.NetworkFilter.filteringStateOn : L.NetworkFilter.filteringStateOff
+        case .foreign: L.NetworkFilter.filteringStateForeign
+        }
+    }
+    
+    /// A failed change wins over a failed read: it names what the user just tried.
+    var filteringFailureText: LocalizedStringKey? {
+        let error: FilterConfigurationError? = if case .failed(let changeError) = filteringStatus {
+            changeError
+        } else {
+            filterReadError
+        }
+        return error.map { L.NetworkFilter.filteringFailure(FilteringFailureReason($0)) }
+    }
+    
+    private func changeFiltering(
+        _ change: (any FilterConfigurationServiceProtocol) async throws(FilterConfigurationError) -> FilterConfigurationState
+    ) async {
+        filteringStatus = .inProgress
+        do {
+            filterState = try await change(filterService)
+            filteringStatus = .idle
+        } catch {
+            logger.warning("Filter configuration change failed: \(error.logName)", privacy: .public)
+            filteringStatus = .failed(error)
+            await refreshFilterConfiguration()
+        }
+    }
+    
+    /// A failure does not stop the deactivation: removing the extension is the
+    /// recovery path, and the user can still delete the entry in System Settings.
+    private func removeFilterConfigurationBeforeDeactivation() async {
+        guard filterState != .notConfigured else { return }
+        filteringStatus = .inProgress
+        do throws(FilterConfigurationError) {
+            try await filterService.remove()
+            filterState = .notConfigured
+            filteringStatus = .idle
+        } catch {
+            logger.warning("Filter configuration removal failed: \(error.logName)", privacy: .public)
+            filteringStatus = .failed(error)
+            await refreshFilterConfiguration()
+        }
     }
     
     /// Polls ``installState`` until the calling task is cancelled, which happens when
@@ -176,6 +361,7 @@ final class NetworkFilterViewModel {
     
     private func run(
         completedStatus: Status,
+        before prepare: (() async -> Void)? = nil,
         _ submit: (any SystemExtensionServiceProtocol) -> AsyncThrowingStream<SystemExtensionEvent, any Error>
     ) async {
         requestGeneration += 1
@@ -185,6 +371,8 @@ final class NetworkFilterViewModel {
         }
         status = .inProgress
         pendingCompletion = completedStatus
+        await prepare?()
+        guard isCurrent else { return }
         do {
             for try await event in submit(service) {
                 guard isCurrent else { return }

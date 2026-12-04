@@ -13,7 +13,7 @@ import WardAxisTelemetry
 struct NetworkFilterView: View {
     @Environment(\.appContainer) private var container
     @State private var viewModel: NetworkFilterViewModel?
-
+    
     var body: some View {
         content
             .navigationTitle(L.NetworkFilter.title)
@@ -35,7 +35,10 @@ struct NetworkFilterView: View {
         }
         .task {
             if viewModel == nil {
-                viewModel = NetworkFilterViewModel(service: container.systemExtensionService)
+                viewModel = NetworkFilterViewModel(
+                    service: container.systemExtensionService,
+                    filterService: container.filterConfigurationService
+                )
             }
         }
     }
@@ -58,14 +61,14 @@ private struct NetworkFilterForm: View {
                     Text(model.installStateText)
                 }
                 .accessibilityIdentifier(AccessibilityID.NetworkFilter.installState.id)
-
+                
                 LabeledContent(L.NetworkFilter.statusTitle) {
                     Text(model.statusText)
                 }
                 .accessibilityIdentifier(AccessibilityID.NetworkFilter.status.id)
                 .accessibilityAddTraits(.updatesFrequently)
             }
-
+            
             Section {
                 Button(L.NetworkFilter.enable) {
                     model.requestEnable()
@@ -73,7 +76,7 @@ private struct NetworkFilterForm: View {
                 .disabled(!model.canEnable)
                 .accessibilityIdentifier(AccessibilityID.NetworkFilter.enableButton.id)
                 .accessibilityHint(AccessibilityID.NetworkFilter.enableButton.hint)
-
+                
                 Button(L.NetworkFilter.disable) {
                     Task { await model.disable() }
                 }
@@ -85,7 +88,9 @@ private struct NetworkFilterForm: View {
             } footer: {
                 Text(L.NetworkFilter.footer)
             }
-
+            
+            FilteringSection(model: model)
+            
             if model.showsApprovalGuidance {
                 Section(L.NetworkFilter.approvalTitle) {
                     Text(L.NetworkFilter.approvalGuidance)
@@ -105,9 +110,74 @@ private struct NetworkFilterForm: View {
         } message: {
             Text(L.NetworkFilter.confirmMessage)
         }
+        // On the Form, not on a Section: a List-backed Form may apply a Section's
+        // modifier to each row, which shows the dialog once per row or not at all.
+        .confirmationDialog(L.NetworkFilter.filteringConfirmTitle, isPresented: $model.isConfirmingFiltering, titleVisibility: .visible) {
+            Button(L.NetworkFilter.filteringConfirmAction) {
+                Task { await model.confirmEnableFiltering() }
+            }
+            Button(L.Common.cancel, role: .cancel) {
+                model.cancelEnableFiltering()
+            }
+        } message: {
+            Text(L.NetworkFilter.filteringConfirmMessage)
+        }
         // Cancelled when the tab leaves the screen, which stops the polling.
         .task {
             await model.monitorInstallState()
+        }
+        .task {
+            await model.monitorFilterConfiguration()
+        }
+    }
+}
+
+@MainActor
+private struct FilteringSection: View {
+    @Bindable var model: NetworkFilterViewModel
+    
+    /// Turning on only opens the confirmation; the switch follows the saved state.
+    private var isOn: Binding<Bool> {
+        Binding {
+            model.isFilteringOn
+        } set: { newValue in
+            if newValue {
+                model.requestEnableFiltering()
+            } else {
+                Task { await model.disableFiltering() }
+            }
+        }
+    }
+    
+    var body: some View {
+        Section {
+            Toggle(L.NetworkFilter.filteringToggle, isOn: isOn)
+                .disabled(model.isFilteringOn ? !model.canDisableFiltering : !model.canEnableFiltering)
+                .accessibilityIdentifier(AccessibilityID.NetworkFilter.filteringToggle.id)
+                .accessibilityHint(AccessibilityID.NetworkFilter.filteringToggle.hint)
+            
+            LabeledContent(L.NetworkFilter.filteringStateTitle) {
+                Text(model.filterStateText)
+            }
+            .accessibilityIdentifier(AccessibilityID.NetworkFilter.filteringState.id)
+            
+            if let failure = model.filteringFailureText {
+                Text(failure)
+                    .bodyText()
+                    .foregroundStyle(Color.Label.secondary)
+            }
+            
+            if model.canRemoveForeignConfiguration {
+                Button(L.NetworkFilter.filteringRemoveForeign, role: .destructive) {
+                    Task { await model.removeForeignConfiguration() }
+                }
+                .accessibilityIdentifier(AccessibilityID.NetworkFilter.removeForeignButton.id)
+                .accessibilityHint(AccessibilityID.NetworkFilter.removeForeignButton.hint)
+            }
+        } header: {
+            Text(L.NetworkFilter.filteringSection)
+        } footer: {
+            Text(L.NetworkFilter.filteringFooter)
         }
     }
 }

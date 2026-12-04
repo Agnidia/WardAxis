@@ -18,7 +18,7 @@ WardAxis/
 ├── Server/                  # Management server (Hummingbird 2, PostgreSQL)
 ├── docs/                    # This documentation; docs/adr/ holds decisions, THREAT-MODEL.md the trust boundaries, PRIVACY.md the data inventory, privacy/ the policy source
 ├── roadmap/                 # Product roadmap by phase
-├── scripts/                 # Tooling (formatter.py, verify-entitlements.py, ci-simulator.py)
+├── scripts/                 # Tooling (formatter.py, verify-entitlements.py, ci-simulator.py, vm/)
 ├── ci_scripts/              # Xcode Cloud hooks
 ├── .github/                 # Issue forms, security policy, PullRequest.yml (disabled until v1.0.0)
 ├── WardAxis.xcodeproj/      # Xcode project (JSON format, project.xcproj)
@@ -52,8 +52,9 @@ WardAxis/
 | `Features/<Name>/` | View and view model side by side. Folders: `Decisions`, `Help`, `Home`, `Logs`, `NetworkFilter` (macOS tab, [ADR 0025](adr/0025-system-extension-lifecycle.md)), `Settings`, `Splash` |
 | `Services/Alert/` | `AlertManagerProtocol`, `AlertManager` (and `MockAlertManager`), `InAppAlert` |
 | `Services/SystemExtension/` | `SystemExtensionServiceProtocol`, `SystemExtensionService`, `SystemExtensionIdentifier` ([ADR 0006](adr/0006-debug-system-extension-activation.md), [ADR 0025](adr/0025-system-extension-lifecycle.md)) |
+| `Services/FilterConfiguration/` | `FilterConfigurationServiceProtocol`, `FilterConfigurationService` (`NEFilterManager`, macOS; [ADR 0026](adr/0026-filter-configuration.md)) |
 | `Services/DecisionEvents/` | `DecisionEventServiceProtocol`, `DecisionEventService` ([ADR 0024](adr/0024-decision-explanations.md)) |
-| `Mocks/` | `DemoDecisionEventSource`, `MockConfigurationService`, `MockDecisionEventService`, `MockLogReaderService`, `MockSystemExtensionService`, `MockTelemetryService` |
+| `Mocks/` | `DemoDecisionEventSource`, `MockConfigurationService`, `MockDecisionEventService`, `MockFilterConfigurationService`, `MockLogReaderService`, `MockSystemExtensionService`, `MockTelemetryService` |
 | `Logger/` | Log reading and viewer parts: `Models/` (`LogEntry`, `LogDateRange`), `Service/` (`LogReaderService`, `LogEntryParser`, `LogReaderError`), `UI/` (rows, filter bars, unavailable view). See the [Logger README](../Source/Shared/Logger/README.md) |
 | `Localization/` | `LocalizedStrings.swift` (the `L` enum). Values live in `Resources/Localizable.xcstrings` |
 | `Design/` | `Topology.swift` (tokens), `Typography.swift`, `Font+Custom.swift`, `Buttons/`. See [DESIGN.md](DESIGN.md) |
@@ -181,4 +182,13 @@ Reference material. Update a doc in the same change as the behaviour it describe
 | `scripts/formatter.py` | Runs SwiftFormat on modified files (`--all`, `--check`, `--staged` options); called by the Xcode build phase |
 | `scripts/verify-entitlements.py` | Checks the signed entitlements of every bundle in an archive or app; run before each App Store upload |
 | `scripts/ci-simulator.py` | Prints the UDID of the newest available iOS or tvOS simulator for `PullRequest.yml`; fails when none exists |
+| `scripts/vm/serve-build.sh` | Runs on the development Mac (`--build` builds first): serves the Debug build and the VM scripts on the UTM shared network only ([TEST-DEVICES.md](TEST-DEVICES.md#system-extension-approval-macos-vm)) |
+| `scripts/vm/install-build.sh` | Runs in the test VM: verifies the build, removes the previous version with its extension and data, installs into `/Applications` |
+| `scripts/vm/run-checks.sh` | Runs in the test VM: guides the extension and filter configuration steps and checks each one; prints a summary |
+| `scripts/vm/check-state.sh` | Runs in the test VM: reports, and with `--extension`/`--filter` checks, the extension row and the saved filter configuration |
+| `scripts/vm/watch-cpu.sh` | Runs in the test VM: fails when the open app averages more CPU than a limit, which catches a busy loop |
+| `scripts/vm/check-logs.sh` | Runs in the test VM: prints the filter log and fails when a line holds more than a fixed error name |
+| `scripts/vm/collect-report.sh` | Runs in the test VM: writes a bug report file with the OS build, signature, extension rows, saved configurations and recent log; no UDID or private log values |
+| `scripts/vm/cleanup.sh` | Runs in the test VM after the last check: removes the app, its extension, data and preferences, and the test scripts; lists any path still named after the app ID; exits 3 when only a restart is left |
+| `scripts/vm/lib.sh` | Sourced by the VM scripts: the VM guard, bundle ID validation and the removal steps shared by `install-build.sh` and `cleanup.sh` |
 | `ci_scripts/ci_post_clone.sh` | Xcode Cloud post-clone hook; resets the Xcode package-resolution defaults |

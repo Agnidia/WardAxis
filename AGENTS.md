@@ -99,6 +99,7 @@ The `docs/` directory holds the long-form reference. Read these instead of guess
 | `telemetry` | `TelemetryServiceProtocol` (`WardAxisTelemetry`) | `TelemetryService` (drops every event without consent) | `MockTelemetryService` |
 | `configurationService` | `ConfigurationServiceProtocol` (`WardAxisManagement`) | `ConfigurationService.live(bundle:identityProvider:)` with `NoClientIdentityProvider` | `MockConfigurationService` |
 | `systemExtensionService` | `SystemExtensionServiceProtocol` | `SystemExtensionService(bundle:)` (macOS NetworkFilter; fails as unsupported elsewhere) | `MockSystemExtensionService` |
+| `filterConfigurationService` | `FilterConfigurationServiceProtocol` | `FilterConfigurationService(bundle:)` (macOS `NEFilterManager`; fails as unsupported elsewhere; [ADR 0026](docs/adr/0026-filter-configuration.md)) | `MockFilterConfigurationService` |
 | `decisionEvents` | `DecisionEventServiceProtocol` | `DecisionEventService(source:)` (no source in Release; `DemoDecisionEventSource` in DEBUG; [ADR 0024](docs/adr/0024-decision-explanations.md)) | `MockDecisionEventService` |
 
 ### Reading services from a view
@@ -192,8 +193,8 @@ Add `(cd Server && swift test)` when the change touches `Server/` or the contrac
   - Views: `Views/RootView.swift` (root view, tab container)
   - Features: `Features/<Name>/`, view and view model side by side. Folders: Decisions, Help, Home, Logs, NetworkFilter (macOS tab; [ADR 0025](docs/adr/0025-system-extension-lifecycle.md)), Settings, Splash
   - Navigation: `Navigation/` (`AppCoordinator`, `Route`, `RoutePresentation`, `RouteResolver`)
-  - Services: `Services/Alert/` (`AlertManager`, `AlertManagerProtocol`, `InAppAlert`), `Services/SystemExtension/` (`SystemExtensionService`, `SystemExtensionIdentifier`; [ADR 0006](docs/adr/0006-debug-system-extension-activation.md), [ADR 0025](docs/adr/0025-system-extension-lifecycle.md)), `Services/DecisionEvents/` (`DecisionEventService`; [ADR 0024](docs/adr/0024-decision-explanations.md))
-  - Mocks: `Mocks/` (`DemoDecisionEventSource`, `MockConfigurationService`, `MockDecisionEventService`, `MockLogReaderService`, `MockSystemExtensionService`, `MockTelemetryService`). `MockAlertManager` and `MockHapticFeedbackService` sit next to their implementations
+  - Services: `Services/Alert/` (`AlertManager`, `AlertManagerProtocol`, `InAppAlert`), `Services/SystemExtension/` (`SystemExtensionService`, `SystemExtensionIdentifier`; [ADR 0006](docs/adr/0006-debug-system-extension-activation.md), [ADR 0025](docs/adr/0025-system-extension-lifecycle.md)), `Services/FilterConfiguration/` (`FilterConfigurationService`; [ADR 0026](docs/adr/0026-filter-configuration.md)), `Services/DecisionEvents/` (`DecisionEventService`; [ADR 0024](docs/adr/0024-decision-explanations.md))
+  - Mocks: `Mocks/` (`DemoDecisionEventSource`, `MockConfigurationService`, `MockDecisionEventService`, `MockFilterConfigurationService`, `MockLogReaderService`, `MockSystemExtensionService`, `MockTelemetryService`). `MockAlertManager` and `MockHapticFeedbackService` sit next to their implementations
   - Logger UI and log reading: `Logger/` (`Models/`, `Service/`, `UI/`). The `Log` API itself is in the `WardAxisTelemetry` package
   - Design system: `Design/` (`Topology`, `Typography`, `Font+Custom`, `Buttons/`); controls in `Controls/`
   - Accessibility: `Accessibility/` (`AccessibilityModifiers`, `AccessibilityIdentifiers`, `AccessibilityAnnouncer`, `HapticFeedbackService`)
