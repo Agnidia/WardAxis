@@ -1,13 +1,13 @@
 #!/bin/bash
 # Guides the system extension and filter configuration checks in the macOS test VM
-# (docs/TEST-DEVICES.md, steps 4 to 10, with the curl checks of step 8). For each step it says what to do in the app or
+# (docs/TEST-DEVICES.md, steps 4 to 10, with the curl and live update checks of step 8). For each step it says what to do in the app or
 # System Settings, waits for Return, then checks what it can read from the shell and
 # asks about the rest. Ends with a summary; exits 1 when any step failed.
 # Runs inside the VM after install-build.sh, from the folder that holds the other
 # scripts. Changes nothing itself: every change is a step the tester takes.
 #
 # Usage: run-checks.sh [--from STEP]
-#   --from STEP   Start at step STEP (1 to 11), for example after a restart.
+#   --from STEP   Start at step STEP (1 to 12), for example after a restart.
 
 set -uo pipefail
 
@@ -23,10 +23,12 @@ elif (($#)); then
     exit 2
 fi
 
-[[ "$(sysctl -n kern.hv_vmm_present 2>/dev/null)" == "1" ]] || { echo "FAIL: not a VM" >&2; exit 1; }
 for script in lib.sh check-state.sh watch-cpu.sh check-logs.sh; do
     [[ -f "$DIR/$script" ]] || { echo "FAIL: $DIR/$script is missing" >&2; exit 1; }
 done
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+source "$DIR/lib.sh"
+require_vm
 
 results=()
 step_number=0
@@ -48,6 +50,39 @@ confirm() {
     local answer
     read -r -p "$1 [y/n] " answer
     if [[ "$answer" == "y" ]]; then record "pass" "$2"; else record "FAIL" "$2"; fi
+}
+
+# relaunch_with_demo_policy: reopens WardAxis with the demo deny policy, so nobody has to type the launch argument.
+relaunch_with_demo_policy() {
+    pkill -x WardAxis 2>/dev/null || true
+    for _ in {1..20}; do pgrep -x WardAxis >/dev/null || break; sleep 0.5; done
+    open -a WardAxis --args -WardAxisDemoFilterPolicy
+}
+
+# expect_curl_dropped "title": records whether the demo rule drops curl.
+expect_curl_dropped() {
+    # Control: nc is another binary, so the demo rule does not apply to it. When it
+    # cannot connect, a curl failure says nothing about the filter.
+    if ! nc -z -G 5 example.com 443 2>/dev/null; then
+        record "FAIL" "$1 (control connection failed: no network)"
+        return
+    fi
+    local curl_status=0
+    curl -sS -o /dev/null --max-time 10 https://example.com 2>/dev/null || curl_status=$?
+    # A dropped flow fails at connect (7), TLS handshake (35) or send/receive (55, 56);
+    # any other result, success included, is not the rule at work.
+    case "$curl_status" in
+        7|35|55|56) record "pass" "$1" ;;
+        *) record "FAIL" "$1 (curl exit $curl_status)" ;;
+    esac
+}
+
+# provider_pid: the running NetworkFilter system extension. Matched by its executable
+# path: the process name, its bundle ID, is longer than the 16 characters pgrep -x sees.
+provider_pid() {
+    local ext_id
+    ext_id="$(defaults read "$WARDAXIS_DEST/Contents/Info" WANetworkFilterBundleIdentifier 2>/dev/null)" || return 1
+    pgrep -f "/${ext_id}\.systemextension/Contents/MacOS/" | head -1
 }
 
 # expect "title" args...: runs check-state.sh with expectations.
@@ -74,28 +109,26 @@ if step "Audit baseline" "Leave filtering on. The script runs curl against https
     if curl -sS -o /dev/null --max-time 10 https://example.com; then record "pass" "audit baseline allows curl"; else record "FAIL" "audit baseline allows curl"; fi
 fi
 
-if step "Deny rule for a test app" "Turn Filter Network Traffic off. The script then reopens WardAxis with the demo deny policy (DEBUG builds only)."; then
-    # The script relaunches the app itself, so nobody has to type the launch argument.
-    pkill -x WardAxis 2>/dev/null || true
-    for _ in {1..20}; do pgrep -x WardAxis >/dev/null || break; sleep 0.5; done
-    open -a WardAxis --args -WardAxisDemoFilterPolicy
-    printf 'Open Network Filter and turn filtering on again (confirm, then Allow if macOS asks).\nPress Return when done\n'
+if step "Live policy update" "Leave filtering on. The script reopens WardAxis with the demo deny policy; open Network Filter and do not touch the switch."; then
+    before="$(provider_pid)"
+    relaunch_with_demo_policy
+    printf 'Open Network Filter, wait until Configuration reads On, then press Return.\n'
     read -r
-    # Control: nc is another binary, so the demo rule does not apply to it. When it
-    # cannot connect, a curl failure says nothing about the filter.
-    if ! nc -z -G 5 example.com 443 2>/dev/null; then
-        record "FAIL" "deny rule drops curl (control connection failed: no network)"
+    expect_curl_dropped "running filter takes up the new policy"
+    after="$(provider_pid)"
+    if [[ -n "$before" && "$before" == "$after" ]]; then
+        record "pass" "no provider restart (pid $after)"
     else
-        curl_status=0
-        curl -sS -o /dev/null --max-time 10 https://example.com 2>/dev/null || curl_status=$?
-        # A dropped flow fails at connect (7), TLS handshake (35) or send/receive (55, 56);
-        # any other result, success included, is not the rule at work.
-        case "$curl_status" in
-            7|35|55|56) record "pass" "deny rule drops curl" ;;
-            *) record "FAIL" "deny rule drops curl (curl exit $curl_status)" ;;
-        esac
+        record "FAIL" "no provider restart (pid ${before:-none} -> ${after:-none})"
     fi
     confirm "Does Safari still open https://example.com?" "other apps still allowed"
+fi
+
+if step "Deny rule after a restart" "Turn Filter Network Traffic off. The script then reopens WardAxis with the demo deny policy (DEBUG builds only)."; then
+    relaunch_with_demo_policy
+    printf 'Open Network Filter and turn filtering on again (confirm, then Allow if macOS asks).\nPress Return when done\n'
+    read -r
+    expect_curl_dropped "deny rule drops curl after a restart"
 fi
 
 if step "Relaunch" "Quit WardAxis (WardAxis -> Quit) and open it again, then open Network Filter."; then
