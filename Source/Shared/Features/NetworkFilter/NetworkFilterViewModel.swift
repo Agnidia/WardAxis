@@ -239,11 +239,12 @@ final class NetworkFilterViewModel {
         }
     }
     
-    /// Reads the configuration, then again on every change macOS reports, until the
-    /// calling task is cancelled.
+    /// Reads the configuration and brings its policy up to date, then reads it again on
+    /// every change macOS reports, until the calling task is cancelled.
     func monitorFilterConfiguration() async {
         let changes = filterService.changes()
         await refreshFilterConfiguration()
+        await savePolicyIfFilteringOn()
         for await _ in changes {
             await refreshFilterConfiguration()
         }
@@ -295,6 +296,13 @@ final class NetworkFilterViewModel {
             filteringStatus = .failed(error)
             await refreshFilterConfiguration()
         }
+    }
+    
+    /// The user already confirmed this filter, so only its policy changes: a running
+    /// provider takes the new document up without a restart (ADR 0028).
+    private func savePolicyIfFilteringOn() async {
+        guard isFilteringOn, filteringStatus == .idle else { return }
+        await changeFiltering { service throws(FilterConfigurationError) in try await service.savePolicy() }
     }
     
     /// A failure does not stop the deactivation: removing the extension is the
