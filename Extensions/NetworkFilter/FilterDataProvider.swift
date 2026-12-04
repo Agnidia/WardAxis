@@ -8,7 +8,6 @@
 import Foundation
 import Network
 import NetworkExtension
-import Synchronization
 import WardAxisFilter
 import WardAxisPolicy
 import WardAxisTelemetry
@@ -16,54 +15,53 @@ import WardAxisTelemetry
 /// The content filter: decides every new socket flow of the Mac (ADR 0027).
 ///
 /// Trust boundary: TB10. `handleNewFlow` runs synchronously for every flow, so it
-/// only reads the flow, makes one ``FlowDecider`` call and returns: no IPC, no
+/// only reads the flow, makes one ``FilterLifecycle`` call and returns: no IPC, no
 /// policy read from storage, no log line with a flow field. The policy comes from
-/// the saved configuration at start, or the audit baseline (ADR 0027 D2).
+/// the saved configuration at start and on every change of it, or the audit
+/// baseline (ADR 0027 D2, ADR 0028).
 final class FilterDataProvider: NEFilterDataProvider {
     private static let logger = Log(category: .filter)
     private static let drainInterval: DispatchTimeInterval = .seconds(10)
     
-    /// Replaced on every start, so a restart on the same object never keeps the last
-    /// policy: an absent document gets the baseline and a refused one gets nothing
-    /// (ADR 0027 D2). `nil` before the first start and after a stop; flows are dropped.
-    private let decider = Mutex<FlowDecider?>(nil)
+    private let lifecycle = FilterLifecycle { .live() }
     private let drainQueue = DispatchQueue(label: "networkfilter.audit-drain", qos: .utility)
     private var drainTimer: DispatchSourceTimer?
+    private var configurationObservation: NSKeyValueObservation?
     
     override func startFilter() async throws {
         Self.enableFilterLogging()
-        let fresh = FlowDecider(resolver: .live())
-        // Publish before `apply`, so no flow meets a store that was meant to hold a policy.
-        let outcome = FilterPolicyLoader.load(vendorConfiguration: filterConfiguration.vendorConfiguration, into: fresh.store)
-        decider.withLock { $0 = fresh }
-        switch outcome {
-        case .vendor, .unchanged:
-            Self.logger.info("Filter policy: \(outcome.logDescription)", privacy: .private)
-        case .baseline:
-            Self.logger.info("Filter policy: \(outcome.logDescription)", privacy: .public)
-        case .refused(let refusal):
-            Self.logger.error("Filter policy refused, every flow is denied: \(refusal.logDescription)", privacy: .public)
+        // Observed before the start reads the configuration, so no change falls between
+        // them; an update that repeats the start policy is `unchanged`.
+        configurationObservation = observe(\.filterConfiguration, options: [.new]) { [lifecycle] provider, _ in
+            Self.log(lifecycle.update(vendorConfiguration: provider.filterConfiguration.vendorConfiguration))
         }
-        try await apply(NEFilterSettings(rules: [], defaultAction: .filterData))
-        // Only a started filter drains: the system calls no `stopFilter` after a failed start.
-        startDraining(fresh.auditBuffer)
+        Self.log(lifecycle.start(vendorConfiguration: filterConfiguration.vendorConfiguration))
+        do {
+            try await apply(NEFilterSettings(rules: [], defaultAction: .filterData))
+        } catch {
+            // The system calls no `stopFilter` after a failed start.
+            configurationObservation = nil
+            lifecycle.stop()
+            throw error
+        }
+        if let buffer = lifecycle.auditBuffer {
+            startDraining(buffer)
+        }
     }
     
     override func stopFilter(with _: NEProviderStopReason) async {
+        configurationObservation = nil
         drainTimer?.cancel()
         drainTimer = nil
-        if let stopped = decider.withLock({ current in defer { current = nil }
-            return current })
-        {
-            Self.report(stopped.auditBuffer.drain())
+        if let stopped = lifecycle.stop() {
+            Self.report(stopped.drain())
         }
     }
     
     override func handleNewFlow(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {
-        guard let decider = decider.withLock({ $0 }) else {
+        guard let verdict = lifecycle.decide(Self.observation(of: flow)) else {
             return .drop()
         }
-        let verdict = decider.decide(Self.observation(of: flow))
         return switch verdict.appliedAction {
         case .allow: .allow()
         case .deny: .drop()
@@ -88,6 +86,32 @@ final class FilterDataProvider: NEFilterDataProvider {
         timer.setEventHandler { Self.report(buffer.drain()) }
         timer.resume()
         drainTimer = timer
+    }
+    
+    private static func log(_ outcome: FilterPolicyLoader.Outcome) {
+        switch outcome {
+        case .vendor, .unchanged:
+            logger.info("Filter policy: \(outcome.logDescription)", privacy: .private)
+        case .baseline:
+            logger.info("Filter policy: \(outcome.logDescription)", privacy: .public)
+        case .refused(let refusal):
+            logger.error("Filter policy refused, every flow is denied: \(refusal.logDescription)", privacy: .public)
+        }
+    }
+    
+    /// `nil` is a change seen after a stop, and `unchanged` the same policy saved again: neither is logged.
+    private static func log(_ outcome: FilterPolicyLoader.UpdateOutcome?) {
+        guard let outcome else { return }
+        switch outcome {
+        case .unchanged:
+            break
+        case .vendor:
+            logger.info("Filter policy updated: \(outcome.logDescription)", privacy: .private)
+        case .resetToBaseline:
+            logger.info("Filter policy updated: \(outcome.logDescription)", privacy: .public)
+        case .replayRefused, .refused:
+            logger.error("Filter policy update refused: \(outcome.logDescription)", privacy: .public)
+        }
     }
     
     /// Identifiers only; issuer-chosen rule and policy names keep the lines `.private` (ADR 0024 D3).

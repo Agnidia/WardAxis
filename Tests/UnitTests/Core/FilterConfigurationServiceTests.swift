@@ -17,7 +17,7 @@ import NetworkExtension
 
 @Suite("Filter configuration service")
 struct FilterConfigurationServiceTests {
-    private static let ownID = "com.example.host.networkfilter"
+    private static let ownID = MockFilterConfigurationService.providerIdentifier
     
     @Test
     func `The app saves socket flows only, to its own provider`() {
@@ -169,6 +169,33 @@ struct FilterConfigurationServiceTests {
         #expect(FilterConfigurationService.map(NSError(domain: NSCocoaErrorDomain, code: code)) == .unknown(code: code))
     }
 #endif
+
+    @Test
+    func `A changed policy is saved only into the app's own enabled configuration`() {
+        let document = Data("new".utf8)
+        let enabled = FilterConfiguration.make(providerBundleIdentifier: Self.ownID, isEnabled: true, policyDocument: Data("old".utf8))
+        
+        let update = FilterConfigurationService.policyUpdate(of: .saved(enabled), policyDocument: document)
+        
+        #expect(update == .make(providerBundleIdentifier: Self.ownID, isEnabled: true, policyDocument: document))
+        // Removing the document is a change too: the provider then returns to its baseline.
+        #expect(FilterConfigurationService.policyUpdate(of: .saved(enabled), policyDocument: nil)?.policyDocument == nil)
+        #expect(FilterConfigurationService.policyUpdate(of: .saved(enabled), policyDocument: nil) != nil)
+    }
+    
+    @Test
+    func `No policy save for a current, disabled, foreign or missing configuration`() {
+        let document = Data("policy".utf8)
+        let states: [FilterConfigurationState] = [
+            .saved(.make(providerBundleIdentifier: Self.ownID, isEnabled: true, policyDocument: document)),
+            .saved(.make(providerBundleIdentifier: Self.ownID, isEnabled: false)),
+            .foreign,
+            .notConfigured
+        ]
+        for state in states {
+            #expect(FilterConfigurationService.policyUpdate(of: state, policyDocument: document) == nil)
+        }
+    }
 }
 
 /// The test bundle carries no NetworkFilter identifier, so the service must refuse it.

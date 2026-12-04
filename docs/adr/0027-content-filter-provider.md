@@ -4,6 +4,8 @@
 
 Accepted on 2026-12-04 (NET-003, #24). Amends [ADR 0005](0005-extension-shells.md) D2 (the NetworkFilter shell now starts) and [ADR 0026](0026-filter-configuration.md) D2 (the saved configuration carries a policy document). For this provider, amends the [ADR 0018](0018-cidr-network-matching.md) D3 row "named host, no address yet": the address is `unknown`, not `.known(nil)` (D3).
 
+Amended on 2026-12-04 (#25): the provider also applies each configuration change while it runs. See [ADR 0028](0028-filter-policy-updates.md).
+
 ## Context
 
 The NetworkFilter shell refused `startFilter`, so macOS routed no flow to it (ADR 0005 D2). NET-003 replaces the shell with the provider: it decides each new flow against a local snapshot.
@@ -118,7 +120,7 @@ The Release logging preset turns every category off. `startFilter` therefore tur
 
 - Turning filtering on now starts a running provider. Without a policy it only observes: the audit baseline allows every flow. With a policy it cannot read, it denies every flow until the user turns filtering off or a valid policy is saved.
 - The app saves the policy document under `FilterVendorConfiguration.policyKey` and no other key. Release builds save none yet. A DEBUG build launched with `-WardAxisDemoFilterPolicy` saves `DemoFilterPolicy`, which denies `/usr/bin/curl`, to check the acceptance case on a test Mac.
-- A configuration change does not reach a running provider until it restarts; live updates are NET-004 (#25).
+- A configuration change reaches a running provider at once ([ADR 0028](0028-filter-policy-updates.md)).
 - A host allow rule trusts a name the process chose (F7). It holds against a well-behaved app, not against a hostile one, until NET-018 ties names to the system's DNS answers.
 - Open: persistence and integrity of the snapshot (A2, TM2), signed policies (#146), diagnostics (#27).
 

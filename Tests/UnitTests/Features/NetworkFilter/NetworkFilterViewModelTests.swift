@@ -385,6 +385,9 @@ struct NetworkFilterViewModelTests {
         isEnabled: true
     )
     
+    /// Nonisolated, so test arguments can use it outside the main actor.
+    private nonisolated static let policyDocument = Data("policy".utf8)
+    
     /// A view model whose extension is enabled and whose configuration has been read.
     private func makeFilteringModel(
         filterService: MockFilterConfigurationService,
@@ -710,5 +713,65 @@ struct NetworkFilterViewModelTests {
         expected: NetworkFilterViewModel.FilteringFailureReason
     ) {
         #expect(NetworkFilterViewModel.FilteringFailureReason(error) == expected)
+    }
+    
+    /// Runs the monitor until its first read and policy save are done.
+    private func monitorOnce(_ viewModel: NetworkFilterViewModel, _ filterService: MockFilterConfigurationService) async {
+        let monitor = Task { await viewModel.monitorFilterConfiguration() }
+        while filterService.observerCount == 0 || viewModel.filterState == nil || viewModel.filteringStatus == .inProgress {
+            await Task.yield()
+        }
+        monitor.cancel()
+        await monitor.value
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `At load an enabled filter takes up a changed policy without a toggle`() async {
+        let document = Self.policyDocument
+        let filterService = MockFilterConfigurationService(stored: .saved(Self.ownConfiguration))
+        filterService.policyDocument = document
+        let viewModel = NetworkFilterViewModel(service: MockSystemExtensionService(), filterService: filterService)
+        
+        await monitorOnce(viewModel, filterService)
+        
+        #expect(filterService.savedPolicies == [document])
+        #expect(filterService.savedValues.isEmpty)
+        #expect(viewModel.filterState == .saved(.make(
+            providerBundleIdentifier: MockFilterConfigurationService.providerIdentifier,
+            isEnabled: true,
+            policyDocument: document
+        )))
+    }
+    
+    @Test(.timeLimit(.minutes(1)), arguments: [
+        FilterConfigurationState.notConfigured,
+        .foreign,
+        .saved(.make(providerBundleIdentifier: MockFilterConfigurationService.providerIdentifier, isEnabled: false)),
+        .saved(.make(providerBundleIdentifier: MockFilterConfigurationService.providerIdentifier, isEnabled: true, policyDocument: Self.policyDocument))
+    ])
+    func `At load a policy is never saved into a filter that is off, foreign or current`(stored: FilterConfigurationState) async {
+        let filterService = MockFilterConfigurationService(stored: stored)
+        filterService.policyDocument = Self.policyDocument
+        let viewModel = NetworkFilterViewModel(service: MockSystemExtensionService(), filterService: filterService)
+        
+        await monitorOnce(viewModel, filterService)
+        
+        #expect(filterService.savedPolicies.isEmpty)
+        #expect(filterService.savedValues.isEmpty)
+        #expect(viewModel.filterState == stored)
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `A failed policy save shows a remedy and keeps the read state`() async {
+        let filterService = MockFilterConfigurationService(stored: .saved(Self.ownConfiguration))
+        filterService.policyDocument = Self.policyDocument
+        filterService.saveError = .permissionDenied
+        let viewModel = NetworkFilterViewModel(service: MockSystemExtensionService(), filterService: filterService)
+        
+        await monitorOnce(viewModel, filterService)
+        
+        #expect(viewModel.filteringStatus == .failed(.permissionDenied))
+        #expect(viewModel.filterState == .saved(Self.ownConfiguration))
+        #expect(viewModel.filteringFailureText != nil)
     }
 }

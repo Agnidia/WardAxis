@@ -44,6 +44,14 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
         policyDocument.map { [FilterVendorConfiguration.policyKey: $0] }
     }
     
+    /// The configuration ``savePolicy()`` saves; `nil` when it must save nothing.
+    nonisolated static func policyUpdate(of state: FilterConfigurationState, policyDocument: Data?) -> FilterConfiguration? {
+        guard case .saved(let saved) = state, saved.isEnabled, saved.policyDocument != policyDocument else {
+            return nil
+        }
+        return .make(providerBundleIdentifier: saved.providerBundleIdentifier, isEnabled: true, policyDocument: policyDocument)
+    }
+    
     /// Classifies a configuration read from macOS. Fails closed: a configuration is
     /// the app's own only when its provider is exactly the validated NetworkFilter ID.
     nonisolated static func state(
@@ -61,13 +69,13 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
     func load() async throws(FilterConfigurationError) -> FilterConfigurationState {
         let ownID = try providerIdentifier.get()
         let manager = try await loadedManager()
-        return Self.state(of: Self.read(manager), ownProviderIdentifier: ownID)
+        return Self.state(of: manager, ownProviderIdentifier: ownID)
     }
     
     func setEnabled(_ isEnabled: Bool) async throws(FilterConfigurationError) -> FilterConfigurationState {
         let ownID = try providerIdentifier.get()
         let manager = try await loadedManager()
-        switch Self.state(of: Self.read(manager), ownProviderIdentifier: ownID) {
+        switch Self.state(of: manager, ownProviderIdentifier: ownID) {
         case .foreign:
             throw .foreignConfiguration
         case .notConfigured where !isEnabled:
@@ -80,14 +88,21 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
             isEnabled: isEnabled,
             policyDocument: policyDocument
         )
-        apply(configuration, to: manager)
-        do {
-            try await ownCall { try await manager.saveToPreferences() }
-        } catch {
-            throw logged(Self.map(error), "save")
-        }
+        try await save(configuration, to: manager)
         Self.logger.info("Filter configuration saved, enabled: \(isEnabled)", privacy: .public)
-        return Self.state(of: Self.read(manager), ownProviderIdentifier: ownID)
+        return Self.state(of: manager, ownProviderIdentifier: ownID)
+    }
+    
+    func savePolicy() async throws(FilterConfigurationError) -> FilterConfigurationState {
+        let ownID = try providerIdentifier.get()
+        let manager = try await loadedManager()
+        let state = Self.state(of: manager, ownProviderIdentifier: ownID)
+        guard let configuration = Self.policyUpdate(of: state, policyDocument: policyDocument) else {
+            return state
+        }
+        try await save(configuration, to: manager)
+        Self.logger.info("Filter policy saved", privacy: .public)
+        return Self.state(of: manager, ownProviderIdentifier: ownID)
     }
     
     func remove() async throws(FilterConfigurationError) {
@@ -135,6 +150,15 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
         try await call()
     }
     
+    private func save(_ configuration: FilterConfiguration, to manager: NEFilterManager) async throws(FilterConfigurationError) {
+        apply(configuration, to: manager)
+        do {
+            try await ownCall { try await manager.saveToPreferences() }
+        } catch {
+            throw logged(Self.map(error), "save")
+        }
+    }
+    
     private func apply(_ configuration: FilterConfiguration, to manager: NEFilterManager) {
         let provider = NEFilterProviderConfiguration()
         provider.filterDataProviderBundleIdentifier = configuration.providerBundleIdentifier
@@ -144,6 +168,10 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
         manager.providerConfiguration = provider
         manager.localizedDescription = displayName
         manager.isEnabled = configuration.isEnabled
+    }
+    
+    private static func state(of manager: NEFilterManager, ownProviderIdentifier: String) -> FilterConfigurationState {
+        state(of: read(manager), ownProviderIdentifier: ownProviderIdentifier)
     }
     
     private static func read(_ manager: NEFilterManager) -> FilterConfiguration? {
@@ -186,6 +214,10 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
     }
     
     func setEnabled(_: Bool) async throws(FilterConfigurationError) -> FilterConfigurationState {
+        throw .unsupportedPlatform
+    }
+    
+    func savePolicy() async throws(FilterConfigurationError) -> FilterConfigurationState {
         throw .unsupportedPlatform
     }
     

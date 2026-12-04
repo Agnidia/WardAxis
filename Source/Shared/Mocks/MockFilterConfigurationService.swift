@@ -11,27 +11,30 @@ import Foundation
 /// Keeps the configuration in memory, as macOS keeps it across app launches; never calls the OS.
 @MainActor
 final class MockFilterConfigurationService: FilterConfigurationServiceProtocol {
-    static let providerIdentifier = "com.example.host.networkfilter"
-
+    nonisolated static let providerIdentifier = "com.example.host.networkfilter"
+    
     /// What macOS has saved. Two view models over one mock model two launches of the app.
     var stored: FilterConfigurationState
     /// Thrown by the next calls of each kind instead of acting.
     var loadError: FilterConfigurationError?
     var saveError: FilterConfigurationError?
     var removeError: FilterConfigurationError?
+    /// The document ``savePolicy()`` saves, as the live service holds it.
+    var policyDocument: Data?
     /// `true` holds each save until ``releaseSave()``, as the macOS allow prompt does.
     var holdsSaves = false
-
+    
     private(set) var loadCount = 0
     private(set) var savedValues: [Bool] = []
     private(set) var removeCount = 0
+    private(set) var savedPolicies: [Data?] = []
     private var continuations: [AsyncStream<Void>.Continuation] = []
     private var heldSave: CheckedContinuation<Void, Never>?
-
+    
     init(stored: FilterConfigurationState = .notConfigured) {
         self.stored = stored
     }
-
+    
     func load() async throws(FilterConfigurationError) -> FilterConfigurationState {
         loadCount += 1
         if let loadError {
@@ -39,7 +42,7 @@ final class MockFilterConfigurationService: FilterConfigurationServiceProtocol {
         }
         return stored
     }
-
+    
     func setEnabled(_ isEnabled: Bool) async throws(FilterConfigurationError) -> FilterConfigurationState {
         if let saveError {
             throw saveError
@@ -58,7 +61,19 @@ final class MockFilterConfigurationService: FilterConfigurationServiceProtocol {
             return stored
         }
     }
-
+    
+    func savePolicy() async throws(FilterConfigurationError) -> FilterConfigurationState {
+        if let saveError {
+            throw saveError
+        }
+        guard let configuration = FilterConfigurationService.policyUpdate(of: stored, policyDocument: policyDocument) else {
+            return stored
+        }
+        savedPolicies.append(policyDocument)
+        stored = .saved(configuration)
+        return stored
+    }
+    
     func remove() async throws(FilterConfigurationError) {
         removeCount += 1
         if let removeError {
@@ -66,24 +81,24 @@ final class MockFilterConfigurationService: FilterConfigurationServiceProtocol {
         }
         stored = .notConfigured
     }
-
+    
     func changes() -> AsyncStream<Void> {
         AsyncStream { continuations.append($0) }
     }
-
+    
     var isSaveHeld: Bool {
         heldSave != nil
     }
-
+    
     func releaseSave() {
         heldSave?.resume()
         heldSave = nil
     }
-
+    
     var observerCount: Int {
         continuations.count
     }
-
+    
     /// Simulates a change made outside the app, for example in System Settings.
     func emitChange(_ state: FilterConfigurationState) {
         stored = state

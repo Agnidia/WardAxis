@@ -99,6 +99,11 @@ protocol FilterConfigurationServiceProtocol: Sendable {
     /// ``FilterConfigurationError/foreignConfiguration`` instead of changing a foreign one.
     func setEnabled(_ isEnabled: Bool) async throws(FilterConfigurationError) -> FilterConfigurationState
     
+    /// Saves the app's policy document into its own enabled configuration when the saved
+    /// one differs, so a running provider takes it up without a restart (ADR 0028).
+    /// Never enables, and never changes a disabled or foreign configuration.
+    func savePolicy() async throws(FilterConfigurationError) -> FilterConfigurationState
+    
     /// Removes the saved configuration, foreign or not. Succeeds when none exists.
     func remove() async throws(FilterConfigurationError)
     
