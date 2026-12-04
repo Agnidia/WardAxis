@@ -8,7 +8,7 @@
 import Foundation
 import NetworkExtension
 
-// The process only answers the system; the provider class refuses to start.
+// The system creates the provider; the process only hands control to it.
 autoreleasepool {
     NEProvider.startSystemExtensionMode()
 }

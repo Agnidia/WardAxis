@@ -7,6 +7,9 @@
 
 import Foundation
 import Testing
+import WardAxisCore
+import WardAxisFilter
+import WardAxisPolicy
 @testable import WardAxis
 #if os(macOS)
 import NetworkExtension
@@ -15,29 +18,62 @@ import NetworkExtension
 @Suite("Filter configuration service")
 struct FilterConfigurationServiceTests {
     private static let ownID = "com.example.host.networkfilter"
-
+    
     @Test
     func `The app saves socket flows only, to its own provider`() {
         let configuration = FilterConfiguration.make(providerBundleIdentifier: Self.ownID, isEnabled: true)
-
+        
         #expect(configuration.providerBundleIdentifier == Self.ownID)
         #expect(configuration.isEnabled)
         #expect(configuration.filterSockets)
         #expect(!configuration.filterPackets)
     }
-
+    
+    @Test
+    func `With no policy the provider gets no vendor configuration`() {
+        #expect(FilterConfiguration.make(providerBundleIdentifier: Self.ownID, isEnabled: true).policyDocument == nil)
+        #expect(FilterConfigurationService.vendorConfiguration(policyDocument: nil) == nil)
+    }
+    
+    @Test
+    func `A policy document is saved under the key the provider reads, and nothing else`() throws {
+        let document = Data("{}".utf8)
+        let vendor = try #require(FilterConfigurationService.vendorConfiguration(policyDocument: document))
+        
+        #expect(vendor.count == 1)
+        #expect(vendor[FilterVendorConfiguration.policyKey] as? Data == document)
+    }
+    
+    @Test
+    func `The demo policy is off unless the launch argument is present`() {
+        #expect(DemoFilterPolicy.document(arguments: ["WardAxis"]) == nil)
+        #expect(DemoFilterPolicy.document(arguments: ["WardAxis", "-WardAxisDemoFilterPolicyX"]) == nil)
+    }
+    
+    @Test
+    func `The demo policy replaces the provider's audit baseline and drops curl`() throws {
+        let document = try #require(DemoFilterPolicy.document(arguments: ["WardAxis", DemoFilterPolicy.launchArgument]))
+        let store = PolicySnapshotStore()
+        
+        let outcome = FilterPolicyLoader.load(vendorConfiguration: [FilterVendorConfiguration.policyKey: document], into: store)
+        
+        #expect(outcome == .vendor(identifier: "demo-deny-curl", revision: 2))
+        #expect(store.current?.mode == .enforce)
+        #expect(DemoFilterPolicy.policy.revision > FilterPolicyLoader.baseline.revision)
+    }
+    
     @Test
     func `No saved configuration reads as not configured`() {
         #expect(FilterConfigurationService.state(of: nil, ownProviderIdentifier: Self.ownID) == .notConfigured)
     }
-
+    
     @Test
     func `A configuration naming the app's own provider is the app's`() {
         let configuration = FilterConfiguration.make(providerBundleIdentifier: Self.ownID, isEnabled: false)
-
+        
         #expect(FilterConfigurationService.state(of: configuration, ownProviderIdentifier: Self.ownID) == .saved(configuration))
     }
-
+    
     @Test(arguments: [
         "",
         "com.example.host.networkfilterx",
@@ -48,44 +84,44 @@ struct FilterConfigurationServiceTests {
     ])
     func `Any other provider is foreign`(provider: String) {
         let configuration = FilterConfiguration.make(providerBundleIdentifier: provider, isEnabled: true)
-
+        
         #expect(FilterConfigurationService.state(of: configuration, ownProviderIdentifier: Self.ownID) == .foreign)
     }
-
+    
     @Test
     func `A logged error never carries an OS code`() {
         #expect(FilterConfigurationError.unknown(code: 4242).logName == "unknown")
         #expect(FilterConfigurationError.permissionDenied.logName == "permissionDenied")
     }
-
+    
     @Test
     func `Own calls silence change notifications until the quiet period ends`() {
         let start = ContinuousClock.Instant.now
         var window = OwnChangeWindow()
         #expect(window.shouldDeliver(at: start))
-
+        
         window.begin()
         #expect(!window.shouldDeliver(at: start))
-
+        
         window.end(at: start)
         #expect(!window.shouldDeliver(at: start + .milliseconds(500)))
         #expect(window.shouldDeliver(at: start + OwnChangeWindow.quietPeriod))
     }
-
+    
     @Test
     func `Overlapping own calls stay silent until the last one ends`() {
         let start = ContinuousClock.Instant.now
         var window = OwnChangeWindow()
-
+        
         window.begin()
         window.begin()
         window.end(at: start)
         #expect(!window.shouldDeliver(at: start + .seconds(5)))
-
+        
         window.end(at: start + .seconds(5))
         #expect(window.shouldDeliver(at: start + .seconds(5) + OwnChangeWindow.quietPeriod))
     }
-
+    
     @Test @MainActor
     func `An invalid identifier refuses every call`() async {
         let service = FilterConfigurationService(bundle: Bundle(for: BundleMarker.self))
@@ -117,19 +153,19 @@ struct FilterConfigurationServiceTests {
     ])
     func `Each OS error code maps to its case`(code: NEFilterManagerError, expected: FilterConfigurationError) {
         let error = NSError(domain: NEFilterErrorDomain, code: code.rawValue)
-
+        
         #expect(FilterConfigurationService.map(error) == expected)
     }
-
+    
     @Test
     func `An out-of-range OS code maps to unknown`() {
         #expect(FilterConfigurationService.map(NSError(domain: NEFilterErrorDomain, code: 9999)) == .unknown(code: 9999))
     }
-
+    
     @Test
     func `An error from another domain never maps to a known case`() {
         let code = NEFilterManagerError.configurationPermissionDenied.rawValue
-
+        
         #expect(FilterConfigurationService.map(NSError(domain: NSCocoaErrorDomain, code: code)) == .unknown(code: code))
     }
 #endif

@@ -28,6 +28,9 @@
     }, {
       "kind": "local",
       "path": "Packages/WardAxisPolicy",
+    }, {
+      "kind": "local",
+      "path": "Packages/WardAxisFilter",
     },
   ],
   "files": [
@@ -277,6 +280,9 @@
           "product-name": "WardAxisCore",
           "build-phase": { "build-phase": "frameworks" },
         }, {
+          "product-name": "WardAxisFilter",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "product-name": "WardAxisManagement",
           "build-phase": { "build-phase": "frameworks" },
         }, {
@@ -301,6 +307,21 @@
         "compile-sources",
         "frameworks",
         "resources",
+      ],
+      "package-product-members": [
+        {
+          "product-name": "WardAxisCore",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "WardAxisFilter",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "WardAxisPolicy",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "WardAxisTelemetry",
+          "build-phase": { "build-phase": "frameworks" },
+        },
       ],
       "build-settings": {
         "CODE_SIGN_IDENTITY[config=Lab]": "Apple Development",

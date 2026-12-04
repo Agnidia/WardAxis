@@ -18,7 +18,7 @@ Trust boundaries: TB2 (host app, embedded components and their data) and TB3 (Ke
 
 ## What each component leaves behind
 
-State of the shells today: every shell fails closed ([ADR 0005](adr/0005-extension-shells.md) D2). The only component the app activates is the NetworkFilter system extension, from the Network Filter tab on macOS ([ADR 0025](adr/0025-system-extension-lifecycle.md)). The only network configuration the app saves is its content filter configuration, from the same tab ([ADR 0026](adr/0026-filter-configuration.md)); it shows as not running until the provider ships.
+State of the shells today: every shell fails closed ([ADR 0005](adr/0005-extension-shells.md) D2), except NetworkFilter, which is the content filter provider ([ADR 0027](adr/0027-content-filter-provider.md)). The only component the app activates is the NetworkFilter system extension, from the Network Filter tab on macOS ([ADR 0025](adr/0025-system-extension-lifecycle.md)). The only network configuration the app saves is its content filter configuration, from the same tab ([ADR 0026](adr/0026-filter-configuration.md)). Without a policy the provider runs on an audit baseline that blocks nothing. A policy with deny rules drops matching flows, and a saved policy the provider cannot read drops every flow, until the configuration is turned off or removed.
 
 | Component | Platforms | Turned on by | Turn it off | Removed with the app |
 |---|---|---|---|---|
@@ -83,7 +83,7 @@ macOS asks for permission before one app reads or deletes the container of anoth
 | `API_BASE_URL` is missing or malformed, or is plain `http` to a host that is not loopback | The configuration feed stays idle. The log reads "Configuration feed idle: no usable https server URL" | Correct `API_BASE_URL` in the xcconfig and rebuild. Nothing to clean on the device |
 | A system extension row reads `[terminated waiting to uninstall on reboot]`, and activation does not stay on | **Extension state** does not reach **Enabled** | Restart, then activate again from `/Applications` |
 | Activation fails with `forbiddenBySystemPolicy` | The status shows the error | Remove the configuration profile in System Settings → General → Device Management, or restore the clean snapshot |
-| A saved network configuration points at a shell that refuses to start ([ADR 0005](adr/0005-extension-shells.md) D2) | The configuration shows as not running. A VPN that routes all traffic can stop the network of the device | Turn the configuration off and delete it (macOS: Network → Filters or VPN; iOS: VPN & Device Management), or delete the app |
+| A saved network configuration points at a shell that refuses to start ([ADR 0005](adr/0005-extension-shells.md) D2), or a content filter policy drops traffic the user needs, or the provider refused the saved policy and drops every flow ("Filter policy refused" in the filter log) ([ADR 0027](adr/0027-content-filter-provider.md)) | The configuration shows as not running. A VPN that routes all traffic can stop the network of the device | Turn the configuration off and delete it (macOS: Network → Filters or VPN; iOS: VPN & Device Management), or delete the app |
 | Any other state that these steps do not fix | — | [Remove WardAxis](#remove-wardaxis) and install the build again. On a test device, restore the clean snapshot or erase the device |
 
 ### Recovery test

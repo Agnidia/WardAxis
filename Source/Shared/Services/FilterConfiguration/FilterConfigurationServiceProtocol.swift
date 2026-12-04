@@ -15,15 +15,19 @@ struct FilterConfiguration: Equatable, Sendable {
     var isEnabled: Bool
     var filterSockets: Bool
     var filterPackets: Bool
-
+    /// The policy document the provider starts with; `nil` starts it on its audit
+    /// baseline (ADR 0027 D2).
+    var policyDocument: Data?
+    
     /// The only shape the app saves: socket flows only, no packet filter, and the
     /// app's own NetworkFilter extension as the provider (ADR 0026 D2).
-    static func make(providerBundleIdentifier: String, isEnabled: Bool) -> FilterConfiguration {
+    static func make(providerBundleIdentifier: String, isEnabled: Bool, policyDocument: Data? = nil) -> FilterConfiguration {
         FilterConfiguration(
             providerBundleIdentifier: providerBundleIdentifier,
             isEnabled: isEnabled,
             filterSockets: true,
-            filterPackets: false
+            filterPackets: false,
+            policyDocument: policyDocument
         )
     }
 }
@@ -58,7 +62,7 @@ enum FilterConfigurationError: Error, Equatable, Sendable {
     case internalError
     /// An error the app does not map; the value is the OS error code.
     case unknown(code: Int)
-
+    
     /// A fixed name per case for `.public` logs; never an OS description or a code
     /// the OS chose (ADR 0026 D5).
     var logName: String {
@@ -89,15 +93,15 @@ enum FilterConfigurationError: Error, Equatable, Sendable {
 protocol FilterConfigurationServiceProtocol: Sendable {
     /// Reads the saved configuration. Read-only.
     func load() async throws(FilterConfigurationError) -> FilterConfigurationState
-
+    
     /// Saves the configuration with `isEnabled`. Enabling creates the configuration
     /// when none exists; disabling when none exists saves nothing. Throws
     /// ``FilterConfigurationError/foreignConfiguration`` instead of changing a foreign one.
     func setEnabled(_ isEnabled: Bool) async throws(FilterConfigurationError) -> FilterConfigurationState
-
+    
     /// Removes the saved configuration, foreign or not. Succeeds when none exists.
     func remove() async throws(FilterConfigurationError)
-
+    
     /// Yields each time the configuration changes outside this call path, for
     /// example in System Settings. Ends when the calling task is cancelled.
     func changes() -> AsyncStream<Void>

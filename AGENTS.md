@@ -99,7 +99,7 @@ The `docs/` directory holds the long-form reference. Read these instead of guess
 | `telemetry` | `TelemetryServiceProtocol` (`WardAxisTelemetry`) | `TelemetryService` (drops every event without consent) | `MockTelemetryService` |
 | `configurationService` | `ConfigurationServiceProtocol` (`WardAxisManagement`) | `ConfigurationService.live(bundle:identityProvider:)` with `NoClientIdentityProvider` | `MockConfigurationService` |
 | `systemExtensionService` | `SystemExtensionServiceProtocol` | `SystemExtensionService(bundle:)` (macOS NetworkFilter; fails as unsupported elsewhere) | `MockSystemExtensionService` |
-| `filterConfigurationService` | `FilterConfigurationServiceProtocol` | `FilterConfigurationService(bundle:)` (macOS `NEFilterManager`; fails as unsupported elsewhere; [ADR 0026](docs/adr/0026-filter-configuration.md)) | `MockFilterConfigurationService` |
+| `filterConfigurationService` | `FilterConfigurationServiceProtocol` | `FilterConfigurationService(bundle:policyDocument:)` (macOS `NEFilterManager`; fails as unsupported elsewhere; saves the policy document the provider starts with: none in Release, `DemoFilterPolicy` in DEBUG behind `-WardAxisDemoFilterPolicy`; [ADR 0026](docs/adr/0026-filter-configuration.md), [ADR 0027](docs/adr/0027-content-filter-provider.md) D2) | `MockFilterConfigurationService` |
 | `decisionEvents` | `DecisionEventServiceProtocol` | `DecisionEventService(source:)` (no source in Release; `DemoDecisionEventSource` in DEBUG; [ADR 0024](docs/adr/0024-decision-explanations.md)) | `MockDecisionEventService` |
 
 ### Reading services from a view
@@ -145,6 +145,7 @@ xcodebuild -project WardAxis.xcodeproj -scheme WardAxis -configuration Debug \
 # Package suites (the Xcode scheme does not run them)
 (cd Packages/WardAxisCore && swift test)
 (cd Packages/WardAxisPolicy && swift test)
+(cd Packages/WardAxisFilter && swift test)
 (cd Packages/WardAxisTelemetry && swift test)
 (cd Packages/WardAxisManagement && swift test)
 (cd Packages/WardAxisManagementAPI && swift test)
@@ -167,6 +168,7 @@ swiftformat . \
        -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile test \
   && (cd Packages/WardAxisCore && swift test) \
   && (cd Packages/WardAxisPolicy && swift test) \
+  && (cd Packages/WardAxisFilter && swift test) \
   && (cd Packages/WardAxisTelemetry && swift test) \
   && (cd Packages/WardAxisManagement && swift test) \
   && (cd Packages/WardAxisManagementAPI && swift test)
@@ -194,7 +196,7 @@ Add `(cd Server && swift test)` when the change touches `Server/` or the contrac
   - Features: `Features/<Name>/`, view and view model side by side. Folders: Decisions, Help, Home, Logs, NetworkFilter (macOS tab; [ADR 0025](docs/adr/0025-system-extension-lifecycle.md)), Settings, Splash
   - Navigation: `Navigation/` (`AppCoordinator`, `Route`, `RoutePresentation`, `RouteResolver`)
   - Services: `Services/Alert/` (`AlertManager`, `AlertManagerProtocol`, `InAppAlert`), `Services/SystemExtension/` (`SystemExtensionService`, `SystemExtensionIdentifier`; [ADR 0006](docs/adr/0006-debug-system-extension-activation.md), [ADR 0025](docs/adr/0025-system-extension-lifecycle.md)), `Services/FilterConfiguration/` (`FilterConfigurationService`; [ADR 0026](docs/adr/0026-filter-configuration.md)), `Services/DecisionEvents/` (`DecisionEventService`; [ADR 0024](docs/adr/0024-decision-explanations.md))
-  - Mocks: `Mocks/` (`DemoDecisionEventSource`, `MockConfigurationService`, `MockDecisionEventService`, `MockFilterConfigurationService`, `MockLogReaderService`, `MockSystemExtensionService`, `MockTelemetryService`). `MockAlertManager` and `MockHapticFeedbackService` sit next to their implementations
+  - Mocks: `Mocks/` (`DemoDecisionEventSource`, `DemoFilterPolicy` (DEBUG curl deny policy behind `-WardAxisDemoFilterPolicy`), `MockConfigurationService`, `MockDecisionEventService`, `MockFilterConfigurationService`, `MockLogReaderService`, `MockSystemExtensionService`, `MockTelemetryService`). `MockAlertManager` and `MockHapticFeedbackService` sit next to their implementations
   - Logger UI and log reading: `Logger/` (`Models/`, `Service/`, `UI/`). The `Log` API itself is in the `WardAxisTelemetry` package
   - Design system: `Design/` (`Topology`, `Typography`, `Font+Custom`, `Buttons/`); controls in `Controls/`
   - Accessibility: `Accessibility/` (`AccessibilityModifiers`, `AccessibilityIdentifiers`, `AccessibilityAnnouncer`, `HapticFeedbackService`)
@@ -209,13 +211,14 @@ Add `(cd Server && swift test)` when the change touches `Server/` or the contrac
 |---|---|---|
 | `WardAxisCore` | `WardAxisCore`, `WardAxisCoreSynthetic` | Versioned event and application identity schemas, decision explanations, the schema envelope, `SchemaCodec` and field rules, source protocols; synthetic sources ([ADR 0011](docs/adr/0011-versioned-schemas.md)) |
 | `WardAxisPolicy` | `WardAxisPolicy`, `WardAxisPolicyTestSupport` | Versioned `SecurityPolicy` and `PolicyRule` models, `PolicySourceProtocol`, application identity matching ([ADR 0016](docs/adr/0016-application-identity-matching.md)), host name matching ([ADR 0017](docs/adr/0017-host-name-matching.md)), CIDR network matching ([ADR 0018](docs/adr/0018-cidr-network-matching.md)), transport and port matching ([ADR 0020](docs/adr/0020-transport-port-matching.md)), priority-based rule resolution ([ADR 0021](docs/adr/0021-priority-rule-resolution.md)), compiled policy snapshots with last-known-good and replay refusal ([ADR 0022](docs/adr/0022-policy-snapshots.md)), audit-only policies and rules ([ADR 0023](docs/adr/0023-audit-only-mode.md)), decision explanations and the audit verdict buffer ([ADR 0024](docs/adr/0024-decision-explanations.md)); `FixturePolicySource` for tests ([ADR 0015](docs/adr/0015-policy-schema.md)) |
+| `WardAxisFilter` | `WardAxisFilter` | The macOS content filter decision path: `FlowDecider` (one store call per flow), `FilterFlowObservation` (flow fields by the ADR 0017 D3 and ADR 0018 D3 contract), `AuditTokenIdentityResolver` and `SignatureClaims` (audit-token identity, platform and team claims checked against Apple-anchored requirements, bounded per-process cache), `FilterPolicyLoader` (vendor configuration policy; the audit baseline when none is saved; nothing, so every flow is denied, when the saved one is refused) ([ADR 0027](docs/adr/0027-content-filter-provider.md)) |
 | `WardAxisTelemetry` | `WardAxisTelemetry` | `Log` facade over `os.Logger`, file sink, `TelemetryService` (opt-in) |
 | `WardAxisManagement` | `WardAxisManagement`, `WardAxisManagementTestSupport` | Server endpoint configuration, configuration feed and its typed read, client identity, Keychain storage |
 | `WardAxisManagementAPI` | `WardAxisAPIClient`, `WardAxisAPIServer`, `WardAxisAPIContract`, `WardAxisAPIFixtures` | OpenAPI contract and generated code; hand-written stream path, close codes, frame bounds and error codes shared by server and client ([ADR 0019](docs/adr/0019-shared-api-contract-constants.md)); golden frames |
 
 ### Other folders
 
-- **`Extensions/`** - One folder per extension shell: provider or handler, `Info.plist` (the Safari extension also has `Resources/manifest.json`)
+- **`Extensions/`** - One folder per extension shell: provider or handler, `Info.plist` (the Safari extension also has `Resources/manifest.json`). `NetworkFilter` is no longer a shell: its `FilterDataProvider` decides flows through `WardAxisFilter` ([ADR 0027](docs/adr/0027-content-filter-provider.md))
 - **`Services/Agent/`** - macOS login item shell
 - **`AppStore/`** - App Store listing in the `asc` layout (metadata, screenshots, changelog), publishing steps and open submission items; see [AppStore/README.md](AppStore/README.md)
 - **`Resources/`** - `AppIcon.icon` (iOS, macOS), `AppIconTV.xcassets` (tvOS Brand Assets), `Assets.xcassets`, `Colors.xcassets`, `Localizable.xcstrings`, `InfoPlist.xcstrings`, `Info.plist`, `PrivacyInfo.xcprivacy`
