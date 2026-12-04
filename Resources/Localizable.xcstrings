@@ -1632,13 +1632,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS keeps this setting after a restart. Filtering rules are not available yet, so macOS shows the filter as not running."
+            "value" : "macOS keeps this setting after a restart. The filter follows the policy saved with it; without one, it only observes traffic and blocks nothing."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS зберігає це налаштування після перезапуску. Правила фільтрації ще недоступні, тому macOS показує фільтр як неактивний."
+            "value" : "macOS зберігає це налаштування після перезапуску. Фільтр виконує збережену з ним політику; без неї він лише спостерігає за трафіком і нічого не блокує."
           }
         }
       }

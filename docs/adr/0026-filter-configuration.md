@@ -4,6 +4,8 @@
 
 Accepted on 2026-12-03 (NET-002, #23). Supersedes [ADR 0025](0025-system-extension-lifecycle.md) D3 and [ADR 0006](0006-debug-system-extension-activation.md) D3 for the filter configuration. Extension activation still saves no configuration.
 
+Amended on 2026-12-04 (NET-003, #24): the configuration carries the policy document under one vendor key, and the provider now runs. See [D2](#d2-the-app-saves-one-shape-to-its-own-provider-only-t2), [D6](#d6-macos-is-the-only-store-and-the-tab-follows-it-t6) and [ADR 0027](0027-content-filter-provider.md) D2.
+
 ## Context
 
 NET-002 needs a content filter configuration that the user can turn on and off, and that persists across relaunch. Until now the app saved no network configuration (ADR 0006 D3, ADR 0025 D3).
@@ -35,7 +37,7 @@ The **Filter Network Traffic** switch only opens a confirmation dialog. `Network
 
 ### D2: The app saves one shape, to its own provider only (T2)
 
-`FilterConfiguration.make` is the only configuration the app saves: socket flows on, packet filter off, and `filterDataProviderBundleIdentifier` from `SystemExtensionIdentifier.resolve` (ADR 0006 D2, fail closed). A loaded configuration whose provider is not exactly that identifier is `.foreign`. The app never adopts or overwrites it (`setEnabled` throws `foreignConfiguration`); the user can only remove it. No vendor configuration or server address is saved yet; policy delivery is NET-004.
+`FilterConfiguration.make` is the only configuration the app saves: socket flows on, packet filter off, and `filterDataProviderBundleIdentifier` from `SystemExtensionIdentifier.resolve` (ADR 0006 D2, fail closed). A loaded configuration whose provider is not exactly that identifier is `.foreign`. The app never adopts or overwrites it (`setEnabled` throws `foreignConfiguration`); the user can only remove it. The vendor configuration holds one key, `FilterVendorConfiguration.policyKey`, with the policy document the provider starts with, or is absent; no server address is saved ([ADR 0027](0027-content-filter-provider.md) D2). Live policy delivery is NET-004.
 
 ### D3: Only a running extension may be enabled (T3)
 
@@ -53,7 +55,7 @@ The switch turns on only when macOS reports the extension as enabled and the con
 
 The configuration lives in the macOS network preferences only. The app keeps no copy in `UserDefaults` or a file, so a relaunch reads it with `NEFilterManager.loadFromPreferences()`. The tab reads it on appear, after each write and on every `NEFilterConfigurationDidChange` that the app did not cause. The notification names no sender, and the app's own load and save post it too; a read on each one could cause the next. `OwnChangeWindow` drops a notification that arrives during an own call or within one second after it. A change made elsewhere in that window shows at the next notification or the next visit to the tab.
 
-The NetworkFilter shell still refuses `startFilter` (ADR 0005 D2). An enabled configuration therefore shows as not running until NET-003, and the tab says so.
+An enabled configuration starts the content filter provider ([ADR 0027](0027-content-filter-provider.md)). Without a policy document it runs on the audit baseline and blocks nothing, and the tab says so.
 
 ## Alternatives considered
 

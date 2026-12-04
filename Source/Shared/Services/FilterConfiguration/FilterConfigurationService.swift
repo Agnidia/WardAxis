@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import WardAxisFilter
 import WardAxisTelemetry
 #if os(macOS)
 import NetworkExtension
@@ -18,12 +19,16 @@ import NetworkExtension
 final class FilterConfigurationService: FilterConfigurationServiceProtocol {
     private let providerIdentifier: Result<String, FilterConfigurationError>
     private let displayName: String?
+    private let policyDocument: Data?
     private var ownChanges = OwnChangeWindow()
-
+    
     /// Upper bound for the name macOS shows in System Settings.
     static let maxDisplayNameLength = 64
-
-    init(bundle: Bundle) {
+    
+    /// `policyDocument` is saved with every configuration; `nil` leaves the provider
+    /// on its audit baseline (ADR 0027 D2).
+    init(bundle: Bundle, policyDocument: Data? = nil) {
+        self.policyDocument = policyDocument
         do throws(SystemExtensionError) {
             providerIdentifier = try .success(SystemExtensionIdentifier.resolve(in: bundle))
         } catch {
@@ -33,7 +38,12 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
             ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
         displayName = name.map { String($0.prefix(Self.maxDisplayNameLength)) }
     }
-
+    
+    /// The provider reads only ``FilterVendorConfiguration/policyKey``; no other key is saved.
+    nonisolated static func vendorConfiguration(policyDocument: Data?) -> [String: Any]? {
+        policyDocument.map { [FilterVendorConfiguration.policyKey: $0] }
+    }
+    
     /// Classifies a configuration read from macOS. Fails closed: a configuration is
     /// the app's own only when its provider is exactly the validated NetworkFilter ID.
     nonisolated static func state(
@@ -47,13 +57,13 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
 
 #if os(macOS)
     private static let logger = Log(category: .filter)
-
+    
     func load() async throws(FilterConfigurationError) -> FilterConfigurationState {
         let ownID = try providerIdentifier.get()
         let manager = try await loadedManager()
         return Self.state(of: Self.read(manager), ownProviderIdentifier: ownID)
     }
-
+    
     func setEnabled(_ isEnabled: Bool) async throws(FilterConfigurationError) -> FilterConfigurationState {
         let ownID = try providerIdentifier.get()
         let manager = try await loadedManager()
@@ -65,7 +75,11 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
         case .notConfigured, .saved:
             break
         }
-        let configuration = FilterConfiguration.make(providerBundleIdentifier: ownID, isEnabled: isEnabled)
+        let configuration = FilterConfiguration.make(
+            providerBundleIdentifier: ownID,
+            isEnabled: isEnabled,
+            policyDocument: policyDocument
+        )
         apply(configuration, to: manager)
         do {
             try await ownCall { try await manager.saveToPreferences() }
@@ -75,7 +89,7 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
         Self.logger.info("Filter configuration saved, enabled: \(isEnabled)", privacy: .public)
         return Self.state(of: Self.read(manager), ownProviderIdentifier: ownID)
     }
-
+    
     func remove() async throws(FilterConfigurationError) {
         _ = try providerIdentifier.get()
         let manager = try await loadedManager()
@@ -87,7 +101,7 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
         }
         Self.logger.info("Filter configuration removed", privacy: .public)
     }
-
+    
     func changes() -> AsyncStream<Void> {
         AsyncStream { continuation in
             let task = Task { @MainActor [weak self] in
@@ -102,7 +116,7 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
             continuation.onTermination = { _ in task.cancel() }
         }
     }
-
+    
     private func loadedManager() async throws(FilterConfigurationError) -> NEFilterManager {
         let manager = NEFilterManager.shared()
         do {
@@ -112,7 +126,7 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
         }
         return manager
     }
-
+    
     /// Marks `call` as the app's own, so the notification it causes does not start
     /// another read.
     private func ownCall(_ call: () async throws -> Void) async throws {
@@ -120,32 +134,34 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
         defer { ownChanges.end(at: .now) }
         try await call()
     }
-
+    
     private func apply(_ configuration: FilterConfiguration, to manager: NEFilterManager) {
         let provider = NEFilterProviderConfiguration()
         provider.filterDataProviderBundleIdentifier = configuration.providerBundleIdentifier
         provider.filterSockets = configuration.filterSockets
         provider.filterPackets = configuration.filterPackets
+        provider.vendorConfiguration = Self.vendorConfiguration(policyDocument: configuration.policyDocument)
         manager.providerConfiguration = provider
         manager.localizedDescription = displayName
         manager.isEnabled = configuration.isEnabled
     }
-
+    
     private static func read(_ manager: NEFilterManager) -> FilterConfiguration? {
         guard let provider = manager.providerConfiguration else { return nil }
         return FilterConfiguration(
             providerBundleIdentifier: provider.filterDataProviderBundleIdentifier ?? "",
             isEnabled: manager.isEnabled,
             filterSockets: provider.filterSockets,
-            filterPackets: provider.filterPackets
+            filterPackets: provider.filterPackets,
+            policyDocument: provider.vendorConfiguration?[FilterVendorConfiguration.policyKey] as? Data
         )
     }
-
+    
     private func logged(_ error: FilterConfigurationError, _ operation: StaticString) -> FilterConfigurationError {
         Self.logger.error("Filter configuration \(operation) failed: \(error.logName)", privacy: .public)
         return error
     }
-
+    
     /// Maps an `NEFilterManagerError` to ``FilterConfigurationError``; any other error is `.unknown`.
     nonisolated static func map(_ error: any Error) -> FilterConfigurationError {
         let nsError = error as NSError
@@ -168,15 +184,15 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
     func load() async throws(FilterConfigurationError) -> FilterConfigurationState {
         throw .unsupportedPlatform
     }
-
+    
     func setEnabled(_: Bool) async throws(FilterConfigurationError) -> FilterConfigurationState {
         throw .unsupportedPlatform
     }
-
+    
     func remove() async throws(FilterConfigurationError) {
         throw .unsupportedPlatform
     }
-
+    
     func changes() -> AsyncStream<Void> {
         AsyncStream { $0.finish() }
     }
@@ -193,19 +209,19 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
 /// write already reads the configuration back.
 struct OwnChangeWindow {
     static let quietPeriod: Duration = .seconds(1)
-
+    
     private var running = 0
     private var quietUntil: ContinuousClock.Instant?
-
+    
     mutating func begin() {
         running += 1
     }
-
+    
     mutating func end(at now: ContinuousClock.Instant) {
         running = max(0, running - 1)
         quietUntil = now + Self.quietPeriod
     }
-
+    
     func shouldDeliver(at now: ContinuousClock.Instant) -> Bool {
         guard running == 0 else { return false }
         guard let quietUntil else { return true }

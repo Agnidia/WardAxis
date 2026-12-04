@@ -13,11 +13,17 @@
 # In the VM:
 #   curl -fsSO http://192.168.64.1:8765/vm-scripts.zip && ditto -x -k vm-scripts.zip .
 #   EXPECTED_TEAM=<team ID> vm/install-build.sh && vm/run-checks.sh
+# or, the same two commands from the served file `i`:
+#   curl -so i -x 192.168.64.1 x/i; zsh i
+# That line has no shifted character: an agent that types into the VM display through
+# synthetic key presses (Orca) loses Shift, so it cannot type ':', '_' or capitals.
+# `-x` makes curl ask the host on port 1080, its default proxy port.
 
 set -euo pipefail
 
 readonly HOST="192.168.64.1"
 readonly PORT="8765"
+readonly SHIM_PORT="1080"
 DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$DIR/../.." && pwd)"
 readonly DIR ROOT
@@ -60,8 +66,29 @@ for script in "$DIR"/*.sh; do
 done
 (cd "$SERVE" && ditto -c -k --norsrc --keepParent vm vm-scripts.zip && rm -r vm)
 
+TEAM="$(codesign -dv "$APP" 2>&1 | awk -F= '/^TeamIdentifier=/ {print $2}')"
+[[ "$TEAM" =~ ^[A-Z0-9]{10}$ ]] || fail "$APP has no valid signing team"
+# The same two commands as printed below, for the typed one-liner.
+printf 'curl -fsSO http://%s:%s/vm-scripts.zip && ditto -x -k vm-scripts.zip .\nEXPECTED_TEAM=%s vm/install-build.sh && vm/run-checks.sh\n' \
+    "$HOST" "$PORT" "$TEAM" >"$SERVE/i"
+
 printf 'Serving %s and the VM scripts on http://%s:%s/\n' "$(basename "$APP")" "$HOST" "$PORT"
 printf 'In the VM:\n  curl -fsSO http://%s:%s/vm-scripts.zip && ditto -x -k vm-scripts.zip .\n' "$HOST" "$PORT"
-printf '  EXPECTED_TEAM=%s vm/install-build.sh && vm/run-checks.sh\n  After the run: vm/collect-report.sh, then vm/cleanup.sh\n\n' \
-    "$(codesign -dv "$APP" 2>&1 | awk -F= '/^TeamIdentifier=/ {print $2}')"
+printf '  EXPECTED_TEAM=%s vm/install-build.sh && vm/run-checks.sh\n' "$TEAM"
+printf 'Or type: curl -so i -x %s x/i; zsh i\n  After the run: vm/collect-report.sh, then vm/cleanup.sh\n\n' "$HOST"
+# Port 1080 serves the same folder by base name: through `-x`, curl sends the absolute
+# URL, which the stock handler would map to a path under "http:/". Base names only, so
+# a request never leaves the folder.
+python3 -I -c '
+import http.server, os, sys, urllib.parse
+root = sys.argv[1]
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        return os.path.join(root, os.path.basename(urllib.parse.urlsplit(path).path))
+    def log_message(self, *args):
+        pass
+http.server.ThreadingHTTPServer((sys.argv[2], int(sys.argv[3])), lambda *a: Handler(*a, directory=root)).serve_forever()
+' "$SERVE" "$HOST" "$SHIM_PORT" &
+shim=$!
+trap 'kill "$shim" 2>/dev/null; rm -rf "$SERVE"' EXIT
 python3 -I -m http.server "$PORT" --bind "$HOST" --directory "$SERVE"

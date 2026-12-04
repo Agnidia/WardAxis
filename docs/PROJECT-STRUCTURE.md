@@ -54,7 +54,7 @@ WardAxis/
 | `Services/SystemExtension/` | `SystemExtensionServiceProtocol`, `SystemExtensionService`, `SystemExtensionIdentifier` ([ADR 0006](adr/0006-debug-system-extension-activation.md), [ADR 0025](adr/0025-system-extension-lifecycle.md)) |
 | `Services/FilterConfiguration/` | `FilterConfigurationServiceProtocol`, `FilterConfigurationService` (`NEFilterManager`, macOS; [ADR 0026](adr/0026-filter-configuration.md)) |
 | `Services/DecisionEvents/` | `DecisionEventServiceProtocol`, `DecisionEventService` ([ADR 0024](adr/0024-decision-explanations.md)) |
-| `Mocks/` | `DemoDecisionEventSource`, `MockConfigurationService`, `MockDecisionEventService`, `MockFilterConfigurationService`, `MockLogReaderService`, `MockSystemExtensionService`, `MockTelemetryService` |
+| `Mocks/` | `DemoDecisionEventSource`, `DemoFilterPolicy`, `MockConfigurationService`, `MockDecisionEventService`, `MockFilterConfigurationService`, `MockLogReaderService`, `MockSystemExtensionService`, `MockTelemetryService` |
 | `Logger/` | Log reading and viewer parts: `Models/` (`LogEntry`, `LogDateRange`), `Service/` (`LogReaderService`, `LogEntryParser`, `LogReaderError`), `UI/` (rows, filter bars, unavailable view). See the [Logger README](../Source/Shared/Logger/README.md) |
 | `Localization/` | `LocalizedStrings.swift` (the `L` enum). Values live in `Resources/Localizable.xcstrings` |
 | `Design/` | `Topology.swift` (tokens), `Typography.swift`, `Font+Custom.swift`, `Buttons/`. See [DESIGN.md](DESIGN.md) |
@@ -103,11 +103,12 @@ Packaging shells for the embedded components ([ADR 0005](adr/0005-extension-shel
 |---|---|---|
 | `WardAxisCore` | `WardAxisCore` (`Schema/`, `Event/`, `Identity/`, `Sources/`), `WardAxisCoreSynthetic` | `WardAxisCoreTests` (fixtures in `Fixtures/`) |
 | `WardAxisPolicy` | `WardAxisPolicy`, `WardAxisPolicyTestSupport` | `WardAxisPolicyTests` (fixtures in `Fixtures/`) |
+| `WardAxisFilter` | `WardAxisFilter` | `WardAxisFilterTests` |
 | `WardAxisTelemetry` | `WardAxisTelemetry` | `WardAxisTelemetryTests` |
 | `WardAxisManagement` | `WardAxisManagement` (`Endpoint/`, `Feed/`, `Identity/`, `SecureStorage/`), `WardAxisManagementTestSupport` | `WardAxisManagementTests` |
 | `WardAxisManagementAPI` | `WardAxisAPIClient`, `WardAxisAPIServer`, `WardAxisAPIContract`, `WardAxisAPIFixtures`; `scripts/lint-openapi.sh` | `WardAxisAPITests` |
 
-The app target links `WardAxisTelemetry` and `WardAxisManagement`. `WardAxisManagement` brings in `WardAxisCore`. No app target links `WardAxisPolicy` yet. `WardAxisCoreSynthetic`, `WardAxisPolicyTestSupport`, `WardAxisManagementTestSupport` and `WardAxisAPIFixtures` are for test targets only. See [ARCHITECTURE.md](ARCHITECTURE.md#packages).
+The app target links `WardAxisTelemetry`, `WardAxisManagement`, `WardAxisPolicy` and `WardAxisFilter` (for the vendor configuration key). The `NetworkFilter` target links `WardAxisFilter`, `WardAxisPolicy`, `WardAxisCore` and `WardAxisTelemetry`. `WardAxisCoreSynthetic`, `WardAxisPolicyTestSupport`, `WardAxisManagementTestSupport` and `WardAxisAPIFixtures` are for test targets only. See [ARCHITECTURE.md](ARCHITECTURE.md#packages).
 
 ---
 

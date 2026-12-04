@@ -94,9 +94,19 @@ final class AppContainer {
             telemetry: TelemetryService(),
             configurationService: configurationService,
             systemExtensionService: SystemExtensionService(bundle: .main),
-            filterConfigurationService: FilterConfigurationService(bundle: .main),
+            filterConfigurationService: FilterConfigurationService(bundle: .main, policyDocument: filterPolicyDocument),
             decisionEvents: DecisionEventService(source: liveDecisionSource)
         )
+    }
+    
+    /// No policy delivery exists yet (NET-004), so the content filter starts on its audit
+    /// baseline. A DEBUG build launched with the demo argument saves the curl deny policy.
+    private static var filterPolicyDocument: Data? {
+#if DEBUG
+        DemoFilterPolicy.document()
+#else
+        nil
+#endif
     }
     
     /// No provider delivers events yet (NET-016+). A DEBUG build shows engine-built
