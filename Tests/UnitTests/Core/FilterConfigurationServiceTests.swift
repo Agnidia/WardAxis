@@ -1,0 +1,139 @@
+//
+//  FilterConfigurationServiceTests.swift
+//
+//  Created on 03.12.2026.
+//  Copyright © 2026 Agnidia. All rights reserved.
+//
+
+import Foundation
+import Testing
+@testable import WardAxis
+#if os(macOS)
+import NetworkExtension
+#endif
+
+@Suite("Filter configuration service")
+struct FilterConfigurationServiceTests {
+    private static let ownID = "com.example.host.networkfilter"
+
+    @Test
+    func `The app saves socket flows only, to its own provider`() {
+        let configuration = FilterConfiguration.make(providerBundleIdentifier: Self.ownID, isEnabled: true)
+
+        #expect(configuration.providerBundleIdentifier == Self.ownID)
+        #expect(configuration.isEnabled)
+        #expect(configuration.filterSockets)
+        #expect(!configuration.filterPackets)
+    }
+
+    @Test
+    func `No saved configuration reads as not configured`() {
+        #expect(FilterConfigurationService.state(of: nil, ownProviderIdentifier: Self.ownID) == .notConfigured)
+    }
+
+    @Test
+    func `A configuration naming the app's own provider is the app's`() {
+        let configuration = FilterConfiguration.make(providerBundleIdentifier: Self.ownID, isEnabled: false)
+
+        #expect(FilterConfigurationService.state(of: configuration, ownProviderIdentifier: Self.ownID) == .saved(configuration))
+    }
+
+    @Test(arguments: [
+        "",
+        "com.example.host.networkfilterx",
+        "com.example.host.dnsproxy",
+        "COM.EXAMPLE.HOST.NETWORKFILTER",
+        "com.example.host.networkfilter ",
+        "com.evil.networkfilter",
+    ])
+    func `Any other provider is foreign`(provider: String) {
+        let configuration = FilterConfiguration.make(providerBundleIdentifier: provider, isEnabled: true)
+
+        #expect(FilterConfigurationService.state(of: configuration, ownProviderIdentifier: Self.ownID) == .foreign)
+    }
+
+    @Test
+    func `A logged error never carries an OS code`() {
+        #expect(FilterConfigurationError.unknown(code: 4242).logName == "unknown")
+        #expect(FilterConfigurationError.permissionDenied.logName == "permissionDenied")
+    }
+
+    @Test
+    func `Own calls silence change notifications until the quiet period ends`() {
+        let start = ContinuousClock.Instant.now
+        var window = OwnChangeWindow()
+        #expect(window.shouldDeliver(at: start))
+
+        window.begin()
+        #expect(!window.shouldDeliver(at: start))
+
+        window.end(at: start)
+        #expect(!window.shouldDeliver(at: start + .milliseconds(500)))
+        #expect(window.shouldDeliver(at: start + OwnChangeWindow.quietPeriod))
+    }
+
+    @Test
+    func `Overlapping own calls stay silent until the last one ends`() {
+        let start = ContinuousClock.Instant.now
+        var window = OwnChangeWindow()
+
+        window.begin()
+        window.begin()
+        window.end(at: start)
+        #expect(!window.shouldDeliver(at: start + .seconds(5)))
+
+        window.end(at: start + .seconds(5))
+        #expect(window.shouldDeliver(at: start + .seconds(5) + OwnChangeWindow.quietPeriod))
+    }
+
+    @Test @MainActor
+    func `An invalid identifier refuses every call`() async {
+        let service = FilterConfigurationService(bundle: Bundle(for: BundleMarker.self))
+
+#if os(macOS)
+        let expected = FilterConfigurationError.invalidIdentifier
+#else
+        let expected = FilterConfigurationError.unsupportedPlatform
+#endif
+        await #expect(throws: expected) {
+            _ = try await service.setEnabled(true)
+        }
+        await #expect(throws: expected) {
+            _ = try await service.load()
+        }
+        await #expect(throws: expected) {
+            try await service.remove()
+        }
+    }
+
+#if os(macOS)
+    @Test(arguments: [
+        (NEFilterManagerError.configurationInvalid, FilterConfigurationError.configurationInvalid),
+        (.configurationDisabled, .configurationDisabled),
+        (.configurationStale, .configurationStale),
+        (.configurationCannotBeRemoved, .configurationCannotBeRemoved),
+        (.configurationPermissionDenied, .permissionDenied),
+        (.configurationInternalError, .internalError)
+    ])
+    func `Each OS error code maps to its case`(code: NEFilterManagerError, expected: FilterConfigurationError) {
+        let error = NSError(domain: NEFilterErrorDomain, code: code.rawValue)
+
+        #expect(FilterConfigurationService.map(error) == expected)
+    }
+
+    @Test
+    func `An out-of-range OS code maps to unknown`() {
+        #expect(FilterConfigurationService.map(NSError(domain: NEFilterErrorDomain, code: 9999)) == .unknown(code: 9999))
+    }
+
+    @Test
+    func `An error from another domain never maps to a known case`() {
+        let code = NEFilterManagerError.configurationPermissionDenied.rawValue
+
+        #expect(FilterConfigurationService.map(NSError(domain: NSCocoaErrorDomain, code: code)) == .unknown(code: code))
+    }
+#endif
+}
+
+/// The test bundle carries no NetworkFilter identifier, so the service must refuse it.
+private final class BundleMarker {}

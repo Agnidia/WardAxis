@@ -191,6 +191,70 @@ enum L {
             case .unknown(let code): "networkFilter.failure.unknown \(code)"
             }
         }
+        
+        static var filteringSection: LocalizedStringKey {
+            "networkFilter.filtering.section"
+        }
+        
+        static var filteringToggle: LocalizedStringKey {
+            "networkFilter.filtering.toggle"
+        }
+        
+        static var filteringFooter: LocalizedStringKey {
+            "networkFilter.filtering.footer"
+        }
+        
+        static var filteringStateTitle: LocalizedStringKey {
+            "networkFilter.filtering.state.title"
+        }
+        
+        static var filteringStateUnknown: LocalizedStringKey {
+            "networkFilter.filtering.state.unknown"
+        }
+        
+        static var filteringStateNotConfigured: LocalizedStringKey {
+            "networkFilter.filtering.state.notConfigured"
+        }
+        
+        static var filteringStateOn: LocalizedStringKey {
+            "networkFilter.filtering.state.on"
+        }
+        
+        static var filteringStateOff: LocalizedStringKey {
+            "networkFilter.filtering.state.off"
+        }
+        
+        static var filteringStateForeign: LocalizedStringKey {
+            "networkFilter.filtering.state.foreign"
+        }
+        
+        static var filteringConfirmTitle: LocalizedStringKey {
+            "networkFilter.filtering.confirm.title"
+        }
+        
+        static var filteringConfirmMessage: LocalizedStringKey {
+            "networkFilter.filtering.confirm.message"
+        }
+        
+        static var filteringConfirmAction: LocalizedStringKey {
+            "networkFilter.filtering.confirm.action"
+        }
+        
+        static var filteringRemoveForeign: LocalizedStringKey {
+            "networkFilter.filtering.removeForeign"
+        }
+        
+        static func filteringFailure(_ reason: NetworkFilterViewModel.FilteringFailureReason) -> LocalizedStringKey {
+            switch reason {
+            case .unsupportedPlatform: "networkFilter.filtering.failure.unsupportedPlatform"
+            case .reinstall: "networkFilter.filtering.failure.reinstall"
+            case .removeForeign: "networkFilter.filtering.failure.removeForeign"
+            case .tryAgain: "networkFilter.filtering.failure.tryAgain"
+            case .permissionDenied: "networkFilter.filtering.failure.permissionDenied"
+            case .managedByProfile: "networkFilter.filtering.failure.managedByProfile"
+            case .unknown(let code): "networkFilter.filtering.failure.unknown \(code)"
+            }
+        }
     }
     
     // MARK: - Common

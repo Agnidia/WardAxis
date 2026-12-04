@@ -84,8 +84,8 @@ enum SystemExtensionError: Error, Equatable, Sendable {
 /// Installs and removes the app's own NetworkFilter system extension.
 ///
 /// Trust boundary: the host app and `sysextd`. A request only installs or removes
-/// the extension; it never saves a filter configuration, so the OS routes no traffic
-/// to the extension (ADR 0005 D2, ADR 0006).
+/// the extension; it never saves a filter configuration (ADR 0006 D3). Only
+/// ``FilterConfigurationServiceProtocol`` does, after its own confirmation (ADR 0026).
 ///
 /// Each call submits one request and returns its events. The stream finishes after
 /// `.completed` or `.willCompleteAfterReboot`, or throws a ``SystemExtensionError``.

@@ -4,6 +4,8 @@
 
 Accepted on 2026-12-03 (NET-001, #22). Supersedes [ADR 0006](0006-debug-system-extension-activation.md) D1. ADR 0006 D2–D6 stay in force.
 
+D3 superseded by [ADR 0026](0026-filter-configuration.md) on 2026-12-03 (#23) for the filter configuration: the Network Filter tab saves it after a separate confirmation. Activation itself still saves none.
+
 ## Context
 
 NET-001 needs a shipped way to activate, replace and remove the NetworkFilter system extension. Until now only a DEBUG Developer section in Settings could do it (ADR 0006 D1). `SystemExtensionService` already ships and does the work.

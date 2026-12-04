@@ -9,6 +9,13 @@ import Foundation
 import Testing
 @testable import WardAxis
 
+extension NetworkFilterViewModel {
+    /// The extension cases do not depend on the filter configuration.
+    convenience init(service: any SystemExtensionServiceProtocol) {
+        self.init(service: service, filterService: MockFilterConfigurationService())
+    }
+}
+
 @Suite("NetworkFilterViewModel")
 @MainActor
 struct NetworkFilterViewModelTests {
@@ -369,5 +376,339 @@ struct NetworkFilterViewModelTests {
         expected: NetworkFilterViewModel.FailureReason
     ) {
         #expect(NetworkFilterViewModel.FailureReason(error) == expected)
+    }
+    
+    // MARK: - Filter configuration
+    
+    private static let ownConfiguration = FilterConfiguration.make(
+        providerBundleIdentifier: MockFilterConfigurationService.providerIdentifier,
+        isEnabled: true
+    )
+    
+    /// A view model whose extension is enabled and whose configuration has been read.
+    private func makeFilteringModel(
+        filterService: MockFilterConfigurationService,
+        installState: SystemExtensionInstallState = .enabled,
+        extensionService: MockSystemExtensionService = MockSystemExtensionService()
+    ) async -> NetworkFilterViewModel {
+        extensionService.setInstallState(.success(installState))
+        let viewModel = NetworkFilterViewModel(service: extensionService, filterService: filterService)
+        await viewModel.refreshInstallState()
+        await viewModel.refreshFilterConfiguration()
+        return viewModel
+    }
+    
+    @Test
+    func `Turning filtering on opens the confirmation and saves nothing`() async {
+        let filterService = MockFilterConfigurationService()
+        let viewModel = await makeFilteringModel(filterService: filterService)
+        
+        viewModel.requestEnableFiltering()
+        
+        #expect(viewModel.isConfirmingFiltering)
+        #expect(filterService.savedValues.isEmpty)
+        #expect(!viewModel.isFilteringOn)
+    }
+    
+    @Test
+    func `Cancelling the filtering confirmation saves nothing`() async {
+        let filterService = MockFilterConfigurationService()
+        let viewModel = await makeFilteringModel(filterService: filterService)
+        
+        viewModel.requestEnableFiltering()
+        viewModel.cancelEnableFiltering()
+        
+        #expect(!viewModel.isConfirmingFiltering)
+        #expect(filterService.savedValues.isEmpty)
+    }
+    
+    @Test
+    func `Confirming saves one enabled configuration`() async {
+        let filterService = MockFilterConfigurationService()
+        let viewModel = await makeFilteringModel(filterService: filterService)
+        
+        viewModel.requestEnableFiltering()
+        await viewModel.confirmEnableFiltering()
+        
+        #expect(!viewModel.isConfirmingFiltering)
+        #expect(filterService.savedValues == [true])
+        #expect(viewModel.filterState == .saved(Self.ownConfiguration))
+        #expect(viewModel.isFilteringOn)
+        #expect(viewModel.filteringStatus == .idle)
+    }
+    
+    @Test
+    func `An enabled configuration persists across a relaunch`() async {
+        let filterService = MockFilterConfigurationService()
+        let first = await makeFilteringModel(filterService: filterService)
+        first.requestEnableFiltering()
+        await first.confirmEnableFiltering()
+        
+        let relaunched = await makeFilteringModel(filterService: filterService)
+        
+        #expect(relaunched.filterState == .saved(Self.ownConfiguration))
+        #expect(relaunched.isFilteringOn)
+        #expect(filterService.savedValues == [true])
+    }
+    
+    @Test(arguments: [
+        SystemExtensionInstallState.notInstalled,
+        .awaitingApproval,
+        .disabled,
+        .uninstalling,
+    ])
+    func `Filtering cannot be enabled unless the extension runs`(state: SystemExtensionInstallState) async {
+        let filterService = MockFilterConfigurationService()
+        let viewModel = await makeFilteringModel(filterService: filterService, installState: state)
+        
+        viewModel.requestEnableFiltering()
+        await viewModel.confirmEnableFiltering()
+        
+        #expect(!viewModel.canEnableFiltering)
+        #expect(filterService.savedValues.isEmpty)
+    }
+    
+    @Test
+    func `Filtering cannot be enabled while the extension state is unknown`() async {
+        let extensionService = MockSystemExtensionService()
+        extensionService.setInstallState(.failure(.unsupportedParentBundleLocation))
+        let filterService = MockFilterConfigurationService()
+        let viewModel = NetworkFilterViewModel(service: extensionService, filterService: filterService)
+        await viewModel.refreshInstallState()
+        await viewModel.refreshFilterConfiguration()
+        
+        await viewModel.confirmEnableFiltering()
+        
+        #expect(!viewModel.canEnableFiltering)
+        #expect(filterService.savedValues.isEmpty)
+    }
+    
+    @Test
+    func `Filtering cannot be enabled before the configuration is read`() async {
+        let filterService = MockFilterConfigurationService()
+        filterService.loadError = .internalError
+        let viewModel = await makeFilteringModel(filterService: filterService)
+        
+        await viewModel.confirmEnableFiltering()
+        
+        #expect(viewModel.filterState == nil)
+        #expect(!viewModel.canEnableFiltering)
+        #expect(filterService.savedValues.isEmpty)
+    }
+    
+    @Test
+    func `A foreign configuration is never adopted, only removed`() async {
+        let filterService = MockFilterConfigurationService(stored: .foreign)
+        let viewModel = await makeFilteringModel(filterService: filterService)
+        
+        viewModel.requestEnableFiltering()
+        await viewModel.confirmEnableFiltering()
+        #expect(!viewModel.isConfirmingFiltering)
+        #expect(filterService.savedValues.isEmpty)
+        #expect(viewModel.canRemoveForeignConfiguration)
+        
+        await viewModel.removeForeignConfiguration()
+        
+        #expect(filterService.removeCount == 1)
+        #expect(viewModel.filterState == .notConfigured)
+        #expect(viewModel.canEnableFiltering)
+    }
+    
+    @Test
+    func `Turning filtering off saves without a confirmation`() async {
+        let filterService = MockFilterConfigurationService(stored: .saved(Self.ownConfiguration))
+        let viewModel = await makeFilteringModel(filterService: filterService)
+        
+        await viewModel.disableFiltering()
+        
+        #expect(!viewModel.isConfirmingFiltering)
+        #expect(filterService.savedValues == [false])
+        #expect(!viewModel.isFilteringOn)
+    }
+    
+    @Test
+    func `Filtering can be turned off while the extension is not running`() async {
+        let filterService = MockFilterConfigurationService(stored: .saved(Self.ownConfiguration))
+        let viewModel = await makeFilteringModel(filterService: filterService, installState: .disabled)
+        
+        #expect(viewModel.canDisableFiltering)
+        await viewModel.disableFiltering()
+        
+        #expect(filterService.savedValues == [false])
+    }
+    
+    @Test
+    func `A failed save reports a remedy and rereads the configuration`() async {
+        let filterService = MockFilterConfigurationService()
+        filterService.saveError = .permissionDenied
+        let viewModel = await makeFilteringModel(filterService: filterService)
+        let readsBefore = filterService.loadCount
+        
+        await viewModel.confirmEnableFiltering()
+        
+        #expect(viewModel.filteringStatus == .failed(.permissionDenied))
+        #expect(viewModel.filteringFailureText != nil)
+        #expect(!viewModel.isFilteringOn)
+        #expect(filterService.loadCount == readsBefore + 1)
+    }
+    
+    @Test
+    func `Removing the extension removes the configuration first`() async {
+        let filterService = MockFilterConfigurationService(stored: .saved(Self.ownConfiguration))
+        let extensionService = MockSystemExtensionService()
+        let viewModel = await makeFilteringModel(filterService: filterService, extensionService: extensionService)
+        
+        await viewModel.disable()
+        
+        #expect(filterService.removeCount == 1)
+        #expect(viewModel.filterState == .notConfigured)
+        #expect(extensionService.deactivateCount == 1)
+        #expect(viewModel.status == .deactivated)
+    }
+    
+    @Test
+    func `A failed configuration removal still removes the extension`() async {
+        let filterService = MockFilterConfigurationService(stored: .saved(Self.ownConfiguration))
+        filterService.removeError = .configurationCannotBeRemoved
+        let extensionService = MockSystemExtensionService()
+        let viewModel = await makeFilteringModel(filterService: filterService, extensionService: extensionService)
+        
+        await viewModel.disable()
+        
+        #expect(extensionService.deactivateCount == 1)
+        #expect(viewModel.status == .deactivated)
+        #expect(viewModel.filteringStatus == .failed(.configurationCannotBeRemoved))
+    }
+    
+    @Test
+    func `Removing the extension with no configuration removes nothing`() async {
+        let filterService = MockFilterConfigurationService()
+        let extensionService = MockSystemExtensionService()
+        let viewModel = await makeFilteringModel(filterService: filterService, extensionService: extensionService)
+        
+        await viewModel.disable()
+        
+        #expect(filterService.removeCount == 0)
+        #expect(extensionService.deactivateCount == 1)
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `A change made outside the app is read again`() async {
+        let filterService = MockFilterConfigurationService()
+        let viewModel = NetworkFilterViewModel(service: MockSystemExtensionService(), filterService: filterService)
+        
+        let monitor = Task { await viewModel.monitorFilterConfiguration() }
+        while viewModel.filterState == nil || filterService.observerCount == 0 {
+            await Task.yield()
+        }
+        #expect(viewModel.filterState == .notConfigured)
+        
+        filterService.emitChange(.saved(Self.ownConfiguration))
+        while viewModel.filterState != .saved(Self.ownConfiguration) {
+            await Task.yield()
+        }
+        
+        monitor.cancel()
+        await monitor.value
+    }
+    
+    @Test
+    func `A failed read clears the state and shows a remedy`() async {
+        let filterService = MockFilterConfigurationService(stored: .saved(Self.ownConfiguration))
+        let viewModel = await makeFilteringModel(filterService: filterService)
+        #expect(viewModel.isFilteringOn)
+        
+        filterService.loadError = .internalError
+        await viewModel.refreshFilterConfiguration()
+        
+        #expect(viewModel.filterState == nil)
+        #expect(!viewModel.isFilteringOn)
+        #expect(viewModel.filterReadError == .internalError)
+        #expect(viewModel.filteringFailureText != nil)
+        
+        filterService.loadError = nil
+        await viewModel.refreshFilterConfiguration()
+        
+        #expect(viewModel.filterReadError == nil)
+        #expect(viewModel.filteringFailureText == nil)
+    }
+    
+    @Test
+    func `A read that fails from launch shows a remedy`() async {
+        let filterService = MockFilterConfigurationService()
+        filterService.loadError = .invalidIdentifier
+        let viewModel = await makeFilteringModel(filterService: filterService)
+        
+        #expect(viewModel.filterState == nil)
+        #expect(viewModel.filterReadError == .invalidIdentifier)
+        #expect(viewModel.filteringFailureText != nil)
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `The extension cannot be removed while a filtering save waits`() async {
+        let filterService = MockFilterConfigurationService()
+        filterService.holdsSaves = true
+        let extensionService = MockSystemExtensionService()
+        let viewModel = await makeFilteringModel(filterService: filterService, extensionService: extensionService)
+        
+        viewModel.requestEnableFiltering()
+        let save = Task { await viewModel.confirmEnableFiltering() }
+        while !filterService.isSaveHeld {
+            await Task.yield()
+        }
+        
+        #expect(!viewModel.canDisable)
+        await viewModel.disable()
+        #expect(extensionService.deactivateCount == 0)
+        
+        filterService.releaseSave()
+        await save.value
+        
+        #expect(viewModel.isFilteringOn)
+        #expect(viewModel.canDisable)
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `Filtering cannot be enabled while an extension removal waits for approval`() async {
+        let filterService = MockFilterConfigurationService(stored: .saved(Self.ownConfiguration))
+        let extensionService = MockSystemExtensionService(
+            deactivation: .init(events: [.needsUserApproval], finishes: false)
+        )
+        let viewModel = await makeFilteringModel(filterService: filterService, extensionService: extensionService)
+        
+        let removal = Task { await viewModel.disable() }
+        while viewModel.status != .needsApproval {
+            await Task.yield()
+        }
+        
+        #expect(viewModel.installState == .enabled)
+        #expect(viewModel.filterState == .notConfigured)
+        #expect(!viewModel.canEnableFiltering)
+        viewModel.requestEnableFiltering()
+        await viewModel.confirmEnableFiltering()
+        #expect(!viewModel.isConfirmingFiltering)
+        #expect(filterService.savedValues.isEmpty)
+        
+        extensionService.finishPending()
+        await removal.value
+    }
+    
+    @Test(arguments: [
+        (FilterConfigurationError.unsupportedPlatform, NetworkFilterViewModel.FilteringFailureReason.unsupportedPlatform),
+        (.invalidIdentifier, .reinstall),
+        (.configurationInvalid, .reinstall),
+        (.foreignConfiguration, .removeForeign),
+        (.configurationDisabled, .tryAgain),
+        (.configurationStale, .tryAgain),
+        (.internalError, .tryAgain),
+        (.permissionDenied, .permissionDenied),
+        (.configurationCannotBeRemoved, .managedByProfile),
+        (.unknown(code: 42), .unknown(code: 42)),
+    ])
+    func `Every configuration error maps to a remedy the user can act on`(
+        error: FilterConfigurationError,
+        expected: NetworkFilterViewModel.FilteringFailureReason
+    ) {
+        #expect(NetworkFilterViewModel.FilteringFailureReason(error) == expected)
     }
 }

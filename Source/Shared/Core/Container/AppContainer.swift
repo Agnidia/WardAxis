@@ -48,6 +48,9 @@ final class AppContainer {
     /// Activates and removes the macOS NetworkFilter system extension.
     let systemExtensionService: any SystemExtensionServiceProtocol
     
+    /// Saves and loads the macOS content filter configuration.
+    let filterConfigurationService: any FilterConfigurationServiceProtocol
+    
     /// Recent flow decisions with their explanations.
     let decisionEvents: any DecisionEventServiceProtocol
     
@@ -60,6 +63,7 @@ final class AppContainer {
         telemetry: any TelemetryServiceProtocol,
         configurationService: any ConfigurationServiceProtocol,
         systemExtensionService: any SystemExtensionServiceProtocol,
+        filterConfigurationService: any FilterConfigurationServiceProtocol,
         decisionEvents: any DecisionEventServiceProtocol
     ) {
         self.alertManager = alertManager
@@ -68,6 +72,7 @@ final class AppContainer {
         self.telemetry = telemetry
         self.configurationService = configurationService
         self.systemExtensionService = systemExtensionService
+        self.filterConfigurationService = filterConfigurationService
         self.decisionEvents = decisionEvents
     }
     
@@ -89,6 +94,7 @@ final class AppContainer {
             telemetry: TelemetryService(),
             configurationService: configurationService,
             systemExtensionService: SystemExtensionService(bundle: .main),
+            filterConfigurationService: FilterConfigurationService(bundle: .main),
             decisionEvents: DecisionEventService(source: liveDecisionSource)
         )
     }
@@ -127,6 +133,7 @@ final class AppContainer {
             telemetry: MockTelemetryService(),
             configurationService: configurationService,
             systemExtensionService: MockSystemExtensionService(),
+            filterConfigurationService: MockFilterConfigurationService(),
             decisionEvents: decisionEvents
         )
     }
@@ -145,8 +152,8 @@ final class AppContainer {
             testing()
 #else
             // Never touches the user's files and never connects: no server URL, no
-            // cache, no identity. The system extension service is inert until
-            // called, and only a DEBUG view calls it.
+            // cache, no identity. The system extension and filter configuration
+            // services are inert until called, and only the Network Filter tab calls them.
             live(configurationService: ConfigurationService(
                 apiConfiguration: nil,
                 identityProvider: NoClientIdentityProvider(),
