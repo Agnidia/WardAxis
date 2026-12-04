@@ -176,6 +176,16 @@ swiftformat . \
 
 Add `(cd Server && swift test)` when the change touches `Server/` or the contract. `.github/workflows/PullRequest.yml` runs the same checks for macOS, iOS and tvOS, but it stays disabled until after v1.0.0 (repository variable `CI_ENABLED`; [ADR 0007](docs/adr/0007-pull-request-ci.md)). Until then this local gate is the only gate.
 
+### Test on the VM
+
+When the user says "test on vm" (in any wording), run the whole macOS VM check yourself, at once and without asking. Do not hand the user in-VM steps, and do not write your own loaders: use the scripts in `scripts/vm/` ([docs/TEST-DEVICES.md](docs/TEST-DEVICES.md)). The request is consent to take over the screen for clicks in the VM. The user types every password; never type one.
+
+1. On the Mac, run `scripts/vm/serve-build.sh --build` in the background and wait for its `Or type` line.
+2. Drive the UTM window (`com.utmapp.UTM`, the window titled `macOS`) with Orca: `orca computer ... --app com.utmapp.UTM --window-id <id>`. Clicks need `--restore-window`. Type with one `press-key --key <char>` per character (`space` for a space). `type-text` arrives as "a", and `hotkey` and `paste-text` lose the modifier, so only unshifted characters reach the VM: no capitals, `:`, `_`, `|` or `>`.
+3. In the VM Terminal, type `curl -so i -x 192.168.64.1 x/i; zsh i`. It runs the two commands that `serve-build.sh` prints: `install-build.sh`, then `run-checks.sh`. To refresh only the scripts without reinstalling, type `curl -so v -x 192.168.64.1 x/vm-scripts.zip; ditto -x -k v .`.
+4. Answer `run-checks.sh` one prompt at a time: do the step in the app or System Settings, check a screenshot, then press Return or `y`/`n` in Terminal. Never queue answers ahead. Resume with `vm/run-checks.sh --from N`; `vm/check-state.sh` reads the state at any time. When a step needs shifted input, make the script do it, as step 5 does for the demo policy launch.
+5. Add a row to the results log in [docs/TEST-DEVICES.md](docs/TEST-DEVICES.md), stop `serve-build.sh`, and report the skipped and uncovered checks.
+
 ---
 
 ## Project Structure
