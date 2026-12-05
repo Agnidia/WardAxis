@@ -164,7 +164,7 @@ private struct RecoverySection: View {
                 }
             }
             .bodyText()
-            .foregroundStyle(Color.Label.secondary)
+            .foregroundStyle(Color.Text.secondary)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(AccessibilityID.NetworkFilter.recoverySteps.id)
             .accessibilityHint(AccessibilityID.NetworkFilter.recoverySteps.hint)
@@ -212,7 +212,7 @@ private struct FilteringSection: View {
             if let failure = model.filteringFailureText {
                 Text(failure)
                     .bodyText()
-                    .foregroundStyle(Color.Label.secondary)
+                    .foregroundStyle(Color.Text.secondary)
             }
             
             if model.canRemoveForeignConfiguration {

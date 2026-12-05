@@ -323,10 +323,6 @@ enum L {
                 "networkFilter.diagnostics.title"
             }
             
-            static var refresh: LocalizedStringKey {
-                "networkFilter.diagnostics.refresh"
-            }
-            
             static var loading: LocalizedStringKey {
                 "networkFilter.diagnostics.loading"
             }

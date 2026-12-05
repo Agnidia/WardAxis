@@ -43,7 +43,7 @@ struct DecisionRowView: View {
                     Text(Self.reasonText(enforced.reason, rule: enforced.ruleIdentifier))
                 }
                 .bodySmall()
-                .foregroundStyle(Color.Label.secondary)
+                .foregroundStyle(Color.Text.secondary)
             }
             HStack(spacing: CGFloat.spacing.l) {
                 if let policy = row.explanation.policy {
@@ -52,7 +52,7 @@ struct DecisionRowView: View {
                 Text(row.occurredAt, format: .dateTime.hour().minute().second())
             }
             .labelSmall()
-            .foregroundStyle(Color.Label.secondary)
+            .foregroundStyle(Color.Text.secondary)
         }
         .padding(.vertical, CGFloat.padding.s)
         .accessibilityElement(children: .combine)
