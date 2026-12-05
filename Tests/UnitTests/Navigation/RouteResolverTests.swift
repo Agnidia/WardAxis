@@ -24,7 +24,8 @@ struct RouteResolverTests {
             .help,
             .logs,
             .decisions,
-            .networkFilter
+            .networkFilter,
+            .providerDiagnostics
         ]
         
         for route in routes {

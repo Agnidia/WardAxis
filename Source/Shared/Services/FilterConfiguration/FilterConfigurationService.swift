@@ -21,6 +21,7 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
     private let displayName: String?
     private let policyDocument: Data?
     private var ownChanges = OwnChangeWindow()
+    private let calls = SerialCalls()
     
     /// Upper bound for the name macOS shows in System Settings.
     static let maxDisplayNameLength = 64
@@ -67,12 +68,16 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
     private static let logger = Log(category: .filter)
     
     func load() async throws(FilterConfigurationError) -> FilterConfigurationState {
+        await calls.enter()
+        defer { calls.leave() }
         let ownID = try providerIdentifier.get()
         let manager = try await loadedManager()
         return Self.state(of: manager, ownProviderIdentifier: ownID)
     }
     
     func setEnabled(_ isEnabled: Bool) async throws(FilterConfigurationError) -> FilterConfigurationState {
+        await calls.enter()
+        defer { calls.leave() }
         let ownID = try providerIdentifier.get()
         let manager = try await loadedManager()
         switch Self.state(of: manager, ownProviderIdentifier: ownID) {
@@ -94,6 +99,8 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
     }
     
     func savePolicy() async throws(FilterConfigurationError) -> FilterConfigurationState {
+        await calls.enter()
+        defer { calls.leave() }
         let ownID = try providerIdentifier.get()
         let manager = try await loadedManager()
         let state = Self.state(of: manager, ownProviderIdentifier: ownID)
@@ -106,6 +113,8 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
     }
     
     func remove() async throws(FilterConfigurationError) {
+        await calls.enter()
+        defer { calls.leave() }
         _ = try providerIdentifier.get()
         let manager = try await loadedManager()
         guard manager.providerConfiguration != nil else { return }
@@ -233,6 +242,35 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
 
 /// Tells a change notification the app caused from one made elsewhere.
 ///
+/// Runs the service's calls one at a time, in the order they arrive.
+///
+/// Every call works on the one shared `NEFilterManager`, and a call yields at each await. A load
+/// that completes during another call's save would overwrite the manager's fields with the old
+/// configuration, and that call would then report or save it. On the main actor, so no lock.
+@MainActor
+final class SerialCalls {
+    private var busy = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    
+    /// Returns when no other call runs. Every `enter()` must be followed by one `leave()`.
+    func enter() async {
+        guard busy else {
+            busy = true
+            return
+        }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+    
+    /// Hands the turn to the next waiting call, so no new call can overtake it.
+    func leave() {
+        if waiting.isEmpty {
+            busy = false
+        } else {
+            waiting.removeFirst().resume()
+        }
+    }
+}
+
 /// `NEFilterConfigurationDidChange` carries no sender, and the app's own load and
 /// save post it too. A read on every notification would then cause the next one, and
 /// the tab would read the preferences without end. A notification that arrives while

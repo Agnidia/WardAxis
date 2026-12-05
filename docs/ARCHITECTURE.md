@@ -69,9 +69,12 @@ Main methods: `navigate(to:presentation:)`, `push(_:in:)`, `pop(in:)`, `popToRoo
 ```swift
 enum Route: Hashable, Sendable {
     case home
+    case decisions
+    case networkFilter
     case settings
     case help
     case logs
+    case providerDiagnostics
 }
 ```
 
@@ -157,7 +160,7 @@ The `appContainer` environment value is non-optional. Mocks live in the app targ
 
 ### Why a container instead of singletons?
 
-`AGENTS.md` forbids the Singleton pattern. The container gives one place to look up a service, swap implementations for tests, and reason about lifetime. The only recorded singleton is `FileLogHandler.shared`; see the [Logger README](../Source/Shared/Logger/README.md).
+`AGENTS.md` forbids the Singleton pattern. The container gives one place to look up a service, swap implementations for tests, and reason about lifetime. The recorded singleton is `FileLogHandler.shared` (see the [Logger README](../Source/Shared/Logger/README.md)). The NetworkFilter extension builds its graph in `main.swift` and hands the provider its one dependency through a write-once slot, because NetworkExtension creates the provider with `init()` ([ADR 0030](adr/0030-provider-diagnostics.md) D2).
 
 ---
 
@@ -180,7 +183,7 @@ Each service is a `Sendable` protocol, a concrete type and a mock.
 |---|---|---|---|
 | `WardAxisCore` | `WardAxisCore`, `WardAxisCoreSynthetic` | none | Versioned event and application identity schemas, the envelope, `SchemaCodec`, `BoundedJSON`, field rules, source protocols; seeded synthetic sources. See [Schemas](#schemas) |
 | `WardAxisPolicy` | `WardAxisPolicy`, `WardAxisPolicyTestSupport` | `WardAxisCore` | Versioned policy and rule models, `PolicySourceProtocol`, compiled snapshots and their store, audit-only mode; `FixturePolicySource` for tests. See [Schemas](#schemas) |
-| `WardAxisFilter` | `WardAxisFilter` | `WardAxisCore`, `WardAxisPolicy` | The macOS content filter decision path: flow fields, audit-token identity with Apple-anchored platform and team claims and a bounded per-process cache, the start policy (audit baseline when none is saved, deny all when the saved one is refused), live policy updates (`FilterLifecycle`), and the one decision call of `handleNewFlow` ([ADR 0027](adr/0027-content-filter-provider.md), [ADR 0028](adr/0028-filter-policy-updates.md)) |
+| `WardAxisFilter` | `WardAxisFilter` | `WardAxisCore`, `WardAxisPolicy` | The macOS content filter decision path: flow fields, audit-token identity with Apple-anchored platform and team claims and a bounded per-process cache, the start policy (audit baseline when none is saved, deny all when the saved one is refused), live policy updates (`FilterLifecycle`), and the one decision call of `handleNewFlow` ([ADR 0027](adr/0027-content-filter-provider.md), [ADR 0028](adr/0028-filter-policy-updates.md)); the provider diagnostics record, its recorder and the read-only XPC channel to the app, with a code-signing requirement on each side (TB2, [ADR 0030](adr/0030-provider-diagnostics.md)) |
 | `WardAxisTelemetry` | `WardAxisTelemetry` | none | `Log` over `os.Logger`, categories, signposter, file sink, `TelemetryService`. See [LOGGING.md](LOGGING.md) |
 | `WardAxisManagementAPI` | `WardAxisAPIClient`, `WardAxisAPIServer`, `WardAxisAPIContract`, `WardAxisAPIFixtures` | swift-openapi-generator, swift-openapi-runtime | The OpenAPI contract and the code generated from it; the hand-written stream path, close codes, frame bounds and error codes that the server and the client share ([ADR 0019](adr/0019-shared-api-contract-constants.md)); golden configuration frames for tests |
 | `WardAxisManagement` | `WardAxisManagement`, `WardAxisManagementTestSupport` | `WardAxisCore`, `WardAxisTelemetry`, `WardAxisAPIClient` | Endpoint configuration, configuration feed, client identity, Keychain storage |
@@ -314,7 +317,7 @@ Trust boundary: every decode. A document comes from a peer that may be hostile (
 
 `WardAxisCoreSynthetic` holds `SyntheticEventSource` (seeded, `synthetic` provenance only) and `SyntheticIdentityResolver`. `WardAxisPolicyTestSupport` holds `FixturePolicySource`. Link both from tests and previews only.
 
-Evidence: `SchemaFixtureTests`, `SchemaBoundsTests`, `FieldRulesTests`, `ApplicationMatcherTests` and `SyntheticSourceTests` in `Packages/WardAxisCore/Tests/`; `PolicyFixtureTests`, `PolicyBoundsTests`, `ApplicationMatchingTests`, `HostMatchingTests`, `NetworkMatchingTests`, `TransportMatchingTests`, `RuleResolutionTests`, `PolicySnapshotTests` and `AuditModeTests` in `Packages/WardAxisPolicy/Tests/`; `FlowDeciderTests`, `FilterFlowObservationTests`, `AuditTokenIdentityResolverTests`, `SignatureClaimsTests`, `CodeSignatureLookupTests` and `FilterPolicyLoaderTests` in `Packages/WardAxisFilter/Tests/`.
+Evidence: `SchemaFixtureTests`, `SchemaBoundsTests`, `FieldRulesTests`, `ApplicationMatcherTests` and `SyntheticSourceTests` in `Packages/WardAxisCore/Tests/`; `PolicyFixtureTests`, `PolicyBoundsTests`, `ApplicationMatchingTests`, `HostMatchingTests`, `NetworkMatchingTests`, `TransportMatchingTests`, `RuleResolutionTests`, `PolicySnapshotTests` and `AuditModeTests` in `Packages/WardAxisPolicy/Tests/`; `FlowDeciderTests`, `FilterFlowObservationTests`, `AuditTokenIdentityResolverTests`, `SignatureClaimsTests`, `CodeSignatureLookupTests`, `FilterPolicyLoaderTests`, `ProviderDiagnosticsTests`, `ProviderDiagnosticsRecorderTests` and `ProviderDiagnosticsChannelTests` in `Packages/WardAxisFilter/Tests/`.
 
 ---
 

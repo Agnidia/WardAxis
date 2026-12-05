@@ -26,6 +26,7 @@ struct AppContainerTests {
         #expect(container.systemExtensionService is MockSystemExtensionService)
         #expect(container.filterConfigurationService is MockFilterConfigurationService)
         #expect(container.decisionEvents is MockDecisionEventService)
+        #expect(container.providerDiagnostics is MockProviderDiagnosticsService)
     }
     
     @Test

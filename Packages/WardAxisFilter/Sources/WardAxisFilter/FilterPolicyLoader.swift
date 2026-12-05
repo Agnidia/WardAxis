@@ -119,7 +119,7 @@ public enum FilterPolicyLoader {
         }
     }
     
-    private static func isBaseline(_ snapshot: PolicySnapshot?) -> Bool {
+    static func isBaseline(_ snapshot: PolicySnapshot?) -> Bool {
         snapshot?.identifier == baseline.identifier && snapshot?.revision == baseline.revision
     }
     

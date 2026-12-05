@@ -41,6 +41,9 @@ enum Route: Hashable, Sendable {
     
     /// In-app log viewer.
     case logs
+    
+    /// NetworkFilter provider diagnostics (macOS; other platforms show the unavailable placeholder).
+    case providerDiagnostics
 }
 
 // MARK: - Identifiable

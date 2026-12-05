@@ -8,6 +8,7 @@
 import Foundation
 import Network
 import NetworkExtension
+import Synchronization
 import WardAxisFilter
 import WardAxisPolicy
 import WardAxisTelemetry
@@ -23,13 +24,17 @@ final class FilterDataProvider: NEFilterDataProvider {
     private static let logger = Log(category: .filter)
     private static let drainInterval: DispatchTimeInterval = .seconds(10)
     
-    private let lifecycle = FilterLifecycle { .live() }
+    /// The one dependency handed over from `main.swift`: the system creates the provider with
+    /// `init()` and takes none (ADR 0030 D2). Write-once, so nothing can swap the recorder
+    /// that the diagnostics listener serves.
+    private static let injectedDiagnostics = Mutex<ProviderDiagnosticsRecorder?>(nil)
+    
+    private let lifecycle = FilterLifecycle(diagnostics: FilterDataProvider.diagnostics()) { .live() }
     private let drainQueue = DispatchQueue(label: "networkfilter.audit-drain", qos: .utility)
     private var drainTimer: DispatchSourceTimer?
     private var configurationObservation: NSKeyValueObservation?
     
     override func startFilter() async throws {
-        Self.enableFilterLogging()
         // Observed before the start reads the configuration, so no change falls between
         // them; an update that repeats the start policy is `unchanged`.
         configurationObservation = observe(\.filterConfiguration, options: [.new]) { [lifecycle] provider, _ in
@@ -41,7 +46,7 @@ final class FilterDataProvider: NEFilterDataProvider {
         } catch {
             // The system calls no `stopFilter` after a failed start.
             configurationObservation = nil
-            lifecycle.stop()
+            lifecycle.stopAfterFailedStart()
             throw error
         }
         if let buffer = lifecycle.auditBuffer {
@@ -68,15 +73,24 @@ final class FilterDataProvider: NEFilterDataProvider {
         }
     }
     
+    /// Called once from `main.swift`, before the system creates a provider. A later call changes nothing.
+    static func inject(diagnostics: ProviderDiagnosticsRecorder) {
+        injectedDiagnostics.withLock { slot in
+            guard slot == nil else { return }
+            slot = diagnostics
+        }
+    }
+    
     // MARK: - Private
     
-    /// The Release preset turns every category off, which would drop the policy refusal
-    /// and the audit records (ADR 0027 D2, D5). Only this process's `filter` category is
-    /// turned on; its lines carry no flow field.
-    private static func enableFilterLogging() {
-        var configuration = Log.configuration
-        configuration.categoryStates[.filter] = true
-        Log.configure(configuration)
+    /// Without the handoff the provider still filters: a crash would remove the filter, so it
+    /// records into a recorder that no listener serves, and the app reads it as unavailable.
+    private static func diagnostics() -> ProviderDiagnosticsRecorder {
+        if let recorder = injectedDiagnostics.withLock({ $0 }) {
+            return recorder
+        }
+        logger.error("Diagnostics recorder not injected: the provider state is not served", privacy: .public)
+        return ProviderDiagnosticsRecorder()
     }
     
     private func startDraining(_ buffer: AuditVerdictBuffer) {

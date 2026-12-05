@@ -54,6 +54,9 @@ final class AppContainer {
     /// Recent flow decisions with their explanations.
     let decisionEvents: any DecisionEventServiceProtocol
     
+    /// The NetworkFilter provider's own report of its state, read over XPC.
+    let providerDiagnostics: any ProviderDiagnosticsServiceProtocol
+    
     // MARK: - Initialization
     
     private init(
@@ -64,7 +67,8 @@ final class AppContainer {
         configurationService: any ConfigurationServiceProtocol,
         systemExtensionService: any SystemExtensionServiceProtocol,
         filterConfigurationService: any FilterConfigurationServiceProtocol,
-        decisionEvents: any DecisionEventServiceProtocol
+        decisionEvents: any DecisionEventServiceProtocol,
+        providerDiagnostics: any ProviderDiagnosticsServiceProtocol
     ) {
         self.alertManager = alertManager
         self.logReaderService = logReaderService
@@ -74,6 +78,7 @@ final class AppContainer {
         self.systemExtensionService = systemExtensionService
         self.filterConfigurationService = filterConfigurationService
         self.decisionEvents = decisionEvents
+        self.providerDiagnostics = providerDiagnostics
     }
     
     // MARK: - Factories
@@ -95,7 +100,8 @@ final class AppContainer {
             configurationService: configurationService,
             systemExtensionService: SystemExtensionService(bundle: .main),
             filterConfigurationService: FilterConfigurationService(bundle: .main, policyDocument: filterPolicyDocument),
-            decisionEvents: DecisionEventService(source: liveDecisionSource)
+            decisionEvents: DecisionEventService(source: liveDecisionSource),
+            providerDiagnostics: ProviderDiagnosticsService(bundle: .main)
         )
     }
     
@@ -144,7 +150,8 @@ final class AppContainer {
             configurationService: configurationService,
             systemExtensionService: MockSystemExtensionService(),
             filterConfigurationService: MockFilterConfigurationService(),
-            decisionEvents: decisionEvents
+            decisionEvents: decisionEvents,
+            providerDiagnostics: MockProviderDiagnosticsService()
         )
     }
 #endif
@@ -162,8 +169,8 @@ final class AppContainer {
             testing()
 #else
             // Never touches the user's files and never connects: no server URL, no
-            // cache, no identity. The system extension and filter configuration
-            // services are inert until called, and only the Network Filter tab calls them.
+            // cache, no identity. The system extension, filter configuration and provider
+            // diagnostics services are inert until called, and only the Network Filter tab calls them.
             live(configurationService: ConfigurationService(
                 apiConfiguration: nil,
                 identityProvider: NoClientIdentityProvider(),

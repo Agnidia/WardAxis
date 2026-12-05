@@ -365,13 +365,7 @@ final class NetworkFilterViewModel {
     }
     
     var filterStateText: LocalizedStringKey {
-        switch filterState {
-        case nil: L.NetworkFilter.filteringStateUnknown
-        case .notConfigured: L.NetworkFilter.filteringStateNotConfigured
-        case .saved(let configuration):
-            configuration.isEnabled ? L.NetworkFilter.filteringStateOn : L.NetworkFilter.filteringStateOff
-        case .foreign: L.NetworkFilter.filteringStateForeign
-        }
+        NetworkFilterStateText.filtering(filterState)
     }
     
     /// A failed change wins over a failed read: it names what the user just tried.
@@ -492,14 +486,7 @@ final class NetworkFilterViewModel {
     }
     
     var installStateText: LocalizedStringKey {
-        switch installState {
-        case nil: L.NetworkFilter.stateUnknown
-        case .notInstalled: L.NetworkFilter.stateNotInstalled
-        case .awaitingApproval: L.NetworkFilter.stateAwaitingApproval
-        case .enabled: L.NetworkFilter.stateEnabled
-        case .disabled: L.NetworkFilter.stateDisabled
-        case .uninstalling: L.NetworkFilter.stateUninstalling
-        }
+        NetworkFilterStateText.install(installState)
     }
     
     var statusText: LocalizedStringKey {
