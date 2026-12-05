@@ -18,7 +18,8 @@ package enum ConfigFrameEncoder {
     
     package static func delta(_ change: ConfigChange) throws -> ConfigDeltaFrame {
         let text = try encode(.delta(.init(_type: .delta, version: change.version, changed: change.changed, removed: change.removed)))
-        return ConfigDeltaFrame(version: change.version, text: text)
+        let entryCount = max(change.changed.additionalProperties.value.count, change.removed.count)
+        return ConfigDeltaFrame(version: change.version, text: text, entryCount: entryCount)
     }
     
     package static func heartbeat(version: Int64) throws -> String {
