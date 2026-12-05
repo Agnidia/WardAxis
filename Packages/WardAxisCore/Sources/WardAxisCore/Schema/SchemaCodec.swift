@@ -80,6 +80,17 @@ public enum SchemaCodec {
     /// Every ``SchemaBody`` calls it first in `init(from:)`, in any package. It is
     /// public so that bodies outside this module can call it; the marker it checks
     /// stays private, so no caller can forge it.
+    /// `date` cut to the whole second below it: the wire carries whole-second
+    /// ISO 8601 times, so a fraction would not survive an encode and decode.
+    public static func wholeSeconds(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down))
+    }
+    
+    /// `true` when `date` encodes and decodes to itself.
+    public static func isWholeSeconds(_ date: Date) -> Bool {
+        wholeSeconds(date) == date
+    }
+    
     public static func requireCodec(_ decoder: any Decoder) throws {
         guard decoder.userInfo[codecKey] is CodecMarker else {
             throw DecodingError.dataCorrupted(DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Decode through SchemaCodec"))

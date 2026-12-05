@@ -25,6 +25,17 @@ public enum ASCII {
         digits.contains(byte) || lowercaseHexLetters.contains(byte)
     }
     
+    /// `A-Z`, `a-z` and `0-9`.
+    public static func isAlphanumeric(_ byte: UInt8) -> Bool {
+        digits.contains(byte) || lowercaseLetters.contains(byte) || uppercaseLetters.contains(byte)
+    }
+    
+    /// `A-Z`, `a-z`, `0-9`, `.`, `_` and `-`: no quote, space, separator or
+    /// operator, so a token is safe in a path, a log or a code requirement.
+    public static func isTokenByte(_ byte: UInt8) -> Bool {
+        isAlphanumeric(byte) || byte == UInt8(ascii: ".") || byte == UInt8(ascii: "_") || byte == UInt8(ascii: "-")
+    }
+    
     /// `0-9`, `a-f` and `A-F`.
     public static func isHexDigit(_ byte: UInt8) -> Bool {
         isLowercaseHexDigit(byte) || uppercaseHexLetters.contains(byte)

@@ -79,8 +79,8 @@ public struct ProviderDiagnostics: SchemaBody, Hashable {
             self.policy = .none
             policyRevision = nil
         }
-        self.lastError = lastError.map { LastError(kind: $0.kind, occurredAt: Self.wholeSeconds($0.occurredAt)) }
-        self.startedAt = startedAt.map(Self.wholeSeconds)
+        self.lastError = lastError.map { LastError(kind: $0.kind, occurredAt: SchemaCodec.wholeSeconds($0.occurredAt)) }
+        self.startedAt = startedAt.map(SchemaCodec.wholeSeconds)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -97,9 +97,7 @@ public struct ProviderDiagnostics: SchemaBody, Hashable {
     public func validate() throws(SchemaViolation) {
         switch (policy, policyRevision) {
         case (.vendor, .some(let revision)):
-            guard revision >= SchemaLimits.minimumRevision else {
-                throw SchemaViolation(at: SchemaPath.body, CodingKeys.policyRevision, reason: .outOfRange)
-            }
+            try FieldRules.requireRevision(revision, at: SchemaPath.body, CodingKeys.policyRevision)
         case (.vendor, nil):
             throw SchemaViolation(at: SchemaPath.body, CodingKeys.policyRevision, reason: .missingRequired)
         case (.baseline, .some), (.none, .some):
@@ -128,10 +126,6 @@ public struct ProviderDiagnostics: SchemaBody, Hashable {
         case .vendor: .vendor(revision: policyRevision ?? SchemaLimits.minimumRevision)
         case .none: .none
         }
-    }
-
-    private static func wholeSeconds(_ date: Date) -> Date {
-        Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down))
     }
 }
 

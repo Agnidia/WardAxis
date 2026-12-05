@@ -74,8 +74,7 @@ public struct SecurityEvent: SchemaBody {
     }
     
     public func validate() throws(SchemaViolation) {
-        // The wire carries whole seconds, so a fraction would not survive an encode and decode.
-        guard occurredAt.timeIntervalSince1970.rounded(.down) == occurredAt.timeIntervalSince1970 else {
+        guard SchemaCodec.isWholeSeconds(occurredAt) else {
             throw SchemaViolation(at: SchemaPath.body, CodingKeys.occurredAt, reason: .outOfRange)
         }
         switch kind {

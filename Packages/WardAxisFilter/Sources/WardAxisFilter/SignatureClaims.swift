@@ -29,9 +29,7 @@ enum SignatureClaims {
             case .appleAnchor:
                 return "anchor apple"
             case .team(let team):
-                guard team.utf8.count == 10,
-                      team.utf8.allSatisfy({ ASCII.digits.contains($0) || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains($0) })
-                else {
+                guard FieldRules.isTeamIdentifier(team) else {
                     return nil
                 }
                 // 1.2.840.113635.100.6.1.9: Apple's Mac App Store application signing leaf.

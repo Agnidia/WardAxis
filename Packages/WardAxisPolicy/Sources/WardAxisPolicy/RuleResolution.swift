@@ -80,9 +80,9 @@ struct RuleSpecificity: Sendable, Hashable, Comparable {
     static let exactHostRank = 256
     
     private static let bypassedHostRank = 1
-    private static let broadestNetworkHostBits = 128
+    private static let broadestNetworkHostBits = SchemaLimits.ipv6Bits
     private static let absentNetworkHostBits = broadestNetworkHostBits + 1
-    private static let maximumPortCount = 65_535
+    private static let maximumPortCount = SchemaLimits.validPorts.count
     private static let absentPortCount = maximumPortCount + 1
     
     init(
@@ -131,7 +131,7 @@ struct RuleSpecificity: Sendable, Hashable, Comparable {
         guard !networks.isEmpty, !networks.contains(nil) else {
             return true
         }
-        let everyFamily = networks.compactMap(\.self).filter { $0.hostBits == ($0.isIPv4 ? 32 : 128) }
+        let everyFamily = networks.compactMap(\.self).filter { $0.hostBits == ($0.isIPv4 ? SchemaLimits.ipv4Bits : SchemaLimits.ipv6Bits) }
         return everyFamily.contains(where: \.isIPv4) && everyFamily.contains { !$0.isIPv4 }
     }
     

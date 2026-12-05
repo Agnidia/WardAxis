@@ -15,13 +15,25 @@ public enum FieldRules {
         isToken(value, maximumLength: SchemaLimits.maximumIdentifierLength)
     }
     
-    /// A code-signing or bundle identifier: 1–255 of `A–Z a–z 0–9 . _ -`, starting alphanumeric.
-    static func isSigningIdentifier(_ value: String) -> Bool {
+    /// A code-signing identifier: 1–255 of `A–Z a–z 0–9 . _ -`, starting alphanumeric.
+    public static func isSigningIdentifier(_ value: String) -> Bool {
         isToken(value, maximumLength: SchemaLimits.maximumSigningIdentifierLength)
     }
     
+    /// A bundle identifier: 1–255 of `A–Z a–z 0–9 . -`, starting alphanumeric.
+    /// Narrower than a signing identifier: no `_`, which `CFBundleIdentifier`
+    /// does not allow, and no byte that can leave a path component or a code
+    /// requirement string.
+    public static func isBundleIdentifier(_ value: String) -> Bool {
+        let bytes = value.utf8
+        guard let first = bytes.first, bytes.count <= SchemaLimits.maximumSigningIdentifierLength, ASCII.isAlphanumeric(first) else {
+            return false
+        }
+        return bytes.allSatisfy { ASCII.isAlphanumeric($0) || $0 == UInt8(ascii: ".") || $0 == UInt8(ascii: "-") }
+    }
+    
     /// An Apple Developer Team ID: exactly ten of `A–Z 0–9`.
-    static func isTeamIdentifier(_ value: String) -> Bool {
+    public static func isTeamIdentifier(_ value: String) -> Bool {
         value.utf8.count == SchemaLimits.teamIdentifierLength && value.utf8.allSatisfy { isUpperAlphanumeric($0) }
     }
     
@@ -119,10 +131,10 @@ public enum FieldRules {
         let width: Int
         if isCanonicalIPv4(address) {
             bytes = address.split(separator: ".").compactMap { UInt8($0) }
-            width = 32
+            width = SchemaLimits.ipv4Bits
         } else if isCanonicalIPv6(address), let groups = ipv6Groups(address) {
             bytes = groups.flatMap { [UInt8($0 >> 8), UInt8($0 & 0xFF)] }
-            width = 128
+            width = SchemaLimits.ipv6Bits
         } else {
             return nil
         }
@@ -186,7 +198,7 @@ public enum FieldRules {
     
     /// Decimal digits with no leading zero, so `010` cannot read as octal and
     /// one number has one spelling.
-    private static func isCanonicalDecimal(_ digits: some Collection<UInt8>, maximumDigits: Int) -> Bool {
+    public static func isCanonicalDecimal(_ digits: some Collection<UInt8>, maximumDigits: Int) -> Bool {
         (1...maximumDigits).contains(digits.count)
             && digits.allSatisfy(ASCII.digits.contains)
             && (digits.count == 1 || digits.first != UInt8(ascii: "0"))
@@ -255,14 +267,10 @@ public enum FieldRules {
     
     private static func isToken(_ value: String, maximumLength: Int) -> Bool {
         let bytes = value.utf8
-        guard let first = bytes.first, bytes.count <= maximumLength, isAlphanumeric(first) else {
+        guard let first = bytes.first, bytes.count <= maximumLength, ASCII.isAlphanumeric(first) else {
             return false
         }
-        return bytes.allSatisfy { isAlphanumeric($0) || $0 == UInt8(ascii: ".") || $0 == UInt8(ascii: "_") || $0 == UInt8(ascii: "-") }
-    }
-    
-    private static func isAlphanumeric(_ byte: UInt8) -> Bool {
-        isLowerAlphanumeric(byte) || isUpperAlphanumeric(byte)
+        return bytes.allSatisfy(ASCII.isTokenByte)
     }
     
     private static func isLowerAlphanumeric(_ byte: UInt8) -> Bool {

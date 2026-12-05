@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import WardAxisCore
 
 /// Where this package keeps its local files: `<base>/<bundle identifier>/<name>`.
 ///
@@ -50,10 +51,9 @@ enum AppStorageLocation {
     }
     
     /// The bundle identifier character set (letters, digits, hyphen, period) has
-    /// no separator, and a letter or digit rules out `.` and `..`, so the
+    /// no separator, and a leading letter or digit rules out `.` and `..`, so the
     /// identifier cannot move a path out of `base`.
     private static func isSinglePathComponent(_ identifier: String) -> Bool {
-        identifier.contains { $0.isLetter || $0.isNumber }
-            && identifier.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == ".") }
+        FieldRules.isBundleIdentifier(identifier)
     }
 }
