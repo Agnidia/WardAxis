@@ -76,7 +76,7 @@ private struct ProviderDiagnosticsForm: View {
                 if let failure = model.configurationFailureText {
                     Text(failure)
                         .bodyText()
-                        .foregroundStyle(Color.Label.secondary)
+                        .foregroundStyle(Color.Text.secondary)
                         .accessibilityIdentifier(AccessibilityID.NetworkFilterDiagnostics.configurationFailure.id)
                 }
             }
@@ -89,7 +89,7 @@ private struct ProviderDiagnosticsForm: View {
                 
                 LabeledContent(L.NetworkFilter.Diagnostics.policyRow) {
                     Text(model.policyText)
-                        .foregroundStyle(model.deniesEveryFlow ? Color.State.error : Color.Label.primary)
+                        .foregroundStyle(model.deniesEveryFlow ? Color.State.error : Color.Text.secondary)
                 }
                 .accessibilityIdentifier(AccessibilityID.NetworkFilterDiagnostics.policy.id)
                 
@@ -115,7 +115,7 @@ private struct ProviderDiagnosticsForm: View {
                 if let failure = model.providerFailureText {
                     Text(failure)
                         .bodyText()
-                        .foregroundStyle(Color.Label.secondary)
+                        .foregroundStyle(Color.Text.secondary)
                         .accessibilityIdentifier(AccessibilityID.NetworkFilterDiagnostics.providerFailure.id)
                 }
             }
@@ -123,11 +123,13 @@ private struct ProviderDiagnosticsForm: View {
         .formStyle(.grouped)
         .toolbar {
             ToolbarItem {
-                Button(L.NetworkFilter.Diagnostics.refresh) {
+                Button {
                     Task { await model.load() }
+                } label: {
+                    Image(systemName: Symbol.refresh)
                 }
                 .disabled(model.isLoading)
-                .accessibilityIdentifier(AccessibilityID.NetworkFilterDiagnostics.refreshButton.id)
+                .accessibleIcon(AccessibilityID.NetworkFilterDiagnostics.refreshButton)
                 .accessibilityHint(AccessibilityID.NetworkFilterDiagnostics.refreshButton.hint)
             }
         }

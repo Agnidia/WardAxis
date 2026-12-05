@@ -67,7 +67,7 @@ struct HomeView: View {
             
             Text(L.Main.Home.welcomeSubtitle)
                 .bodyText()
-                .foregroundStyle(Color.Label.secondary)
+                .foregroundStyle(Color.Text.secondary)
                 .multilineTextAlignment(.center)
         }
         .padding(.vertical, CGFloat.spacing.xl)
@@ -93,7 +93,7 @@ struct HomeView: View {
                         DecisionRowView(row: latest)
                             .padding(CGFloat.padding.m)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.Background.secondary, in: RoundedRectangle(cornerRadius: CGFloat.radius.l))
+                            .background(Color.Background.secondary.opacity(.opacity.faint), in: RoundedRectangle(cornerRadius: CGFloat.radius.l))
                     }
                     .buttonStyle(.plain)
                     // The row reads its own content; a fixed label would hide which decision it is.
@@ -102,7 +102,7 @@ struct HomeView: View {
                 } else {
                     Text(L.Main.Home.noDecisions)
                         .bodyText()
-                        .foregroundStyle(Color.Label.secondary)
+                        .foregroundStyle(Color.Text.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
