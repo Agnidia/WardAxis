@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import SwiftUI
 import Testing
 @testable import WardAxis
 
@@ -328,15 +329,15 @@ struct NetworkFilterViewModelTests {
         (.awaitingApproval, true),
         (.enabled, false),
         (.disabled, true),
-        (.uninstalling, false),
+        (.uninstalling, true),
     ])
-    func `Approval guidance follows the install state`(state: SystemExtensionInstallState, shows: Bool) async {
+    func `Recovery shows for every install state that needs the user`(state: SystemExtensionInstallState, shows: Bool) async {
         let service = MockSystemExtensionService()
         service.setInstallState(.success(state))
         let viewModel = NetworkFilterViewModel(service: service)
         await viewModel.refreshInstallState()
         
-        #expect(viewModel.showsApprovalGuidance == shows)
+        #expect(viewModel.showsRecovery == shows)
     }
     
     @Test(.timeLimit(.minutes(1)))
@@ -348,10 +349,510 @@ struct NetworkFilterViewModelTests {
         while viewModel.status != .needsApproval {
             await Task.yield()
         }
-        #expect(viewModel.showsApprovalGuidance)
+        #expect(viewModel.showsRecovery)
         
         service.finishPending()
         await request.value
+    }
+    
+    // MARK: - Approval state
+    
+    /// The request that ends before the first poll, and so fixes the status.
+    enum Request: Sendable {
+        case none
+        case policyBlock
+        case pendingReboot
+    }
+    
+    private func report(_ state: SystemExtensionInstallState?, on service: MockSystemExtensionService) {
+        service.setInstallState(state.map { .success($0) } ?? .failure(.unsupportedParentBundleLocation))
+    }
+    
+    /// Runs `request` while the state is still unknown, then polls `installState`.
+    private func makeApprovalModel(
+        installState: SystemExtensionInstallState?,
+        request: Request = .none
+    ) async -> (NetworkFilterViewModel, MockSystemExtensionService) {
+        let script: MockSystemExtensionService.Script = switch request {
+        case .none: .completed
+        case .policyBlock: .init(events: [], error: .forbiddenBySystemPolicy)
+        case .pendingReboot: .init(events: [.willCompleteAfterReboot])
+        }
+        let service = MockSystemExtensionService(activation: script)
+        let viewModel = NetworkFilterViewModel(service: service)
+        if request != .none {
+            await viewModel.confirmEnable()
+        }
+        report(installState, on: service)
+        await viewModel.refreshInstallState()
+        return (viewModel, service)
+    }
+    
+    @Test
+    func `Before the first answer the approval state is unknown and shows nothing`() {
+        let viewModel = NetworkFilterViewModel(service: MockSystemExtensionService())
+        
+        #expect(viewModel.approvalState == .unknown)
+        #expect(!viewModel.showsRecovery)
+        #expect(!viewModel.canOpenApprovalSettings)
+    }
+    
+    @Test(arguments: [
+        (SystemExtensionInstallState?.none, NetworkFilterViewModel.ApprovalState.unknown),
+        (.notInstalled, .notRequested),
+        (.awaitingApproval, .awaitingApproval),
+        (.disabled, .denied),
+        (.enabled, .approved),
+        (.uninstalling, .pendingRestart),
+    ])
+    func `Each install state maps to one approval state`(
+        state: SystemExtensionInstallState?,
+        expected: NetworkFilterViewModel.ApprovalState
+    ) async {
+        let (viewModel, _) = await makeApprovalModel(installState: state)
+        
+        #expect(viewModel.approvalState == expected)
+    }
+    
+    @Test(arguments: [
+        SystemExtensionInstallState?.none,
+        .notInstalled,
+        .awaitingApproval,
+        .disabled,
+        .uninstalling,
+    ])
+    func `A policy block wins over every install state that is not enabled`(state: SystemExtensionInstallState?) async {
+        let (viewModel, _) = await makeApprovalModel(installState: state, request: .policyBlock)
+        
+        #expect(viewModel.approvalState == .blockedByPolicy)
+        #expect(viewModel.recoverySteps == L.NetworkFilter.recoverySteps(.blockedByPolicy))
+        #expect(!viewModel.canOpenApprovalSettings)
+    }
+    
+    @Test
+    func `A stale policy refusal does not outlive an extension the OS reports enabled`() async {
+        let (viewModel, service) = await makeApprovalModel(installState: .disabled, request: .policyBlock)
+        #expect(viewModel.approvalState == .blockedByPolicy)
+        
+        service.setInstallState(.success(.enabled))
+        await viewModel.refreshInstallState()
+        viewModel.openApprovalSettings()
+        
+        #expect(viewModel.status == .failed(.forbiddenBySystemPolicy))
+        #expect(viewModel.approvalState == .approved)
+        #expect(viewModel.recoverySteps.isEmpty)
+        #expect(!viewModel.showsRecovery)
+        #expect(!viewModel.canOpenApprovalSettings)
+        #expect(service.openApprovalSettingsCount == 0)
+    }
+    
+    @Test(arguments: [
+        SystemExtensionError.authorizationRequired,
+        .unsupportedParentBundleLocation,
+        .codeSignatureInvalid,
+    ])
+    func `An activation failure stops showing steps once the OS reports enabled`(error: SystemExtensionError) async {
+        let service = MockSystemExtensionService(activation: .init(events: [], error: error))
+        let viewModel = NetworkFilterViewModel(service: service)
+        await viewModel.confirmEnable()
+        #expect(viewModel.status == .failed(error))
+        #expect(viewModel.showsRecovery)
+        
+        service.setInstallState(.success(.enabled))
+        await viewModel.refreshInstallState()
+        
+        #expect(viewModel.status == .failed(error))
+        #expect(viewModel.approvalState == .approved)
+        #expect(viewModel.recoverySteps.isEmpty)
+        #expect(!viewModel.showsRecovery)
+    }
+    
+    @Test(arguments: [
+        (
+            SystemExtensionError.forbiddenBySystemPolicy,
+            NetworkFilterViewModel.RecoveryRemedy.removalBlockedByPolicy,
+            NetworkFilterViewModel.RecoveryRemedy?.some(.blockedByPolicy)
+        ),
+        (.authorizationRequired, .removalNeedsAdministrator, .needsAdministrator),
+        (.unsupportedParentBundleLocation, .removalMoveToApplications, .moveToApplications),
+        (.codeSignatureInvalid, .reinstall, nil),
+    ])
+    func `A failed removal lists the removal steps while the extension still runs`(
+        error: SystemExtensionError,
+        removal: NetworkFilterViewModel.RecoveryRemedy,
+        activation: NetworkFilterViewModel.RecoveryRemedy?
+    ) async {
+        let service = MockSystemExtensionService(deactivation: .init(events: [], error: error))
+        service.setInstallState(.success(.enabled))
+        let viewModel = NetworkFilterViewModel(service: service)
+        await viewModel.refreshInstallState()
+        
+        await viewModel.disable()
+        
+        #expect(viewModel.status == .failed(error))
+        #expect(viewModel.approvalState == .approved)
+        #expect(viewModel.recoverySteps == L.NetworkFilter.recoverySteps(removal))
+        #expect(!viewModel.canOpenApprovalSettings)
+        
+        if let activation {
+            let removalSteps = L.NetworkFilter.recoverySteps(removal)
+            let activationOnly = L.NetworkFilter.recoverySteps(activation).filter { !removalSteps.contains($0) }
+            #expect(!activationOnly.isEmpty)
+            #expect(viewModel.recoverySteps.filter { activationOnly.contains($0) }.isEmpty)
+            #expect(viewModel.recoverySteps != L.NetworkFilter.recoverySteps(activation))
+        }
+    }
+    
+    @Test
+    func `A policy refusal applies again when the OS stops reporting the extension enabled`() async {
+        let (viewModel, service) = await makeApprovalModel(installState: .enabled, request: .policyBlock)
+        #expect(viewModel.approvalState == .approved)
+        
+        service.setInstallState(.success(.disabled))
+        await viewModel.refreshInstallState()
+        
+        #expect(viewModel.approvalState == .blockedByPolicy)
+    }
+    
+    @Test(arguments: [
+        SystemExtensionInstallState?.none,
+        .notInstalled,
+        .awaitingApproval,
+        .disabled,
+        .enabled,
+    ])
+    func `A restart pending status wins over the install state`(state: SystemExtensionInstallState?) async {
+        let (viewModel, _) = await makeApprovalModel(installState: state, request: .pendingReboot)
+        
+        #expect(viewModel.status == .pendingReboot)
+        #expect(viewModel.approvalState == .pendingRestart)
+        #expect(!viewModel.canOpenApprovalSettings)
+    }
+    
+    @Test(.timeLimit(.minutes(1)), arguments: [
+        SystemExtensionInstallState?.none,
+        .notInstalled,
+        .disabled,
+    ])
+    func `An activation waiting for approval reads as awaiting approval`(state: SystemExtensionInstallState?) async {
+        let service = MockSystemExtensionService(activation: .init(events: [.needsUserApproval], finishes: false))
+        let viewModel = NetworkFilterViewModel(service: service)
+        
+        let request = Task { await viewModel.confirmEnable() }
+        while viewModel.status != .needsApproval {
+            await Task.yield()
+        }
+        report(state, on: service)
+        await viewModel.refreshInstallState()
+        
+        #expect(viewModel.status == .needsApproval)
+        #expect(viewModel.approvalState == .awaitingApproval)
+        #expect(viewModel.recoverySteps == L.NetworkFilter.recoverySteps(.awaitingApproval))
+        #expect(viewModel.canOpenApprovalSettings)
+        viewModel.openApprovalSettings()
+        #expect(service.openApprovalSettingsCount == 1)
+        
+        service.finishPending()
+        await request.value
+    }
+    
+    @Test(.timeLimit(.minutes(1)), arguments: [
+        SystemExtensionInstallState.enabled,
+        .awaitingApproval,
+        .disabled,
+    ])
+    func `A removal waiting for approval asks for the password only and offers no link`(
+        state: SystemExtensionInstallState
+    ) async {
+        let service = MockSystemExtensionService(deactivation: .init(events: [.needsUserApproval], finishes: false))
+        service.setInstallState(.success(state))
+        let viewModel = NetworkFilterViewModel(service: service)
+        await viewModel.refreshInstallState()
+        
+        let removal = Task { await viewModel.disable() }
+        while viewModel.status != .needsApproval {
+            await Task.yield()
+        }
+        await viewModel.refreshInstallState()
+        viewModel.openApprovalSettings()
+        
+        #expect(viewModel.installState == state)
+        #expect(viewModel.approvalState == .awaitingApproval)
+        #expect(viewModel.recoverySteps == L.NetworkFilter.recoverySteps(.removalAwaitingApproval))
+        #expect(!viewModel.canOpenApprovalSettings)
+        #expect(service.openApprovalSettingsCount == 0)
+        #expect(viewModel.status == .needsApproval)
+        
+        service.finishPending()
+        await removal.value
+    }
+    
+    @Test(arguments: [SystemExtensionInstallState.disabled, .awaitingApproval])
+    func `A first poll that reports a missing approval shows the state, the steps and the link`(
+        state: SystemExtensionInstallState
+    ) async {
+        let service = MockSystemExtensionService()
+        service.setInstallState(.success(state))
+        let viewModel = NetworkFilterViewModel(service: service)
+        #expect(!viewModel.showsRecovery)
+        
+        await viewModel.refreshInstallState()
+        
+        #expect(viewModel.status == .idle)
+        #expect(viewModel.approvalState == (state == .disabled ? .denied : .awaitingApproval))
+        #expect(!viewModel.recoverySteps.isEmpty)
+        #expect(viewModel.showsRecovery)
+        #expect(viewModel.canOpenApprovalSettings)
+    }
+    
+    @Test(arguments: [
+        (SystemExtensionInstallState.awaitingApproval, NetworkFilterViewModel.RecoveryRemedy.awaitingApproval),
+        (.disabled, .denied),
+        (.uninstalling, .pendingRestart),
+    ])
+    func `Each approval state lists its own steps`(
+        state: SystemExtensionInstallState,
+        remedy: NetworkFilterViewModel.RecoveryRemedy
+    ) async {
+        let (viewModel, _) = await makeApprovalModel(installState: state)
+        
+        #expect(viewModel.recoverySteps == L.NetworkFilter.recoverySteps(remedy))
+    }
+    
+    @Test(arguments: [SystemExtensionInstallState?.none, .awaitingApproval, .enabled])
+    func `A restart pending status lists the restart steps`(state: SystemExtensionInstallState?) async {
+        let (viewModel, _) = await makeApprovalModel(installState: state, request: .pendingReboot)
+        
+        #expect(viewModel.recoverySteps == L.NetworkFilter.recoverySteps(.pendingRestart))
+    }
+    
+    @Test
+    func `A failure remedy comes before the approval steps`() async {
+        let service = MockSystemExtensionService(activation: .init(events: [], error: .authorizationRequired))
+        service.setInstallState(.success(.disabled))
+        let viewModel = NetworkFilterViewModel(service: service)
+        await viewModel.confirmEnable()
+        await viewModel.refreshInstallState()
+        
+        #expect(viewModel.status == .failed(.authorizationRequired))
+        #expect(viewModel.approvalState == .denied)
+        #expect(
+            viewModel.recoverySteps
+                == L.NetworkFilter.recoverySteps(.needsAdministrator) + L.NetworkFilter.recoverySteps(.denied)
+        )
+    }
+    
+    @Test
+    func `A failed state query after enabled is unknown, never approved`() async {
+        let service = MockSystemExtensionService()
+        service.setInstallState(.success(.enabled))
+        let viewModel = NetworkFilterViewModel(service: service)
+        await viewModel.refreshInstallState()
+        #expect(viewModel.approvalState == .approved)
+        
+        service.setInstallState(.failure(.unsupportedParentBundleLocation))
+        await viewModel.refreshInstallState()
+        viewModel.openApprovalSettings()
+        
+        #expect(viewModel.approvalState == .unknown)
+        #expect(viewModel.approvalState != .approved)
+        #expect(!viewModel.canOpenApprovalSettings)
+        #expect(service.openApprovalSettingsCount == 0)
+    }
+    
+    @Test(.timeLimit(.minutes(1)), arguments: [
+        SystemExtensionError.requestSuperseded,
+        .forbiddenBySystemPolicy,
+        .authorizationRequired,
+        .unsupportedParentBundleLocation,
+    ])
+    func `A replaced request's late answer does not change the approval state`(lateAnswer: SystemExtensionError) async {
+        let service = MockSystemExtensionService(activation: .init(events: [.needsUserApproval], finishes: false))
+        let viewModel = NetworkFilterViewModel(service: service)
+        
+        let first = Task { await viewModel.confirmEnable() }
+        while viewModel.status != .needsApproval {
+            await Task.yield()
+        }
+        #expect(viewModel.approvalState == .awaitingApproval)
+        
+        await viewModel.disable()
+        service.setInstallState(.success(.enabled))
+        await viewModel.refreshInstallState()
+        #expect(viewModel.approvalState == .approved)
+        
+        service.finishPending(throwing: lateAnswer)
+        await first.value
+        
+        #expect(viewModel.status == .deactivated)
+        #expect(viewModel.approvalState == .approved)
+        #expect(viewModel.recoverySteps.isEmpty)
+        #expect(!viewModel.showsRecovery)
+        #expect(!viewModel.canOpenApprovalSettings)
+    }
+    
+    @Test
+    func `Every approval state has its own text`() async {
+        let scenarios: [(SystemExtensionInstallState?, Request, NetworkFilterViewModel.ApprovalState)] = [
+            (nil, .none, .unknown),
+            (.notInstalled, .none, .notRequested),
+            (.awaitingApproval, .none, .awaitingApproval),
+            (.disabled, .none, .denied),
+            (.disabled, .policyBlock, .blockedByPolicy),
+            (.enabled, .none, .approved),
+            (.enabled, .pendingReboot, .pendingRestart)
+        ]
+        var reached: [NetworkFilterViewModel.ApprovalState] = []
+        var texts: [LocalizedStringKey] = []
+        for (state, request, expected) in scenarios {
+            let (viewModel, _) = await makeApprovalModel(installState: state, request: request)
+            #expect(viewModel.approvalState == expected)
+            reached.append(viewModel.approvalState)
+            texts.append(viewModel.approvalStateText)
+        }
+        
+        // A new case fails to compile here until a scenario and a text exist for it.
+        for state in reached {
+            switch state {
+            case .unknown, .notRequested, .awaitingApproval, .denied, .blockedByPolicy, .approved, .pendingRestart: break
+            }
+        }
+        for (index, state) in reached.enumerated() {
+            #expect(reached.firstIndex(of: state) == index)
+        }
+        #expect(reached.count == 7)
+        for (index, text) in texts.enumerated() {
+            #expect(texts.firstIndex(of: text) == index)
+        }
+    }
+    
+    // MARK: - Open System Settings
+    
+    @Test(arguments: [
+        (SystemExtensionInstallState?.none, 0),
+        (.notInstalled, 0),
+        (.awaitingApproval, 1),
+        (.disabled, 1),
+        (.enabled, 0),
+        (.uninstalling, 0),
+    ])
+    func `The settings link opens only while the user can still approve`(
+        state: SystemExtensionInstallState?,
+        expectedCount: Int
+    ) async {
+        let (viewModel, service) = await makeApprovalModel(installState: state)
+        let statusBefore = viewModel.status
+        let approvalBefore = viewModel.approvalState
+        
+        viewModel.openApprovalSettings()
+        
+        #expect(service.openApprovalSettingsCount == expectedCount)
+        #expect(viewModel.canOpenApprovalSettings == (expectedCount == 1))
+        #expect(viewModel.status == statusBefore)
+        #expect(viewModel.installState == state)
+        #expect(viewModel.approvalState == approvalBefore)
+    }
+    
+    @Test(arguments: [Request.policyBlock, .pendingReboot])
+    func `The settings link stays closed under a policy block or a pending restart`(request: Request) async {
+        let (viewModel, service) = await makeApprovalModel(installState: .disabled, request: request)
+        let statusBefore = viewModel.status
+        
+        viewModel.openApprovalSettings()
+        
+        #expect(service.openApprovalSettingsCount == 0)
+        #expect(viewModel.status == statusBefore)
+        #expect(viewModel.installState == .disabled)
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `The settings link opens once for a request waiting for approval and keeps it waiting`() async {
+        let service = MockSystemExtensionService(activation: .init(events: [.needsUserApproval], finishes: false))
+        let viewModel = NetworkFilterViewModel(service: service)
+        
+        let request = Task { await viewModel.confirmEnable() }
+        while viewModel.status != .needsApproval {
+            await Task.yield()
+        }
+        viewModel.openApprovalSettings()
+        
+        #expect(service.openApprovalSettingsCount == 1)
+        #expect(viewModel.status == .needsApproval)
+        #expect(viewModel.installState == nil)
+        #expect(service.activateCount == 1)
+        #expect(service.deactivateCount == 0)
+        
+        service.finishPending()
+        await request.value
+    }
+    
+    // MARK: - Recovery steps
+    
+    @Test(arguments: [
+        (SystemExtensionError.unsupportedParentBundleLocation, NetworkFilterViewModel.RecoveryRemedy?.some(.moveToApplications)),
+        (.codeSignatureInvalid, .reinstall),
+        (.invalidIdentifier, .reinstall),
+        (.forbiddenBySystemPolicy, .blockedByPolicy),
+        (.authorizationRequired, .needsAdministrator),
+        (.unsupportedPlatform, nil),
+        (.requestCanceled, nil),
+        (.requestSuperseded, nil),
+        (.endedWithoutResult, nil),
+        (.unknown(code: 42), nil),
+    ])
+    func `Only a failure with a user remedy adds its recovery steps`(
+        error: SystemExtensionError,
+        remedy: NetworkFilterViewModel.RecoveryRemedy?
+    ) async {
+        let service = MockSystemExtensionService(activation: .init(events: [], error: error))
+        let viewModel = NetworkFilterViewModel(service: service)
+        
+        await viewModel.confirmEnable()
+        
+        #expect(viewModel.status == .failed(error))
+        #expect(viewModel.recoverySteps == (remedy.map { L.NetworkFilter.recoverySteps($0) } ?? []))
+        #expect(viewModel.showsRecovery == (remedy != nil))
+    }
+    
+    @Test
+    func `A policy block shows its steps once`() async {
+        let (viewModel, _) = await makeApprovalModel(installState: .disabled, request: .policyBlock)
+        
+        let steps = L.NetworkFilter.recoverySteps(.blockedByPolicy)
+        #expect(!steps.isEmpty)
+        #expect(viewModel.recoverySteps.count == steps.count)
+        #expect(viewModel.recoverySteps == steps)
+    }
+    
+    @Test(arguments: [SystemExtensionInstallState?.none, .notInstalled, .enabled])
+    func `An approved, not requested or unknown extension with no failure shows no recovery`(
+        state: SystemExtensionInstallState?
+    ) async {
+        let (viewModel, _) = await makeApprovalModel(installState: state)
+        
+        #expect(viewModel.recoverySteps.isEmpty)
+        #expect(!viewModel.showsRecovery)
+    }
+    
+    @Test(arguments: [
+        (FilterConfigurationError.permissionDenied, true),
+        (.internalError, false),
+        (.configurationInvalid, false),
+        (.configurationCannotBeRemoved, false),
+        (.unknown(code: 42), false),
+    ])
+    func `Only a denied filter permission adds filter steps`(error: FilterConfigurationError, hasSteps: Bool) async {
+        let filterService = MockFilterConfigurationService()
+        filterService.saveError = error
+        let viewModel = await makeFilteringModel(filterService: filterService)
+        #expect(viewModel.approvalState == .approved)
+        #expect(!viewModel.showsRecovery)
+        
+        await viewModel.confirmEnableFiltering()
+        
+        #expect(viewModel.filteringStatus == .failed(error))
+        #expect(viewModel.showsRecovery == hasSteps)
+        #expect(viewModel.recoverySteps == (hasSteps ? L.NetworkFilter.recoverySteps(.filterPermissionDenied) : []))
     }
     
     // MARK: - Failure copy

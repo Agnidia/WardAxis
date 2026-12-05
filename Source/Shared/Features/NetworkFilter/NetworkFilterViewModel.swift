@@ -83,10 +83,40 @@ final class NetworkFilterViewModel {
         }
     }
     
+    /// The user actions the Recovery section lists; the strings live in `L`.
+    enum RecoveryRemedy: Equatable {
+        case awaitingApproval
+        case removalAwaitingApproval
+        case denied
+        case pendingRestart
+        case moveToApplications
+        case reinstall
+        case blockedByPolicy
+        case needsAdministrator
+        case removalMoveToApplications
+        case removalBlockedByPolicy
+        case removalNeedsAdministrator
+        case filterPermissionDenied
+    }
+    
     enum FilteringStatus: Equatable {
         case idle
         case inProgress
         case failed(FilterConfigurationError)
+    }
+    
+    /// Whether the user has allowed the extension, as far as the app can tell. Only
+    /// ``approved`` means the OS reports the extension enabled; every unreadable or
+    /// ambiguous input maps to ``unknown`` or a state that asks the user to act, so
+    /// a failed query never reads as allowed (ADR 0029).
+    enum ApprovalState: Equatable {
+        case unknown
+        case notRequested
+        case awaitingApproval
+        case denied
+        case blockedByPolicy
+        case approved
+        case pendingRestart
     }
     
     private(set) var status: Status = .idle
@@ -132,9 +162,79 @@ final class NetworkFilterViewModel {
         }
     }
     
-    /// The user has to act in System Settings before the extension runs.
-    var showsApprovalGuidance: Bool {
-        status == .needsApproval || installState == .awaitingApproval || installState == .disabled
+    /// Derived from ``status`` and ``installState`` only; it holds no state of its own,
+    /// so it cannot drift from what the OS reported. The first match wins:
+    ///
+    /// 1. `blockedByPolicy`: a policy refusal outranks all, because no user step in
+    ///    System Settings can override it. Only while the OS does not report the
+    ///    extension enabled: ``status`` keeps the refusal until the next request, and
+    ///    an MDM change can lift the block without one.
+    /// 2. `pendingRestart`: the OS finishes the request at the next restart, so an
+    ///    approval prompt would send the user to a step that no longer helps.
+    /// 3. `awaitingApproval`: the OS waits for the user, also while it still reports
+    ///    the extension as enabled (a removal request that awaits authorization).
+    /// 4. `denied`: installed but not enabled.
+    /// 5. `approved`: the OS reports the extension enabled.
+    /// 6. `notRequested`: nothing installed.
+    /// 7. `unknown`: no answer from the OS. It is never read as approved.
+    var approvalState: ApprovalState {
+        if status == .failed(.forbiddenBySystemPolicy), installState != .enabled {
+            return .blockedByPolicy
+        }
+        if installState == .uninstalling || status == .pendingReboot {
+            return .pendingRestart
+        }
+        if status == .needsApproval || installState == .awaitingApproval {
+            return .awaitingApproval
+        }
+        switch installState {
+        case .awaitingApproval: return .awaitingApproval
+        case .disabled: return .denied
+        case .enabled: return .approved
+        case .notInstalled: return .notRequested
+        // `.awaitingApproval` and `.uninstalling` are matched above; listed so a new
+        // install state forces a decision here.
+        case .uninstalling: return .pendingRestart
+        case nil: return .unknown
+        }
+    }
+    
+    var approvalStateText: LocalizedStringKey {
+        switch approvalState {
+        case .unknown: L.NetworkFilter.approvalStateUnknown
+        case .notRequested: L.NetworkFilter.approvalStateNotRequested
+        case .awaitingApproval: L.NetworkFilter.approvalStateAwaitingApproval
+        case .denied: L.NetworkFilter.approvalStateDenied
+        case .blockedByPolicy: L.NetworkFilter.approvalStateBlockedByPolicy
+        case .approved: L.NetworkFilter.approvalStateApproved
+        case .pendingRestart: L.NetworkFilter.approvalStatePendingRestart
+        }
+    }
+    
+    /// What the user does next, in order. Empty when nothing needs the user. The steps
+    /// name the labels on screen only; they never carry an OS error name (ADR 0025 D5).
+    /// Failure remedies come first, then the approval steps, then the filter's own.
+    var recoverySteps: [LocalizedStringKey] {
+        failureSteps + approvalSteps + filteringFailureSteps
+    }
+    
+    var showsRecovery: Bool {
+        !recoverySteps.isEmpty
+    }
+    
+    /// Only while the user can still act in System Settings. Under a policy block or a
+    /// pending restart the pane would not help, so the button is not offered. Nor for
+    /// a removal: macOS asks for the password in its own prompt, and the pane's switch
+    /// would turn the extension the user is removing back on.
+    var canOpenApprovalSettings: Bool {
+        guard !isRemovalAwaitingApproval else { return false }
+        return approvalState == .awaitingApproval || approvalState == .denied
+    }
+    
+    /// The current request is a removal that waits for the user. ``status`` is
+    /// `.needsApproval` only for the latest request, so ``pendingCompletion`` names it.
+    private var isRemovalAwaitingApproval: Bool {
+        status == .needsApproval && pendingCompletion == .deactivated
     }
     
     /// Increments per request; only the latest request may change ``status``.
@@ -276,12 +376,51 @@ final class NetworkFilterViewModel {
     
     /// A failed change wins over a failed read: it names what the user just tried.
     var filteringFailureText: LocalizedStringKey? {
-        let error: FilterConfigurationError? = if case .failed(let changeError) = filteringStatus {
+        filteringError.map { L.NetworkFilter.filteringFailure(FilteringFailureReason($0)) }
+    }
+    
+    private var filteringError: FilterConfigurationError? {
+        if case .failed(let changeError) = filteringStatus {
             changeError
         } else {
             filterReadError
         }
-        return error.map { L.NetworkFilter.filteringFailure(FilteringFailureReason($0)) }
+    }
+    
+    /// A failed removal gets removal remedies: activation steps would guide the user
+    /// to keep a root extension they asked to remove. An activation failure stops
+    /// counting once the OS reports the extension enabled, because ``status`` keeps
+    /// the failure until the next request.
+    private var failureSteps: [LocalizedStringKey] {
+        guard case .failed(let error) = status else { return [] }
+        let isRemoval = pendingCompletion == .deactivated
+        if !isRemoval, installState == .enabled {
+            return []
+        }
+        let remedy: RecoveryRemedy? = switch FailureReason(error) {
+        case .moveToApplications: isRemoval ? .removalMoveToApplications : .moveToApplications
+        case .reinstall: .reinstall
+        case .blockedByPolicy: isRemoval ? .removalBlockedByPolicy : .blockedByPolicy
+        case .needsAdministrator: isRemoval ? .removalNeedsAdministrator : .needsAdministrator
+        case .unsupportedPlatform, .canceled, .superseded, .noResult, .unknown: nil
+        }
+        return remedy.map(L.NetworkFilter.recoverySteps) ?? []
+    }
+    
+    private var approvalSteps: [LocalizedStringKey] {
+        switch approvalState {
+        case .awaitingApproval:
+            L.NetworkFilter.recoverySteps(isRemovalAwaitingApproval ? .removalAwaitingApproval : .awaitingApproval)
+        case .denied: L.NetworkFilter.recoverySteps(.denied)
+        case .pendingRestart: L.NetworkFilter.recoverySteps(.pendingRestart)
+        // A policy block is covered by the failure steps, so its step shows once.
+        case .unknown, .notRequested, .blockedByPolicy, .approved: []
+        }
+    }
+    
+    private var filteringFailureSteps: [LocalizedStringKey] {
+        guard let error = filteringError, FilteringFailureReason(error) == .permissionDenied else { return [] }
+        return L.NetworkFilter.recoverySteps(.filterPermissionDenied)
     }
     
     private func changeFiltering(
@@ -319,6 +458,14 @@ final class NetworkFilterViewModel {
             filteringStatus = .failed(error)
             await refreshFilterConfiguration()
         }
+    }
+    
+    /// Opens the System Settings pane for the extension. Changes no state and sends
+    /// no request to the OS: the user still allows the extension there, and the polled
+    /// ``installState`` reports the result.
+    func openApprovalSettings() {
+        guard canOpenApprovalSettings else { return }
+        service.openApprovalSettings()
     }
     
     /// Polls ``installState`` until the calling task is cancelled, which happens when

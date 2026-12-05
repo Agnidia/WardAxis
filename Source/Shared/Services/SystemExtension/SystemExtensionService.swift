@@ -8,6 +8,7 @@
 import Foundation
 import WardAxisTelemetry
 #if os(macOS)
+import ServiceManagement
 import SystemExtensions
 #endif
 
@@ -43,6 +44,16 @@ final class SystemExtensionService: SystemExtensionServiceProtocol {
             throw SystemExtensionError(error)
         }
         throw .endedWithoutResult
+    }
+    
+    /// The public ServiceManagement call, not an `x-apple.systempreferences` URL: a
+    /// private URL scheme can change between releases and sends the user nowhere
+    /// when it does. Off macOS there is no pane to open.
+    @MainActor
+    func openApprovalSettings() {
+#if os(macOS)
+        SMAppService.openSystemSettingsLoginItems()
+#endif
     }
     
     private enum Kind {

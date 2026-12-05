@@ -91,12 +91,8 @@ private struct NetworkFilterForm: View {
             
             FilteringSection(model: model)
             
-            if model.showsApprovalGuidance {
-                Section(L.NetworkFilter.approvalTitle) {
-                    Text(L.NetworkFilter.approvalGuidance)
-                        .bodyText()
-                        .foregroundStyle(Color.Label.secondary)
-                }
+            if model.showsRecovery {
+                RecoverySection(model: model)
             }
         }
         .formStyle(.grouped)
@@ -128,6 +124,48 @@ private struct NetworkFilterForm: View {
         }
         .task {
             await model.monitorFilterConfiguration()
+        }
+    }
+}
+
+/// Lists what the user does next. The button only opens System Settings: the user
+/// allows the extension there, and the polled state shows the result.
+@MainActor
+private struct RecoverySection: View {
+    let model: NetworkFilterViewModel
+    
+    var body: some View {
+        Section(L.NetworkFilter.recoveryTitle) {
+            LabeledContent(L.NetworkFilter.approvalTitle) {
+                Text(model.approvalStateText)
+            }
+            .accessibilityIdentifier(AccessibilityID.NetworkFilter.approvalState.id)
+            .accessibilityHint(AccessibilityID.NetworkFilter.approvalState.hint)
+            .accessibilityAddTraits(.updatesFrequently)
+            
+            VStack(alignment: .leading, spacing: CGFloat.spacing.m) {
+                ForEach(Array(model.recoverySteps.enumerated()), id: \.offset) { index, step in
+                    HStack(alignment: .firstTextBaseline, spacing: CGFloat.spacing.l) {
+                        Text(verbatim: "\(index + 1).")
+                            .monospacedDigit()
+                        Text(step)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .bodyText()
+            .foregroundStyle(Color.Label.secondary)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(AccessibilityID.NetworkFilter.recoverySteps.id)
+            .accessibilityHint(AccessibilityID.NetworkFilter.recoverySteps.hint)
+            
+            if model.canOpenApprovalSettings {
+                Button(L.NetworkFilter.openSettings) {
+                    model.openApprovalSettings()
+                }
+                .accessibilityIdentifier(AccessibilityID.NetworkFilter.openSettingsButton.id)
+                .accessibilityHint(AccessibilityID.NetworkFilter.openSettingsButton.hint)
+            }
         }
     }
 }
