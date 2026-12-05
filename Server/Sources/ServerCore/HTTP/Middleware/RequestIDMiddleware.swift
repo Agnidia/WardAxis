@@ -9,6 +9,7 @@ import Foundation
 import HTTPTypes
 import Hummingbird
 import Logging
+import WardAxisCore
 
 /// Gives every request an ID, puts it in the request logger's metadata and echoes it
 /// in the `X-Request-ID` response header, error responses included.
@@ -53,18 +54,7 @@ package struct RequestIDMiddleware: RouterMiddleware {
     /// Returns `value` when it is a safe inbound ID, otherwise `nil`.
     package static func acceptedID(_ value: String?) -> String? {
         guard let value, (1...maximumLength).contains(value.utf8.count) else { return nil }
-        let isSafe = value.utf8.allSatisfy { byte in
-            switch byte {
-            case UInt8(ascii: "A")...UInt8(ascii: "Z"),
-                 UInt8(ascii: "a")...UInt8(ascii: "z"),
-                 UInt8(ascii: "0")...UInt8(ascii: "9"),
-                 UInt8(ascii: "."), UInt8(ascii: "_"), UInt8(ascii: "-"):
-                true
-            default:
-                false
-            }
-        }
-        return isSafe ? value : nil
+        return value.utf8.allSatisfy(ASCII.isTokenByte) ? value : nil
     }
 }
 

@@ -109,10 +109,7 @@ public struct FlowAddress: Sendable, Hashable {
     }
     
     private static func isZone(_ zone: Substring) -> Bool {
-        (1...PolicyLimits.maximumZoneLength).contains(zone.utf8.count) && zone.utf8.allSatisfy { byte in
-            ASCII.lowercaseLetters.contains(byte) || ASCII.uppercaseLetters.contains(byte) || ASCII.digits.contains(byte)
-                || byte == UInt8(ascii: ".") || byte == UInt8(ascii: "_") || byte == UInt8(ascii: "-")
-        }
+        (1...PolicyLimits.maximumZoneLength).contains(zone.utf8.count) && zone.utf8.allSatisfy(ASCII.isTokenByte)
     }
     
     /// Any RFC 4291 §2.2 text form. A dotted IPv4 tail must be canonical, as
@@ -181,10 +178,10 @@ public struct IPNetwork: Sendable, Hashable {
         }
         // A shift by the full width is not zero in every language; `/0` is spelled out (N1).
         if bytes.count == 4 {
-            let mask: UInt32 = prefixLength == 0 ? 0 : .max << (32 - prefixLength)
+            let mask: UInt32 = prefixLength == 0 ? 0 : .max << (SchemaLimits.ipv4Bits - prefixLength)
             base = .ipv4(bigEndian(bytes), mask: mask)
         } else {
-            let mask: UInt128 = prefixLength == 0 ? 0 : .max << (128 - prefixLength)
+            let mask: UInt128 = prefixLength == 0 ? 0 : .max << (SchemaLimits.ipv6Bits - prefixLength)
             base = .ipv6(bigEndian(bytes), mask: mask)
         }
     }
@@ -193,8 +190,8 @@ public struct IPNetwork: Sendable, Hashable {
     /// rule specificity compares the two families on one scale (ADR 0021 D2).
     var hostBits: Int {
         switch base {
-        case .ipv4(_, let mask): 32 - mask.nonzeroBitCount
-        case .ipv6(_, let mask): 128 - mask.nonzeroBitCount
+        case .ipv4(_, let mask): SchemaLimits.ipv4Bits - mask.nonzeroBitCount
+        case .ipv6(_, let mask): SchemaLimits.ipv6Bits - mask.nonzeroBitCount
         }
     }
     

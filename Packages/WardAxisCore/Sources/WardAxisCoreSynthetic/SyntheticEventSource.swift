@@ -52,7 +52,7 @@ public actor SyntheticEventSource: SecurityEventSourceProtocol {
         }
         generator = SeededGenerator(seed: seed)
         remaining = max(0, totalCount)
-        nextOccurrence = Date(timeIntervalSince1970: start.timeIntervalSince1970.rounded(.down))
+        nextOccurrence = SchemaCodec.wholeSeconds(start)
         self.applications = applications
         self.hosts = hosts
     }

@@ -86,6 +86,10 @@ public enum SchemaLimits {
     
     public static let validPorts = 1...65_535
     
+    /// Address widths, in bits.
+    public static let ipv4Bits = 32
+    public static let ipv6Bits = 128
+    
     /// The longest IPv6 text without an IPv4 tail: eight groups of four hex digits and seven colons.
     public static let maximumIPv6TextLength = 8 * 4 + 7
 }

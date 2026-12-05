@@ -23,9 +23,7 @@ public struct FlowPort: Sendable, Hashable {
     public init?(reported: String) {
         let digits = reported.utf8
         // Bound before any parse (ADR 0020 P4).
-        guard (1...PolicyLimits.maximumReportedPortLength).contains(digits.count),
-              digits.allSatisfy(ASCII.digits.contains),
-              digits.count == 1 || digits.first != UInt8(ascii: "0"),
+        guard FieldRules.isCanonicalDecimal(digits, maximumDigits: PolicyLimits.maximumReportedPortLength),
               let value = UInt16(reported)
         else {
             return nil

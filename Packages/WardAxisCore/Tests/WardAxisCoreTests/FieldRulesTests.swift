@@ -5,6 +5,7 @@
 //  Copyright © 2026 Agnidia. All rights reserved.
 //
 
+import Foundation
 import Testing
 @testable import WardAxisCore
 
@@ -50,6 +51,37 @@ struct FieldRulesTests {
     @Test(arguments: [("com.example.app", true), ("a", true), (".hidden", false), ("com/example", false), ("com.ex\u{0430}mple", false), (String(repeating: "a", count: SchemaLimits.maximumSigningIdentifierLength + 1), false)])
     func `A signing identifier is an ASCII token of at most 255 bytes`(identifier: String, isValid: Bool) {
         #expect(FieldRules.isSigningIdentifier(identifier) == isValid)
+    }
+    
+    @Test(arguments: [
+        ("com.example.app", true), ("a", true), ("com.example-app.1", true),
+        (String(repeating: "a", count: SchemaLimits.maximumSigningIdentifierLength), true),
+        ("", false), ("com.example_app", false), (".hidden", false), ("-app", false), ("..", false),
+        ("com/example", false), ("com example", false), ("com\"example", false), ("com.ex\u{0430}mple", false),
+        (String(repeating: "a", count: SchemaLimits.maximumSigningIdentifierLength + 1), false)
+    ])
+    func `A bundle identifier is [A-Za-z0-9.-] of at most 255 bytes, starting alphanumeric, with no underscore`(identifier: String, isValid: Bool) {
+        #expect(FieldRules.isBundleIdentifier(identifier) == isValid)
+    }
+    
+    @Test(arguments: [("0", true), ("7", true), ("65535", true), ("", false), ("00", false), ("053", false), ("+1", false), ("1 ", false), ("\u{0661}", false), ("123456", false)])
+    func `A canonical decimal has no sign, space, non-ASCII digit or leading zero, and bounded length`(text: String, isValid: Bool) {
+        #expect(FieldRules.isCanonicalDecimal(text.utf8, maximumDigits: 5) == isValid)
+    }
+    
+    @Test
+    func `A token byte is ASCII alphanumeric, dot, underscore or hyphen only`() {
+        let accepted = Set((0...UInt8.max).filter(ASCII.isTokenByte))
+        let expected = Set(Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-".utf8))
+        #expect(accepted == expected)
+    }
+    
+    @Test
+    func `Whole seconds cut a fraction down and leave a whole second as it is`() {
+        let whole = Date(timeIntervalSince1970: 1_795_687_200)
+        #expect(SchemaCodec.wholeSeconds(whole.addingTimeInterval(0.999)) == whole)
+        #expect(SchemaCodec.isWholeSeconds(whole))
+        #expect(!SchemaCodec.isWholeSeconds(whole.addingTimeInterval(0.5)))
     }
     
     @Test(arguments: ["0x7f000001", "0x7f.0x0.0x0.0x1", "127.0x0.0x0.0x1", "0x7f.1", "0177.0.0.1", "2130706433", "127.1"])

@@ -26,15 +26,15 @@ public enum ProviderDiagnosticsChannel {
     /// The Mach service is `<team>.<host bundle ID>.networkfilter`, the macOS App Group (ADR 0002 D3).
     public static let serviceNameSuffix = "networkfilter"
 
-    /// Longest bundle ID or service name, in bytes.
-    public static let maximumNameLength = 255
+    /// Longest service name, in bytes; a bundle ID has the same bound (`FieldRules.isBundleIdentifier`).
+    public static let maximumNameLength = SchemaLimits.maximumSigningIdentifierLength
 
     /// The Mach service name of `hostBundleID` under `teamIdentifier`, or `nil` when either value
     /// is not in its fixed form or the name is over the length bound.
     public static func serviceName(hostBundleID: String?, teamIdentifier: String?) -> String? {
         guard let hostBundleID, let teamIdentifier,
-              isBundleIdentifier(hostBundleID),
-              isTeamIdentifier(teamIdentifier)
+              FieldRules.isBundleIdentifier(hostBundleID),
+              FieldRules.isTeamIdentifier(teamIdentifier)
         else {
             return nil
         }
@@ -57,11 +57,11 @@ public enum ProviderDiagnosticsChannel {
     /// The host app's bundle ID when `extensionBundleID` is the NetworkFilter extension's, else `nil`.
     public static func hostBundleID(ofExtension extensionBundleID: String?) -> String? {
         let suffix = ".\(serviceNameSuffix)"
-        guard let extensionBundleID, extensionBundleID.hasSuffix(suffix), isBundleIdentifier(extensionBundleID) else {
+        guard let extensionBundleID, extensionBundleID.hasSuffix(suffix), FieldRules.isBundleIdentifier(extensionBundleID) else {
             return nil
         }
         let host = String(extensionBundleID.dropLast(suffix.count))
-        return isBundleIdentifier(host) ? host : nil
+        return FieldRules.isBundleIdentifier(host) ? host : nil
     }
 
     /// The code requirement for a peer that is signed with `signingIdentifier` by `teamIdentifier`.
@@ -72,7 +72,7 @@ public enum ProviderDiagnosticsChannel {
     /// value is not in its fixed form, or when Security does not compile the text. A caller
     /// that passes the result to a connection therefore never raises on a bad requirement.
     public static func requirement(signingIdentifier: String, teamIdentifier: String) -> String? {
-        guard isBundleIdentifier(signingIdentifier),
+        guard FieldRules.isBundleIdentifier(signingIdentifier),
               let team = SignatureClaims.Requirement.team(teamIdentifier).text
         else {
             return nil
@@ -96,22 +96,6 @@ public enum ProviderDiagnosticsChannel {
         }
         return try? SchemaCodec.decode(ProviderDiagnostics.self, from: data)
     }
-
-    /// Only ASCII `[A-Za-z0-9.-]`, so no quote, space or operator can enter a requirement.
-    static func isBundleIdentifier(_ value: String) -> Bool {
-        guard (1...maximumNameLength).contains(value.utf8.count), let first = value.utf8.first, isAlphanumeric(first) else {
-            return false
-        }
-        return value.utf8.allSatisfy { isAlphanumeric($0) || $0 == UInt8(ascii: ".") || $0 == UInt8(ascii: "-") }
-    }
-
-    static func isTeamIdentifier(_ value: String) -> Bool {
-        value.utf8.count == 10 && value.utf8.allSatisfy { ASCII.digits.contains($0) || ASCII.uppercaseLetters.contains($0) }
-    }
-
-    private static func isAlphanumeric(_ byte: UInt8) -> Bool {
-        ASCII.digits.contains(byte) || ASCII.lowercaseLetters.contains(byte) || ASCII.uppercaseLetters.contains(byte)
-    }
 }
 
 #if os(macOS)
@@ -126,7 +110,7 @@ public extension ProviderDiagnosticsChannel {
               SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
               SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &information) == errSecSuccess,
               let team = (information as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String,
-              isTeamIdentifier(team)
+              FieldRules.isTeamIdentifier(team)
         else {
             return nil
         }
