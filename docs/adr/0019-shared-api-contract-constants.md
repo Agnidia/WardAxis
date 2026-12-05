@@ -48,7 +48,7 @@ Before it writes a snapshot or a delta, `ConfigStreamSession` runs the client's 
 ## Consequences
 
 - A new close code or error code is one edit in `WardAxisAPIContract` and one in the spec; the test catches a missed half.
-- An oversized configuration now shows as a server error log and a 1011 close, not as a silent client refusal. A write-side bound in the admin path is still open.
+- An oversized configuration now shows as a server error log and a 1011 close, not as a silent client refusal. A write-side bound in the admin path is still open. Until it exists, a run of deltas can grow the merged configuration past `maximumEntryCount` or `maximumFrameBytes` although each delta passes: the client refuses the merge and reconnects, and the next snapshot then closes with 1011, so the loop is bounded by the 1011 backoff.
 - The cache file keeps the stream's bounds through `ConfigurationLimits`, because it holds what one frame carried.
 
 ## Validation

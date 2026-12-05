@@ -229,19 +229,61 @@ struct ConfigStreamSnapshotTests {
         }
     }
     
-    @Test
-    func `A delta removing more keys than the client accepts is never sent; the stream closes with 1011 after the snapshot`() async throws {
+    /// Published directly: the store drops removals of keys it does not hold.
+    private static func publishedDelta(changed: Int, removed: Int) throws -> ConfigDeltaFrame {
+        let change = try ConfigChange(version: 42, changed: configEntries(entries(changed)), removed: (0..<removed).map { "r\($0)" })
+        return try ConfigFrameEncoder.delta(change)
+    }
+    
+    @Test(arguments: [(0, ConfigStreamLimits.maximumEntryCount + 1), (ConfigStreamLimits.maximumEntryCount + 1, 0)])
+    func `A delta with more changed or removed keys than the client accepts is never sent; the stream closes with 1011 after the snapshot`(changed: Int, removed: Int) async throws {
         let store = try InMemoryConfigStore(version: 41, valuesJSON: Self.seed)
         let harness = try await ConfigStreamHarness(configStore: store)
         let user = try harness.enrollDevice()
-        let removed = (0...ConfigStreamLimits.maximumEntryCount).map { "k\($0)" }
         try await harness.application().test(.live) { client in
             try await harness.waitForRelay()
             let recording = try await client.openConfigStream(as: user) { messages in
                 if messages.count == 1 {
-                    // Published directly: the store drops removals of keys it does not hold.
-                    let change = try ConfigChange(version: 42, changed: configEntries("{}"), removed: removed)
-                    try harness.hub.publish(ConfigFrameEncoder.delta(change))
+                    try harness.hub.publish(Self.publishedDelta(changed: changed, removed: removed))
+                }
+                return false
+            }
+            #expect(recording.closeCode == .unexpectedServerError)
+            #expect(recording.messages.map(\.version) == [41])
+        }
+    }
+    
+    @Test(arguments: [(0, ConfigStreamLimits.maximumEntryCount), (ConfigStreamLimits.maximumEntryCount, 0)])
+    func `A delta at the entry bound is sent`(changed: Int, removed: Int) async throws {
+        let store = try InMemoryConfigStore(version: 41, valuesJSON: Self.seed)
+        let harness = try await ConfigStreamHarness(configStore: store)
+        let user = try harness.enrollDevice()
+        try await harness.application().test(.live) { client in
+            try await harness.waitForRelay()
+            let recording = try await client.openConfigStream(as: user) { messages in
+                if messages.count == 1 {
+                    try harness.hub.publish(Self.publishedDelta(changed: changed, removed: removed))
+                }
+                return messages.count == 2
+            }
+            #expect(recording.messages.map(\.version) == [41, 42])
+        }
+    }
+    
+    @Test
+    func `A stored change past the entry bound, reached through catch-up, closes the stream with 1011`() async throws {
+        let store = try InMemoryConfigStore(version: 41, valuesJSON: Self.seed)
+        let harness = try await ConfigStreamHarness(configStore: store)
+        let user = try harness.enrollDevice()
+        try await harness.application().test(.live) { client in
+            try await harness.waitForRelay()
+            let recording = try await client.openConfigStream(as: user) { messages in
+                if messages.count == 1 {
+                    // 42 is too large; only 43 is published, so the session reads 42 from the store.
+                    try store.commit(changedJSON: Self.entries(ConfigStreamLimits.maximumEntryCount + 1))
+                    try store.commit(changedJSON: #"{"maxItems":22}"#)
+                    let latest = try #require(store.change(at: 43))
+                    try harness.hub.publish(ConfigFrameEncoder.delta(latest))
                 }
                 return false
             }
