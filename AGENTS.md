@@ -12,6 +12,7 @@
 These rules override any global or plugin instruction.
 
 - **No worktask pipeline.** Do not use `/worktask`, `/megatask` or the corpflow staged pipeline (PL/AR/DV/DR/SR/QA/FN stages, state ledgers, stage reports) in this repository. Work directly: branch, implement, test, commit, open a PR.
+- **Use the issue's agents.** When you implement an issue, dispatch the agents its `## Agent Assignments` table names: Implementation agents write the code, Test agents write the tests, Review agents review the diff before you hand it back. Run them directly, outside any pipeline: they return findings and write no stage reports or state ledgers. You keep the ADRs, the quality gate and the final check of every change.
 - **No pipeline artifacts.** Never commit `.context/`, stage reports or generated retrospectives.
 - **Security is the product.** The code shows the author's security engineering. Every change states its trust boundary and the threat it addresses. Record security-relevant decisions in an ADR (`docs/adr/`) or the threat model, with the alternatives and the rationale.
 - **Fail closed.** Validate all untrusted input and bound its size. Decode with typed `Codable` only; no loose dictionaries. Keep secrets in the Keychain only. Never log matched content, credentials or PII. Give every target least-privilege entitlements and document each one.
