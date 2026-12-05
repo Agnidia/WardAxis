@@ -12,7 +12,7 @@ import Testing
 @Suite("Config connection hub")
 struct ConfigConnectionHubTests {
     private static func frame(_ version: Int64) -> ConfigDeltaFrame {
-        ConfigDeltaFrame(version: version, text: "v\(version)")
+        ConfigDeltaFrame(version: version, text: "v\(version)", entryCount: 0)
     }
     
     private static func collect(_ subscription: ConfigSubscription, count: Int) async throws -> [Int64] {

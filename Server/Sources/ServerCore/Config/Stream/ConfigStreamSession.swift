@@ -20,8 +20,11 @@ import WardAxisCore
 /// close a healthy connection. When the client goes away the drain ends, and so does the
 /// session.
 struct ConfigStreamSession {
-    /// Close code 1013 (Try Again Later), which `WebSocketErrorCode` has no case for.
-    static let tryAgainLater: WebSocketErrorCode = .unknown(ConfigStreamCloseCode.tryAgainLater)
+    // Every close code comes from the contract, so the server cannot send a code the
+    // client routes differently (ADR 0019 D1).
+    static let normalClosure = WebSocketErrorCode(codeNumber: Int(ConfigStreamCloseCode.normalClosure))
+    static let internalError = WebSocketErrorCode(codeNumber: Int(ConfigStreamCloseCode.internalError))
+    static let tryAgainLater = WebSocketErrorCode(codeNumber: Int(ConfigStreamCloseCode.tryAgainLater))
     
     /// Close code 1000 with this reason ends a stream at its lifetime cap; the client
     /// reconnects at once with a new TLS handshake.
@@ -63,7 +66,7 @@ struct ConfigStreamSession {
         // Counted from the upgrade, so a slow relay start does not extend it.
         let lifetimeDeadline = ContinuousClock.now + policy.connectionLifetime()
         guard let client else {
-            await close(outbound, code: .unexpectedServerError, reason: nil, cause: "no_client_certificate")
+            await close(outbound, code: Self.internalError, reason: nil, cause: "no_client_certificate")
             return
         }
         guard let subscription = hub.register(client: client) else {
@@ -93,14 +96,17 @@ struct ConfigStreamSession {
             snapshot = try await store.snapshot()
         } catch {
             logger.error("Config stream cannot read the snapshot", metadata: .errorType(error))
-            await close(outbound, code: .unexpectedServerError, reason: nil, cause: "store_error")
+            await close(outbound, code: Self.internalError, reason: nil, cause: "store_error")
             return
         }
         do {
-            try await write(ConfigFrameEncoder.snapshot(snapshot), to: outbound)
+            try await write(
+                ConfigFrameEncoder.snapshot(snapshot),
+                entryCount: snapshot.values.additionalProperties.value.count,
+                to: outbound
+            )
         } catch is FrameOutOfBounds {
-            logger.error("Config stream snapshot exceeds the frame bounds")
-            await close(outbound, code: .unexpectedServerError, reason: nil, cause: "frame_out_of_bounds")
+            await closeOutOfBounds(outbound, "Config stream snapshot exceeds the frame bounds")
             return
         } catch {
             logger.debug("Config stream ended before the snapshot was sent", metadata: .errorType(error))
@@ -195,24 +201,23 @@ struct ConfigStreamSession {
                         // The subscription dropped frames: send the missing ones from the
                         // store, which holds every version.
                         guard let filled = try await sendStoredChanges(after: currentVersion, through: frame.version, outbound: outbound) else {
-                            await close(outbound, code: .unexpectedServerError, reason: nil, cause: "gap_unfillable")
+                            await close(outbound, code: Self.internalError, reason: nil, cause: "gap_unfillable")
                             return .serverClosed
                         }
                         currentVersion = filled
                         continue
                     }
-                    try await write(frame.text, to: outbound)
+                    try await write(frame, to: outbound)
                     currentVersion = frame.version
                 case .heartbeat:
                     try await outbound.writeTextMessage(ConfigFrameEncoder.heartbeat(version: currentVersion))
                 case .lifetimeReached:
-                    await close(outbound, code: .normalClosure, reason: Self.lifetimeReason, cause: "lifetime")
+                    await close(outbound, code: Self.normalClosure, reason: Self.lifetimeReason, cause: "lifetime")
                     return .serverClosed
                 }
             }
         } catch is FrameOutOfBounds {
-            logger.error("Config stream delta exceeds the frame bounds")
-            await close(outbound, code: .unexpectedServerError, reason: nil, cause: "frame_out_of_bounds")
+            await closeOutOfBounds(outbound, "Config stream delta exceeds the frame bounds")
             return .serverClosed
         } catch {
             logger.debug("Config stream write failed", metadata: .errorType(error))
@@ -238,26 +243,40 @@ struct ConfigStreamSession {
             guard !changes.isEmpty else { return nil }
             for change in changes {
                 guard change.version == currentVersion + 1 else { return nil }
-                try await write(ConfigFrameEncoder.delta(change).text, to: outbound)
+                try await write(ConfigFrameEncoder.delta(change), to: outbound)
                 currentVersion = change.version
             }
         }
         return currentVersion
     }
     
-    /// Writes `text` only when the client's pre-scan would accept it: the same
-    /// ``BoundedJSON`` scan at the same ``ConfigStreamLimits``.
+    private func write(_ frame: ConfigDeltaFrame, to outbound: WebSocketOutboundWriter) async throws {
+        try await write(frame.text, entryCount: frame.entryCount, to: outbound)
+    }
+    
+    /// Writes `text` only when the client would accept it: the same ``BoundedJSON``
+    /// scan and the same entry-count bound, at the same ``ConfigStreamLimits``.
     ///
+    /// - Parameter entryCount: The largest entry list in the frame: a snapshot's
+    ///   values, or a delta's changed or removed keys. The client refuses each past
+    ///   ``ConfigStreamLimits/maximumEntryCount``.
     /// - Throws: ``FrameOutOfBounds`` before anything is written, or the writer's error.
-    private func write(_ text: String, to outbound: WebSocketOutboundWriter) async throws {
-        guard BoundedJSON.isWithinBounds(
-            Data(text.utf8),
-            maximumSize: ConfigStreamLimits.maximumFrameBytes,
-            maximumDepth: ConfigStreamLimits.maximumNestingDepth
-        ) else {
+    private func write(_ text: String, entryCount: Int, to outbound: WebSocketOutboundWriter) async throws {
+        guard entryCount <= ConfigStreamLimits.maximumEntryCount,
+              BoundedJSON.isWithinBounds(
+                  Data(text.utf8),
+                  maximumSize: ConfigStreamLimits.maximumFrameBytes,
+                  maximumDepth: ConfigStreamLimits.maximumNestingDepth
+              )
+        else {
             throw FrameOutOfBounds()
         }
         try await outbound.writeTextMessage(text)
+    }
+    
+    private func closeOutOfBounds(_ outbound: WebSocketOutboundWriter, _ message: Logger.Message) async {
+        logger.error(message)
+        await close(outbound, code: Self.internalError, reason: nil, cause: "frame_out_of_bounds")
     }
     
     /// Reads and discards client frames. Ends on the client's close frame or a dropped connection.

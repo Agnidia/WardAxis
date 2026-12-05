@@ -11,10 +11,14 @@ import NIOConcurrencyHelpers
 package struct ConfigDeltaFrame: Sendable, Equatable {
     package let version: Int64
     package let text: String
+    /// The larger of the frame's changed and removed entry counts; the session refuses
+    /// to send a frame past ``ConfigStreamLimits/maximumEntryCount``.
+    package let entryCount: Int
     
-    package init(version: Int64, text: String) {
+    package init(version: Int64, text: String, entryCount: Int) {
         self.version = version
         self.text = text
+        self.entryCount = entryCount
     }
 }
 

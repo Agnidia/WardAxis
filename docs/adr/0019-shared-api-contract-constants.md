@@ -37,7 +37,7 @@ The `WardAxisManagementAPI` package gets a third library, `WardAxisAPIContract`.
 
 ### D2: The server enforces the client's frame bound (T2)
 
-Before it writes a snapshot or a delta, `ConfigStreamSession` runs the client's pre-scan, `BoundedJSON.isWithinBounds`, with `ConfigStreamLimits`. A frame that fails is not sent. The session logs the event without the content and closes with 1011. `ServerCore` links `WardAxisCore` for the scan only, so both sides run the same code. The spec states the bound.
+Before it writes a snapshot or a delta, `ConfigStreamSession` runs the client's pre-scan, `BoundedJSON.isWithinBounds`, with `ConfigStreamLimits`. It also checks the client's entry bound, `ConfigStreamLimits.maximumEntryCount`, on a snapshot's values and on a delta's changed and removed keys. A frame that fails either check is not sent. The session logs the event without the content and closes with 1011. `ServerCore` links `WardAxisCore` for the scan only, so both sides run the same code. The spec states the bound. Every close code the session sends comes from `ConfigStreamCloseCode`, not from the WebSocket library's own cases.
 
 ## Alternatives considered
 
@@ -48,7 +48,7 @@ Before it writes a snapshot or a delta, `ConfigStreamSession` runs the client's 
 ## Consequences
 
 - A new close code or error code is one edit in `WardAxisAPIContract` and one in the spec; the test catches a missed half.
-- An oversized configuration now shows as a server error log and a 1011 close, not as a silent client refusal. A write-side bound in the admin path is still open.
+- An oversized configuration now shows as a server error log and a 1011 close, not as a silent client refusal. A write-side bound in the admin path is still open. Until it exists, a run of deltas can grow the merged configuration past `maximumEntryCount` or `maximumFrameBytes` although each delta passes: the client refuses the merge and reconnects, and the next snapshot then closes with 1011, so the loop is bounded by the 1011 backoff.
 - The cache file keeps the stream's bounds through `ConfigurationLimits`, because it holds what one frame carried.
 
 ## Validation
@@ -58,4 +58,4 @@ Before it writes a snapshot or a delta, `ConfigStreamSession` runs the client's 
 | `ContractConstantsTests` (WardAxisManagementAPI) | Test | Path, close codes, reason, frame bound and error codes against `openapi.yaml`; base path rule | D1 |
 | `ContractRouteTests` (Server) | Test | Base path rule on the server side | D1 |
 | `APIBasePathTests` (WardAxisManagement) | Test | Base path rule on the client side | D1 |
-| `ConfigStreamSnapshotTests` (Server) | Test | Oversized and over-deep snapshot and delta close with 1011, and no frame is sent | D2 |
+| `ConfigStreamSnapshotTests` (Server) | Test | Oversized, over-deep and over-count snapshot and delta close with 1011, and no frame is sent; a snapshot at the entry bound is sent | D2 |
