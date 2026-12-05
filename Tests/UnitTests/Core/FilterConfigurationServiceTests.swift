@@ -196,6 +196,43 @@ struct FilterConfigurationServiceTests {
             #expect(FilterConfigurationService.policyUpdate(of: state, policyDocument: document) == nil)
         }
     }
+    
+    // MARK: - Serial calls
+    
+    @Test @MainActor
+    func `Calls on the shared manager run one at a time, in arrival order`() async {
+        let calls = SerialCalls()
+        var events: [String] = []
+        var gates: [Int: CheckedContinuation<Void, Never>] = [:]
+        
+        func call(_ index: Int) async {
+            await calls.enter()
+            defer { calls.leave() }
+            events.append("start \(index)")
+            await withCheckedContinuation { gates[index] = $0 }
+            events.append("end \(index)")
+        }
+        
+        let first = Task { await call(1) }
+        let second = Task { await call(2) }
+        while gates[1] == nil {
+            await Task.yield()
+        }
+        for _ in 0..<10 {
+            await Task.yield()
+        }
+        #expect(events == ["start 1"])
+        
+        gates[1]?.resume()
+        while gates[2] == nil {
+            await Task.yield()
+        }
+        gates[2]?.resume()
+        await first.value
+        await second.value
+        
+        #expect(events == ["start 1", "end 1", "start 2", "end 2"])
+    }
 }
 
 /// The test bundle carries no NetworkFilter identifier, so the service must refuse it.

@@ -78,6 +78,7 @@ enum AccessibilityID: Sendable {
         static let help = "screen.help"
         static let decisions = "screen.decisions"
         static let networkFilter = "screen.networkFilter"
+        static let providerDiagnostics = "screen.providerDiagnostics"
     }
     
     // MARK: - Home
@@ -116,6 +117,26 @@ enum AccessibilityID: Sendable {
         case approvalState = "networkFilter.approvalState"
         case recoverySteps = "networkFilter.recoverySteps"
         case openSettingsButton = "networkFilter.openSettingsButton"
+        
+        var id: String {
+            rawValue
+        }
+    }
+    
+    // MARK: - Network Filter Diagnostics
+    
+    enum NetworkFilterDiagnostics: String, AccessibilityProtocol, CaseIterable, Sendable {
+        case openButton = "networkFilterDiagnostics.openButton"
+        case refreshButton = "networkFilterDiagnostics.refreshButton"
+        case extensionState = "networkFilterDiagnostics.extensionState"
+        case configurationState = "networkFilterDiagnostics.configurationState"
+        case configurationFailure = "networkFilterDiagnostics.configurationFailure"
+        case providerState = "networkFilterDiagnostics.providerState"
+        case policy = "networkFilterDiagnostics.policy"
+        case startedAt = "networkFilterDiagnostics.startedAt"
+        case lastError = "networkFilterDiagnostics.lastError"
+        case lastErrorTime = "networkFilterDiagnostics.lastErrorTime"
+        case providerFailure = "networkFilterDiagnostics.providerFailure"
         
         var id: String {
             rawValue

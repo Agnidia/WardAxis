@@ -23,6 +23,7 @@ struct RouteResolver {
         case .logs: LogsViewerView()
         case .decisions: DecisionsView()
         case .networkFilter: NetworkFilterView()
+        case .providerDiagnostics: ProviderDiagnosticsView()
         }
     }
 }

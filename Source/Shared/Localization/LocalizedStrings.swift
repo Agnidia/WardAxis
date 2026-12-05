@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import WardAxisFilter
 
 /// Type-safe localized string accessors organized by feature.
 ///
@@ -304,6 +305,118 @@ enum L {
             case .permissionDenied: "networkFilter.filtering.failure.permissionDenied"
             case .managedByProfile: "networkFilter.filtering.failure.managedByProfile"
             case .unknown(let code): "networkFilter.filtering.failure.unknown \(code)"
+            }
+        }
+        
+        // MARK: - Diagnostics
+        
+        enum Diagnostics {
+            static var open: LocalizedStringKey {
+                "networkFilter.diagnostics.open"
+            }
+            
+            static var footer: LocalizedStringKey {
+                "networkFilter.diagnostics.footer"
+            }
+            
+            static var title: LocalizedStringKey {
+                "networkFilter.diagnostics.title"
+            }
+            
+            static var refresh: LocalizedStringKey {
+                "networkFilter.diagnostics.refresh"
+            }
+            
+            static var loading: LocalizedStringKey {
+                "networkFilter.diagnostics.loading"
+            }
+            
+            static var unavailable: LocalizedStringKey {
+                "networkFilter.diagnostics.unavailable"
+            }
+            
+            static var systemSection: LocalizedStringKey {
+                "networkFilter.diagnostics.system.section"
+            }
+            
+            static var providerSection: LocalizedStringKey {
+                "networkFilter.diagnostics.provider.section"
+            }
+            
+            static var extensionRow: LocalizedStringKey {
+                "networkFilter.diagnostics.extension"
+            }
+            
+            static var configurationRow: LocalizedStringKey {
+                "networkFilter.diagnostics.configuration"
+            }
+            
+            static var stateRow: LocalizedStringKey {
+                "networkFilter.diagnostics.state"
+            }
+            
+            static var stateRunning: LocalizedStringKey {
+                "networkFilter.diagnostics.state.running"
+            }
+            
+            static var stateStopped: LocalizedStringKey {
+                "networkFilter.diagnostics.state.stopped"
+            }
+            
+            static var policyRow: LocalizedStringKey {
+                "networkFilter.diagnostics.policy"
+            }
+            
+            static var policyBaseline: LocalizedStringKey {
+                "networkFilter.diagnostics.policy.baseline"
+            }
+            
+            static func policyVendor(revision: Int64) -> LocalizedStringKey {
+                "networkFilter.diagnostics.policy.vendor \(revision)"
+            }
+            
+            static var policyDeniesEveryFlow: LocalizedStringKey {
+                "networkFilter.diagnostics.policy.deniesEveryFlow"
+            }
+            
+            static var policyNotInEffect: LocalizedStringKey {
+                "networkFilter.diagnostics.policy.notInEffect"
+            }
+            
+            static var startedRow: LocalizedStringKey {
+                "networkFilter.diagnostics.started"
+            }
+            
+            static var lastErrorRow: LocalizedStringKey {
+                "networkFilter.diagnostics.lastError"
+            }
+            
+            static var lastErrorTimeRow: LocalizedStringKey {
+                "networkFilter.diagnostics.lastError.time"
+            }
+            
+            static var noError: LocalizedStringKey {
+                "networkFilter.diagnostics.lastError.none"
+            }
+            
+            static func providerError(_ error: ProviderDiagnostics.ErrorKind) -> LocalizedStringKey {
+                switch error {
+                case .policyNotData: "networkFilter.diagnostics.error.policyNotData"
+                case .policyInvalid: "networkFilter.diagnostics.error.policyInvalid"
+                case .policyReplayRefused: "networkFilter.diagnostics.error.policyReplayRefused"
+                case .startFailed: "networkFilter.diagnostics.error.startFailed"
+                }
+            }
+            
+            static func providerFailure(_ error: ProviderDiagnosticsError) -> LocalizedStringKey {
+                switch error {
+                case .unsupportedPlatform: "networkFilter.diagnostics.failure.unsupportedPlatform"
+                case .invalidConfiguration: "networkFilter.diagnostics.failure.invalidConfiguration"
+                case .notRunning: "networkFilter.diagnostics.failure.notRunning"
+                case .timedOut: "networkFilter.diagnostics.failure.timedOut"
+                case .invalidReply: "networkFilter.diagnostics.failure.invalidReply"
+                case .peerRejected: "networkFilter.diagnostics.failure.peerRejected"
+                }
             }
         }
     }

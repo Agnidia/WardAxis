@@ -38,7 +38,7 @@ Trust boundary: TB4 (device and management server) today. TB2 (app and embedded 
 
 ### D1: One envelope, one version for the whole document (T1, T3)
 
-Every document is `{"schema": <kind>, "schemaVersion": <Int>, "body": {...}}`. `schema` is one of `wardaxis.security-event`, `wardaxis.security-policy`, `wardaxis.application-identity`. The version governs the body and every nested type, so nested types carry no version.
+Every document is `{"schema": <kind>, "schemaVersion": <Int>, "body": {...}}`. `schema` is one of `wardaxis.security-event`, `wardaxis.security-policy`, `wardaxis.application-identity`, `wardaxis.provider-diagnostics` ([ADR 0030](0030-provider-diagnostics.md)). The version governs the body and every nested type, so nested types carry no version.
 
 `SchemaCodec` reads the envelope first. A different kind throws `wrongKind`. A version outside the type's `supportedVersions` throws `unsupportedVersion` before the body is decoded. A reader never guesses or downgrades. A new version adds a new supported range and its own decode path in the same change.
 

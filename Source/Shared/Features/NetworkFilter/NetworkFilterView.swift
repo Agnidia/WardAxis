@@ -91,6 +91,16 @@ private struct NetworkFilterForm: View {
             
             FilteringSection(model: model)
             
+            Section {
+                NavigationLink(value: Route.providerDiagnostics) {
+                    Text(L.NetworkFilter.Diagnostics.open)
+                }
+                .accessibilityIdentifier(AccessibilityID.NetworkFilterDiagnostics.openButton.id)
+                .accessibilityHint(AccessibilityID.NetworkFilterDiagnostics.openButton.hint)
+            } footer: {
+                Text(L.NetworkFilter.Diagnostics.footer)
+            }
+            
             if model.showsRecovery {
                 RecoverySection(model: model)
             }

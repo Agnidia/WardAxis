@@ -7,7 +7,7 @@
 # scripts. Changes nothing itself: every change is a step the tester takes.
 #
 # Usage: run-checks.sh [--from STEP]
-#   --from STEP   Start at step STEP (1 to 13), for example after a restart.
+#   --from STEP   Start at step STEP (1 to 14), for example after a restart.
 
 set -uo pipefail
 
@@ -52,11 +52,12 @@ confirm() {
     if [[ "$answer" == "y" ]]; then record "pass" "$2"; else record "FAIL" "$2"; fi
 }
 
-# relaunch_with_demo_policy: reopens WardAxis with the demo deny policy, so nobody has to type the launch argument.
+# relaunch_with_demo_policy [argument]: reopens WardAxis with a DEBUG demo policy, so nobody
+# has to type the launch argument. The default is the demo deny policy.
 relaunch_with_demo_policy() {
     pkill -x WardAxis 2>/dev/null || true
     for _ in {1..20}; do pgrep -x WardAxis >/dev/null || break; sleep 0.5; done
-    open -a WardAxis --args -WardAxisDemoFilterPolicy
+    open -a WardAxis --args "${1:--WardAxisDemoFilterPolicy}"
 }
 
 # expect_curl_dropped "title": records whether the demo rule drops curl.
@@ -148,6 +149,24 @@ if step "Deny rule after a restart" "Turn Filter Network Traffic off. The script
     expect_curl_dropped "deny rule drops curl after a restart"
 fi
 
+if step "Provider diagnostics" "Leave filtering on. The script reopens WardAxis with a policy the provider refuses; open Network Filter and do not touch the switch."; then
+    relaunch_with_demo_policy -WardAxisDemoRefusedFilterPolicy
+    printf 'Open Network Filter -> Diagnostics, select Refresh, then press Return.\n'
+    read -r
+    confirm "Does Diagnostics show State Running, Active policy 'None. Every flow is denied' and Last error 'The saved policy was refused as invalid' with a time?" "failed provider shows state and last error"
+    printf 'The script now restores the demo deny policy and reopens WardAxis. Open Network Filter -> Diagnostics and select Refresh, then press Return.\n'
+    relaunch_with_demo_policy
+    read -r
+    confirm "Does Active policy now read 'Saved policy, revision ...', with the same Last error kept?" "valid policy replaces the refused one"
+    before="$(provider_pid)"
+    printf 'Turn Filter Network Traffic off, then on again (confirm, Allow if macOS asks). Open Diagnostics and select Refresh, then press Return.\n'
+    read -r
+    after="$(provider_pid)"
+    printf 'Provider pid before %s, after %s.\n' "${before:-none}" "${after:-none}"
+    if [[ -n "$after" ]]; then record "pass" "provider still runs after off and on (pid $after)"; else record "FAIL" "provider still runs after off and on"; fi
+    confirm "Does Diagnostics answer with State Running (not Unavailable), and still show the earlier Last error when the pid did not change?" "listener survives a filter restart"
+fi
+
 if step "Relaunch" "Quit WardAxis (WardAxis -> Quit) and open it again, then open Network Filter."; then
     expect "configuration survives a relaunch" --filter present
     confirm "Does Configuration still read On?" "on after a relaunch"
@@ -173,6 +192,9 @@ if step "Turn off the network filter" "Choose Turn Off Network Filter. If macOS 
     read -r
     expect "configuration removed with the extension" --extension none --filter none
     confirm "Is Network -> Filters empty?" "filters list empty"
+    printf 'In WardAxis open Network Filter -> Diagnostics and select Refresh, then press Return.\n'
+    read -r
+    confirm "Do the Filter extension rows read Unavailable, never Running?" "stopped provider reads Unavailable"
 fi
 
 if step "Logs" "Nothing to do; the script reads the filter log of this run."; then
