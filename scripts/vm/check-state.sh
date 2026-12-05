@@ -2,9 +2,10 @@
 # Reports the WardAxis state in the macOS test VM and, with expectations, checks it.
 # Runs inside the VM (docs/TEST-DEVICES.md); reads only, changes nothing.
 #
-# Usage: check-state.sh [--extension enabled|waiting|none] [--filter present|none]
+# Usage: check-state.sh [--extension enabled|waiting|disabled|none] [--filter present|none]
 #   --extension   Expected NetworkFilter row in `systemextensionsctl list`:
-#                 enabled ([activated enabled]), waiting ([activated waiting for user])
+#                 enabled ([activated enabled]), waiting ([activated waiting for user]),
+#                 disabled ([activated disabled], its switch turned off in System Settings)
 #                 or none (no active row; a row waiting to uninstall counts as none).
 #   --filter      Expected filter configuration that names the NetworkFilter extension
 #                 in the network preferences. On or off is shown only in System Settings
@@ -19,7 +20,7 @@ readonly DIR
 source "$DIR/lib.sh"
 readonly APP="$WARDAXIS_DEST"
 
-usage() { sed -n '5,13p' "$0" >&2; exit 2; }
+usage() { sed -n '5,14p' "$0" >&2; exit 2; }
 
 expect_extension=""
 expect_filter=""
@@ -30,7 +31,7 @@ while (($#)); do
         *) usage ;;
     esac
 done
-case "$expect_extension" in ""|enabled|waiting|none) ;; *) usage ;; esac
+case "$expect_extension" in ""|enabled|waiting|disabled|none) ;; *) usage ;; esac
 case "$expect_filter" in ""|present|none) ;; *) usage ;; esac
 
 require_vm
@@ -46,6 +47,7 @@ extension_state="none"
 case "$row" in
     *"[activated enabled]"*) extension_state="enabled" ;;
     *"[activated waiting for user]"*) extension_state="waiting" ;;
+    *"[activated disabled]"*) extension_state="disabled" ;;
 esac
 
 filter_state="none"

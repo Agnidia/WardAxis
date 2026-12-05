@@ -98,4 +98,10 @@ protocol SystemExtensionServiceProtocol: Sendable {
     
     /// Reads the extension's installed state. Read-only: it changes nothing on the system.
     func installState() async throws(SystemExtensionError) -> SystemExtensionInstallState
+    
+    /// Opens the System Settings pane where the user allows the extension. It opens
+    /// the pane only: the OS still requires the user, and an administrator password,
+    /// to allow the extension, and this call neither grants nor requests anything.
+    @MainActor
+    func openApprovalSettings()
 }

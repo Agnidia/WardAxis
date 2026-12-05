@@ -63,7 +63,7 @@ The request delegate answers `.replace`. The OS offers a replacement only for th
 ## Consequences
 
 - RECOVERY.md and TEST-DEVICES.md name the Network Filter tab in place of Settings → Developer.
-- NET-005 adds a direct link to System Settings and recovery steps. NET-006 adds diagnostics. NET-026 replaces the confirmation dialog.
+- NET-005 adds a direct link to System Settings and recovery steps ([ADR 0029](0029-approval-status-recovery.md)). NET-006 adds diagnostics. NET-026 replaces the confirmation dialog.
 - The approval steps stay manual: they need a signed build in `/Applications` and a user approval.
 
 ## Validation

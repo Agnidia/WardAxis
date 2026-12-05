@@ -45,7 +45,7 @@ macOS asks for permission before one app reads or deletes the container of anoth
 ### macOS
 
 1. Open WardAxis → Network Filter, and select **Turn Off Network Filter**.
-2. Open System Settings → General → Login Items & Extensions → **WardAxis Extensions** (ⓘ). Turn off every switch, select **Done** and enter your password.
+2. Open System Settings → General → Login Items & Extensions → **WardAxis Extensions** (ⓘ). Turn off every switch, select **Done** and enter your password. When the list is sorted by category, the Network Filter switch is **WardAxis Network Filter** under **Network Extensions** (ⓘ).
 3. Open System Settings → Network → Filters. Delete every WardAxis entry.
 4. Open System Settings → General → Device Management. Remove every profile that configures WardAxis.
 5. Turn off the Safari and Mail extensions, as the [component table](#what-each-component-leaves-behind) shows.
@@ -81,6 +81,7 @@ macOS asks for permission before one app reads or deletes the container of anoth
 |---|---|---|
 | The configuration cache file is truncated, oversize or of another schema, or an earlier enrollment left it | Nothing: the app works | Open the app. At launch the app reports the device as unenrolled and deletes the cache (`RootView`, `ConfigurationService`). An enrolled app also deletes a file that fails the bounds or the decode (`FileConfigurationCache.load`) |
 | `API_BASE_URL` is missing or malformed, or is plain `http` to a host that is not loopback | The configuration feed stays idle. The log reads "Configuration feed idle: no usable https server URL" | Correct `API_BASE_URL` in the xcconfig and rebuild. Nothing to clean on the device |
+| The user did not allow the extension, or turned off its switch in System Settings | **Approval** reads **Waiting for your approval** or **Not allowed**, with the recovery steps | Network Filter tab → **Open System Settings**. Select the info button next to **WardAxis Extensions**, turn on **Network Extension** and enter your password. When the list is sorted by category, the info button is next to **Network Extensions** and the switch is **WardAxis Network Filter** ([ADR 0029](adr/0029-approval-status-recovery.md)) |
 | A system extension row reads `[terminated waiting to uninstall on reboot]`, and activation does not stay on | **Extension state** does not reach **Enabled** | Restart, then activate again from `/Applications` |
 | Activation fails with `forbiddenBySystemPolicy` | The status shows the error | Remove the configuration profile in System Settings → General → Device Management, or restore the clean snapshot |
 | A saved network configuration points at a shell that refuses to start ([ADR 0005](adr/0005-extension-shells.md) D2), or a content filter policy drops traffic the user needs, or the provider refused the saved policy and drops every flow ("Filter policy refused" in the filter log) ([ADR 0027](adr/0027-content-filter-provider.md)) | The configuration shows as not running. A VPN that routes all traffic can stop the network of the device | Turn the configuration off and delete it (macOS: Network → Filters or VPN; iOS: VPN & Device Management), or delete the app |

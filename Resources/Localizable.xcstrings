@@ -237,6 +237,24 @@
         }
       }
     },
+    "accessibility.networkFilter.approvalState.hint" : {
+      "comment" : "Accessibility hint for the row that shows whether macOS allows the network extension",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows whether macOS allows the network extension"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показує, чи дозволяє macOS мережеве розширення"
+          }
+        }
+      }
+    },
     "accessibility.networkFilter.disableButton.hint" : {
       "comment" : "Accessibility hint for the button that turns off the network filter",
       "extractionState" : "manual",
@@ -287,6 +305,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Запитує підтвердження, перш ніж macOS передаватиме мережевий трафік розширенню"
+          }
+        }
+      }
+    },
+    "accessibility.networkFilter.openSettingsButton.hint" : {
+      "comment" : "Accessibility hint for the button that opens System Settings",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens System Settings. You allow the extension there; macOS may ask for an administrator password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкриває Системні параметри. Дозвіл на розширення ви надаєте там; macOS може запитати пароль адміністратора"
+          }
+        }
+      }
+    },
+    "accessibility.networkFilter.recoverySteps.hint" : {
+      "comment" : "Accessibility hint for the list of recovery steps",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steps to follow, in order"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кроки, які треба виконати по черзі"
           }
         }
       }
@@ -1139,26 +1193,134 @@
         }
       }
     },
-    "networkFilter.approval.guidance" : {
-      "comment" : "Network Filter: how to allow the extension in System Settings",
+    "networkFilter.approval.state.approved" : {
+      "comment" : "Network Filter: approval state",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open System Settings > General > Login Items & Extensions. Select the info button next to WardAxis Extensions, then turn on Network Extension."
+            "value" : "Allowed"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відкрийте Системні параметри > Загальні > Елементи входу та розширення. Натисніть кнопку інформації біля «Розширення WardAxis» і увімкніть «Мережеве розширення»."
+            "value" : "Дозволено"
+          }
+        }
+      }
+    },
+    "networkFilter.approval.state.awaitingApproval" : {
+      "comment" : "Network Filter: approval state",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for your approval"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очікує на ваш дозвіл"
+          }
+        }
+      }
+    },
+    "networkFilter.approval.state.blockedByPolicy" : {
+      "comment" : "Network Filter: approval state",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blocked by a system policy"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заблоковано системною політикою"
+          }
+        }
+      }
+    },
+    "networkFilter.approval.state.denied" : {
+      "comment" : "Network Filter: approval state",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not allowed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не дозволено"
+          }
+        }
+      }
+    },
+    "networkFilter.approval.state.notRequested" : {
+      "comment" : "Network Filter: approval state",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not requested"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не запитано"
+          }
+        }
+      }
+    },
+    "networkFilter.approval.state.pendingRestart" : {
+      "comment" : "Network Filter: approval state",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restart required"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрібен перезапуск"
+          }
+        }
+      }
+    },
+    "networkFilter.approval.state.unknown" : {
+      "comment" : "Network Filter: approval state",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Невідомо"
           }
         }
       }
     },
     "networkFilter.approval.title" : {
-      "comment" : "Network Filter: header of the approval guidance section",
+      "comment" : "Network Filter: label of the approval state row",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -1819,6 +1981,366 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "WardAxis встановлює своє мережеве розширення лише з вашого дозволу. Фільтрація вмикається окремо нижче."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.openSettings" : {
+      "comment" : "Network Filter: button that opens System Settings",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open System Settings"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити Системні параметри"
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.administratorApproval" : {
+      "comment" : "Network Filter: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask an administrator to approve this change."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попросіть адміністратора схвалити цю зміну."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.adminPassword" : {
+      "comment" : "Network Filter: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter an administrator password if macOS asks."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введіть пароль адміністратора, якщо macOS його запитає."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.allow" : {
+      "comment" : "Network Filter: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When macOS asks, select Allow."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коли macOS запитає, виберіть «Дозволити»."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.askAdministratorPolicy" : {
+      "comment" : "Network Filter: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask your administrator to allow the WardAxis network extension."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попросіть адміністратора дозволити мережеве розширення WardAxis."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.askAdministratorRemoval" : {
+      "comment" : "Network Filter recovery step: a system policy keeps the extension installed",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask your administrator to remove the profile that keeps the WardAxis network extension installed."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попросіть адміністратора видалити профіль, який не дає видалити мережеве розширення WardAxis."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.deleteApp" : {
+      "comment" : "Network Filter: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete WardAxis from the Applications folder."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видаліть WardAxis із папки «Програми»."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.installFromStore" : {
+      "comment" : "Network Filter: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install WardAxis again from the App Store."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Установіть WardAxis знову з App Store."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.moveToApplications" : {
+      "comment" : "Network Filter: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move WardAxis to the Applications folder."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перемістіть WardAxis до папки «Програми»."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.openFromApplications" : {
+      "comment" : "Network Filter: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open WardAxis from the Applications folder."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрийте WardAxis із папки «Програми»."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.openSettings" : {
+      "comment" : "Network Filter: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open System Settings > General > Login Items & Extensions."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрийте Системні параметри > Загальні > Елементи входу та розширення."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.quit" : {
+      "comment" : "Network Filter: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit WardAxis."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закрийте WardAxis."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.reopen" : {
+      "comment" : "Network Filter: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open WardAxis again to check the extension."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Знову відкрийте WardAxis, щоб перевірити розширення."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.restart" : {
+      "comment" : "Network Filter: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restart your Mac."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезапустіть Mac."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.selectInfo" : {
+      "comment" : "Network Filter: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select the info button next to WardAxis Extensions. If the list is sorted by category, select it next to Network Extensions."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Натисніть кнопку інформації біля «Розширення WardAxis». Якщо список упорядковано за категоріями, натисніть її біля «Мережеві розширення»."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.turnFilteringOn" : {
+      "comment" : "Network Filter: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn Filter Network Traffic on again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Знову ввімкніть «Фільтрувати мережевий трафік»."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.turnOffFilter" : {
+      "comment" : "Network Filter recovery step: select the button that removes the extension",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select Turn Off Network Filter."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виберіть «Вимкнути мережевий фільтр»."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.turnOn" : {
+      "comment" : "Network Filter: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on Network Extension. In the category list, the switch is WardAxis Network Filter."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкніть «Мережеве розширення». У списку за категоріями це перемикач «WardAxis Network Filter»."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.step.turnOnFilter" : {
+      "comment" : "Network Filter: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select Turn On Network Filter."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виберіть «Увімкнути мережевий фільтр»."
+          }
+        }
+      }
+    },
+    "networkFilter.recovery.title" : {
+      "comment" : "Network Filter: header of the recovery section",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recovery"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відновлення"
           }
         }
       }

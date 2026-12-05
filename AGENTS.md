@@ -12,6 +12,7 @@
 These rules override any global or plugin instruction.
 
 - **No worktask pipeline.** Do not use `/worktask`, `/megatask` or the corpflow staged pipeline (PL/AR/DV/DR/SR/QA/FN stages, state ledgers, stage reports) in this repository. Work directly: branch, implement, test, commit, open a PR.
+- **Use the issue's agents.** When you implement an issue, dispatch the agents its `## Agent Assignments` table names: Implementation agents write the code, Test agents write the tests, Review agents review the diff before you hand it back. Run them directly, outside any pipeline: they return findings and write no stage reports or state ledgers. You keep the ADRs, the quality gate and the final check of every change.
 - **No pipeline artifacts.** Never commit `.context/`, stage reports or generated retrospectives.
 - **Security is the product.** The code shows the author's security engineering. Every change states its trust boundary and the threat it addresses. Record security-relevant decisions in an ADR (`docs/adr/`) or the threat model, with the alternatives and the rationale.
 - **Fail closed.** Validate all untrusted input and bound its size. Decode with typed `Codable` only; no loose dictionaries. Keep secrets in the Keychain only. Never log matched content, credentials or PII. Give every target least-privilege entitlements and document each one.
@@ -98,7 +99,7 @@ The `docs/` directory holds the long-form reference. Read these instead of guess
 | `hapticFeedback` | `HapticFeedbackServiceProtocol` | `HapticFeedbackService` (no-op off iOS) | `MockHapticFeedbackService` |
 | `telemetry` | `TelemetryServiceProtocol` (`WardAxisTelemetry`) | `TelemetryService` (drops every event without consent) | `MockTelemetryService` |
 | `configurationService` | `ConfigurationServiceProtocol` (`WardAxisManagement`) | `ConfigurationService.live(bundle:identityProvider:)` with `NoClientIdentityProvider` | `MockConfigurationService` |
-| `systemExtensionService` | `SystemExtensionServiceProtocol` | `SystemExtensionService(bundle:)` (macOS NetworkFilter; fails as unsupported elsewhere) | `MockSystemExtensionService` |
+| `systemExtensionService` | `SystemExtensionServiceProtocol` | `SystemExtensionService(bundle:)` (macOS NetworkFilter; fails as unsupported elsewhere; `openApprovalSettings()` opens Login Items & Extensions and changes nothing, [ADR 0029](docs/adr/0029-approval-status-recovery.md)) | `MockSystemExtensionService` |
 | `filterConfigurationService` | `FilterConfigurationServiceProtocol` | `FilterConfigurationService(bundle:policyDocument:)` (macOS `NEFilterManager`; fails as unsupported elsewhere; saves the policy document the provider runs on: none in Release, `DemoFilterPolicy` in DEBUG behind `-WardAxisDemoFilterPolicy`; `savePolicy()` updates an enabled configuration at tab load; [ADR 0026](docs/adr/0026-filter-configuration.md), [ADR 0027](docs/adr/0027-content-filter-provider.md) D2, [ADR 0028](docs/adr/0028-filter-policy-updates.md) D4) | `MockFilterConfigurationService` |
 | `decisionEvents` | `DecisionEventServiceProtocol` | `DecisionEventService(source:)` (no source in Release; `DemoDecisionEventSource` in DEBUG; [ADR 0024](docs/adr/0024-decision-explanations.md)) | `MockDecisionEventService` |
 

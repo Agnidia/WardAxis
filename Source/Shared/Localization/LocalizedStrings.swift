@@ -114,8 +114,59 @@ enum L {
             "networkFilter.approval.title"
         }
         
-        static var approvalGuidance: LocalizedStringKey {
-            "networkFilter.approval.guidance"
+        static var approvalStateUnknown: LocalizedStringKey {
+            "networkFilter.approval.state.unknown"
+        }
+        
+        static var approvalStateNotRequested: LocalizedStringKey {
+            "networkFilter.approval.state.notRequested"
+        }
+        
+        static var approvalStateAwaitingApproval: LocalizedStringKey {
+            "networkFilter.approval.state.awaitingApproval"
+        }
+        
+        static var approvalStateDenied: LocalizedStringKey {
+            "networkFilter.approval.state.denied"
+        }
+        
+        static var approvalStateBlockedByPolicy: LocalizedStringKey {
+            "networkFilter.approval.state.blockedByPolicy"
+        }
+        
+        static var approvalStateApproved: LocalizedStringKey {
+            "networkFilter.approval.state.approved"
+        }
+        
+        static var approvalStatePendingRestart: LocalizedStringKey {
+            "networkFilter.approval.state.pendingRestart"
+        }
+        
+        static var recoveryTitle: LocalizedStringKey {
+            "networkFilter.recovery.title"
+        }
+        
+        static var openSettings: LocalizedStringKey {
+            "networkFilter.recovery.openSettings"
+        }
+        
+        /// Ordered steps for one remedy. Each step is its own string, so a translation
+        /// can reorder words inside a step but never merge or reorder the steps.
+        static func recoverySteps(_ remedy: NetworkFilterViewModel.RecoveryRemedy) -> [LocalizedStringKey] {
+            switch remedy {
+            case .awaitingApproval: ["networkFilter.recovery.step.openSettings", "networkFilter.recovery.step.selectInfo", "networkFilter.recovery.step.turnOn", "networkFilter.recovery.step.adminPassword"]
+            case .removalAwaitingApproval: ["networkFilter.recovery.step.adminPassword"]
+            case .denied: ["networkFilter.recovery.step.openSettings", "networkFilter.recovery.step.selectInfo", "networkFilter.recovery.step.turnOn", "networkFilter.recovery.step.adminPassword"]
+            case .pendingRestart: ["networkFilter.recovery.step.restart", "networkFilter.recovery.step.reopen"]
+            case .moveToApplications: ["networkFilter.recovery.step.quit", "networkFilter.recovery.step.moveToApplications", "networkFilter.recovery.step.openFromApplications", "networkFilter.recovery.step.turnOnFilter"]
+            case .reinstall: ["networkFilter.recovery.step.deleteApp", "networkFilter.recovery.step.installFromStore"]
+            case .blockedByPolicy: ["networkFilter.recovery.step.askAdministratorPolicy"]
+            case .needsAdministrator: ["networkFilter.recovery.step.administratorApproval", "networkFilter.recovery.step.turnOnFilter"]
+            case .removalMoveToApplications: ["networkFilter.recovery.step.quit", "networkFilter.recovery.step.moveToApplications", "networkFilter.recovery.step.openFromApplications", "networkFilter.recovery.step.turnOffFilter"]
+            case .removalBlockedByPolicy: ["networkFilter.recovery.step.askAdministratorRemoval"]
+            case .removalNeedsAdministrator: ["networkFilter.recovery.step.administratorApproval", "networkFilter.recovery.step.turnOffFilter"]
+            case .filterPermissionDenied: ["networkFilter.recovery.step.turnFilteringOn", "networkFilter.recovery.step.allow"]
+            }
         }
         
         static var unavailable: LocalizedStringKey {

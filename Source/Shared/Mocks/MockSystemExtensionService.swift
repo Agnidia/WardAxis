@@ -29,6 +29,7 @@ final class MockSystemExtensionService: SystemExtensionServiceProtocol, @uncheck
     private var _deactivateCount = 0
     private var _installState: Result<SystemExtensionInstallState, SystemExtensionError> = .success(.notInstalled)
     private var _installStateCount = 0
+    private var _openApprovalSettingsCount = 0
     private var pending: [AsyncThrowingStream<SystemExtensionEvent, any Error>.Continuation] = []
     
     init(activation: Script = .approvedAndCompleted, deactivation: Script = .completed) {
@@ -46,6 +47,10 @@ final class MockSystemExtensionService: SystemExtensionServiceProtocol, @uncheck
     
     var installStateCount: Int {
         lock.withLock { _installStateCount }
+    }
+    
+    var openApprovalSettingsCount: Int {
+        lock.withLock { _openApprovalSettingsCount }
     }
     
     /// What ``installState()`` reports from now on.
@@ -69,6 +74,11 @@ final class MockSystemExtensionService: SystemExtensionServiceProtocol, @uncheck
             return _installState
         }
         return try result.get()
+    }
+    
+    @MainActor
+    func openApprovalSettings() {
+        lock.withLock { _openApprovalSettingsCount += 1 }
     }
     
     /// Ends every stream that a script with `finishes == false` left open, normally or with `error`.

@@ -7,7 +7,7 @@
 # scripts. Changes nothing itself: every change is a step the tester takes.
 #
 # Usage: run-checks.sh [--from STEP]
-#   --from STEP   Start at step STEP (1 to 12), for example after a restart.
+#   --from STEP   Start at step STEP (1 to 13), for example after a restart.
 
 set -uo pipefail
 
@@ -93,6 +93,23 @@ expect() {
 
 if step "Activate the extension" "WardAxis -> Network Filter: Turn On Network Filter, then Turn On. In the macOS prompt choose Open System Settings and turn on Network Extension under WardAxis Extensions (you type the password)."; then
     expect "extension enabled, no filter saved" --extension enabled --filter none
+fi
+
+if step "Denied approval and recovery" "In System Settings -> General -> Login Items & Extensions -> WardAxis Extensions (i), turn off Network Extension (sorted by category: Network Extensions (i), WardAxis Network Filter) and select Done (you type the password). The script then reopens WardAxis; open Network Filter."; then
+    expect "extension turned off in System Settings" --extension disabled --filter none
+    pkill -x WardAxis 2>/dev/null || true
+    for _ in {1..20}; do pgrep -x WardAxis >/dev/null || break; sleep 0.5; done
+    open -a WardAxis
+    printf 'Open Network Filter, then press Return.\n'
+    read -r
+    confirm "Does Approval read Not allowed, with numbered Recovery steps and an Open System Settings button?" "denial shows state and recovery steps"
+    printf 'Select Open System Settings, then press Return.\n'
+    read -r
+    confirm "Did Login Items & Extensions open, with WardAxis Extensions (or, by category, Network Extensions) listed?" "link opens the approval pane"
+    printf 'Turn Network Extension on again there (you type the password), then press Return.\n'
+    read -r
+    expect "extension allowed again" --extension enabled --filter none
+    confirm "Back in WardAxis, does Approval read Allowed, with the Recovery section gone?" "recovery clears after approval"
 fi
 
 if step "Filtering confirmation" "Turn on Filter Network Traffic, look at the dialog, then choose Cancel."; then
