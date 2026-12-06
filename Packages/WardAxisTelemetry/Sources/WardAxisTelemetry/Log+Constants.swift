@@ -6,7 +6,9 @@
 //
 
 import Foundation
+#if canImport(os)
 import os
+#endif
 
 public extension Log {
     struct Level: OptionSet, Sendable, Hashable {
@@ -28,7 +30,8 @@ public extension Log {
         public static var all: Level {
             [.error, .warning, .info, .debug]
         }
-        
+
+#if canImport(os)
         /// `.warning` uses `.error`, as `Logger.warning` does; a combined set uses `.default`.
         public var osLogType: OSLogType {
             switch self {
@@ -38,7 +41,8 @@ public extension Log {
             default: .default
             }
         }
-        
+#endif
+
         public static func name(_ level: Level) -> String {
             let error: String? = if level.contains(.error) {
                 "error"
