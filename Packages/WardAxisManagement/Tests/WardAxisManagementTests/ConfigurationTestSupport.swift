@@ -10,6 +10,9 @@ import Synchronization
 import Testing
 import WardAxisManagementTestSupport
 @testable import WardAxisManagement
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 // MARK: - Harness
 

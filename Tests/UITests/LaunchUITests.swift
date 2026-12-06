@@ -50,6 +50,8 @@ final class LaunchUITests: XCTestCase {
     @MainActor
     func testHelpDeepLinkOnWarmLaunch() throws {
         let app = XCUIApplication()
+        // Without it a direct launch on macOS 27 can restore no window, so Home never appears.
+        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES"]
         app.launch()
         XCTAssertTrue(screen(Screen.home, in: app).waitForExistence(timeout: Self.appearanceTimeout))
         try open(link("help"), in: app)

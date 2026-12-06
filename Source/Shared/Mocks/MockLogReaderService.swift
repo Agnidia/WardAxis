@@ -26,9 +26,16 @@ actor MockLogReaderService: LogReaderServiceProtocol {
     private(set) var exportCallCount: Int = 0
     private(set) var clearCallCount: Int = 0
     private var wasCleared: Bool = false
+    /// One folder per instance, so parallel tests never remove each other's exports.
+    private let exportFolder = FileManager.default.temporaryDirectory
+        .appending(path: "LogExports-mock-\(UUID().uuidString)", directoryHint: .isDirectory)
     
     init(scenario: Scenario = .sampleEntries) {
         self.scenario = scenario
+    }
+    
+    deinit {
+        LogExportFolder.removeAll(in: exportFolder)
     }
     
     func loadEntries() async throws -> [LogEntry] {
@@ -48,20 +55,17 @@ actor MockLogReaderService: LogReaderServiceProtocol {
     func clearEntries() async throws {
         clearCallCount += 1
         wasCleared = true
+        LogExportFolder.removeAll(in: exportFolder)
     }
     
     func exportEntries(_ entries: [LogEntry]) async throws -> URL {
         lastExportedEntries = entries
         exportCallCount += 1
-        let filename = "mock-export-\(UUID().uuidString).txt"
-        let url = FileManager.default.temporaryDirectory.appending(path: filename)
-        let body = entries.exportText
         do {
-            try body.write(to: url, atomically: true, encoding: .utf8)
+            return try LogExportFolder.replace(in: exportFolder, with: entries.exportText, named: "mock-export.txt")
         } catch {
             throw LogReaderError.write(error)
         }
-        return url
     }
     
     private static func makeSampleEntries() -> [LogEntry] {

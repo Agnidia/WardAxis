@@ -163,11 +163,18 @@ public struct FileErasePendingMarker: ErasePendingMarkerProtocol {
         if !isDirectory, lseek(descriptor, 0, SEEK_CUR) == -1 {
             throw posixError()
         }
+#if canImport(Darwin)
         // fsync alone leaves the data in the drive's write cache. Some file
         // systems refuse F_FULLFSYNC, so fsync is the fallback.
         if fcntl(descriptor, F_FULLFSYNC) == -1, fsync(descriptor) == -1 {
             throw posixError()
         }
+#else
+        // Linux fsync also flushes the drive's write cache.
+        if fsync(descriptor) == -1 {
+            throw posixError()
+        }
+#endif
     }
     
     private static func posixError() -> POSIXError {

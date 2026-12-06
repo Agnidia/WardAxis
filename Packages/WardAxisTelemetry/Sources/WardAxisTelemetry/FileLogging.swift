@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import os
 import Synchronization
 
 public enum LogFileLimits {
@@ -23,7 +22,8 @@ public enum LogFileLimits {
 }
 
 /// Where the app keeps its log file: `Library/Logs/<bundle identifier>/log.log`
-/// in the user domain, inside the sandbox container.
+/// in the user domain, inside the sandbox container. Off Apple platforms the
+/// per-user application data folder takes the place of `Library` (ADR 0034).
 public enum LogFileLocation {
     public static let fileName = "log.log"
     
@@ -36,11 +36,17 @@ public enum LogFileLocation {
     }
     
     public static func directory(bundleIdentifier: String) -> URL {
-        FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+        FileManager.default.urls(for: userRoot, in: .userDomainMask)[0]
             .appendingPathComponent("Logs", isDirectory: true)
             .appendingPathComponent(bundleIdentifier, isDirectory: true)
     }
-    
+
+#if canImport(Darwin)
+    private static let userRoot = FileManager.SearchPathDirectory.libraryDirectory
+#else
+    private static let userRoot = FileManager.SearchPathDirectory.applicationSupportDirectory
+#endif
+
     public static func file(bundleIdentifier: String) -> URL {
         directory(bundleIdentifier: bundleIdentifier).appending(path: fileName)
     }
@@ -132,10 +138,10 @@ public actor FileLogHandler {
     
     private let pending = Mutex(Pending())
     private var file: BoundedLogFile
-    private let logger: os.Logger
+    private let console: ConsoleSink
     
     public init(label: String, localFile url: URL) throws {
-        logger = os.Logger(subsystem: LogFileLocation.bundleIdentifier, category: label)
+        console = ConsoleSink(subsystem: LogFileLocation.bundleIdentifier, category: label)
         file = try BoundedLogFile(url: url, maximumBytes: LogFileLimits.maximumFileBytes, retainedBytes: LogFileLimits.retainedBytes)
     }
     
@@ -168,7 +174,7 @@ public actor FileLogHandler {
             do {
                 try file.append(entry)
             } catch {
-                logger.error("Log file write failed")
+                console.write(header: "", message: "Log file write failed", level: .error, privacy: .public)
             }
         }
         let more = pending.withLock { state in

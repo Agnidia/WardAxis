@@ -8,6 +8,9 @@
 import Foundation
 import Observation
 import WardAxisTelemetry
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// The configuration service over the `/config/stream` WebSocket.
 ///
@@ -76,7 +79,8 @@ public final class ConfigurationService: ConfigurationServiceProtocol {
         self.clock = clock
         backoff = ReconnectBackoff(jitter: jitter)
     }
-    
+
+#if canImport(Security)
     /// The production service for `bundle`'s `APIBaseURL`.
     public static func live(bundle: Bundle, identityProvider: any ClientIdentityProvider) -> ConfigurationService {
         let rawValue = bundle.object(forInfoDictionaryKey: APIConfiguration.infoPlistKey) as? String
@@ -88,7 +92,8 @@ public final class ConfigurationService: ConfigurationServiceProtocol {
             cache: FileConfigurationCache.live()
         )
     }
-    
+#endif
+
     // MARK: - ConfigurationServiceProtocol
     
     public func enrollmentDidChange(to state: EnrollmentState) {

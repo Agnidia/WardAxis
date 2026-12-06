@@ -5,6 +5,7 @@
 //  Copyright © 2026 Agnidia. All rights reserved.
 //
 
+#if canImport(Security)
 import Foundation
 import Security
 
@@ -43,12 +44,4 @@ public struct KeychainClientIdentityProvider: ClientIdentityProvider {
         ]) { _, new in new }
     }
 }
-
-/// The provider for a device that is not enrolled: the feed never connects.
-public struct NoClientIdentityProvider: ClientIdentityProvider {
-    public init() {}
-    
-    public func currentIdentity() async throws(ClientIdentityError) -> ClientIdentity? {
-        nil
-    }
-}
+#endif

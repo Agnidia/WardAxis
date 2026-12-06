@@ -188,7 +188,7 @@ Rationale:
 |---|---|
 | Filters | Level (error, warning, info, debug) and date range (10 min, 30 min, 1 hour, 1 day, all) |
 | Refresh | Reloads the file |
-| Share | `exportEntries(_:)` writes `wardaxis-logs-YYYYMMDD-HHmmss.txt` to the temporary directory; `ShareLink` presents it |
+| Share | `exportEntries(_:)` writes `wardaxis-logs-YYYYMMDD-HHmmss.txt` as the only file of `LogExportFolder` in the temporary directory, removing earlier exports; clearing the log removes it too; `ShareLink` presents it |
 | Clear | `clearEntries()` truncates the live file through `FileLogHandler`; pending entries are discarded; later writes land in the empty file; failures reach the UI |
 | Copy | Long-press copies the raw line |
 

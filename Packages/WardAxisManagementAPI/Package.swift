@@ -3,6 +3,7 @@
 import PackageDescription
 
 let package = Package(
+    // Portable to Linux and Windows (ADR 0034); `platforms` binds only the Apple targets.
     name: "WardAxisManagementAPI",
     // macOS 26 matches the app floor; Server/Package.swift declares the same floor so it can depend on this package.
     platforms: [.macOS(.v26), .iOS(.v26), .tvOS(.v26)],

@@ -301,6 +301,8 @@ Every shell refuses to work: without a policy, a provider would decide on no bas
 
 The set of embedded bundles is fixed: `EmbeddedBundlesTests` and `scripts/verify-entitlements.py` refuse any extra or missing bundle ([ADR 0005](adr/0005-extension-shells.md) D3).
 
+The Linux and Windows agents in `Agents/` are placeholders of the same kind, outside the app bundle: each links the shared packages and exits with a non-zero status, so no service manager reports a protected host ([ADR 0034](adr/0034-cross-platform-readiness.md) D3).
+
 ---
 
 ## 3. All together
@@ -504,6 +506,8 @@ No bundle accepts incoming connections. The macOS App Group is `<team>.com.agnid
 - The issuer chooses policy and rule identifiers, so they are `.private`.
 - Refusal reasons and counters are fixed strings, `.public`.
 - Each DNS drop reason is written once per run, so a flood of hostile messages cannot flood the log.
+- Off Apple platforms the log goes to standard error and the log file, and a `.private` message is redacted in every build ([ADR 0034](adr/0034-cross-platform-readiness.md) D2).
+- A log export is the only file of a temporary folder: a new export replaces it, and clearing the log deletes it.
 
 ---
 

@@ -5,6 +5,7 @@
 //  Copyright © 2026 Agnidia. All rights reserved.
 //
 
+#if canImport(Security)
 import Foundation
 import Security
 
@@ -142,3 +143,4 @@ public struct KeychainItemStore<Value: SecurePayload>: SecureItemStoreProtocol {
         }
     }
 }
+#endif

@@ -123,7 +123,8 @@ struct ConfigurationServiceTests {
     
     @Test
     func `An unreadable identity backs off, then connects once the Keychain answers`() async {
-        let harness = ConfigurationHarness(identity: .failure(.osStatus(errSecInteractionNotAllowed)))
+        // errSecInteractionNotAllowed, spelled out so the suite also builds without Security.
+        let harness = ConfigurationHarness(identity: .failure(.osStatus(-25_308)))
         
         harness.service.sceneDidChange(isForeground: true)
         harness.service.enrollmentDidChange(to: .enrolled(ConfigurationHarness.enrollment))

@@ -6,7 +6,12 @@
 //
 
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+#if canImport(Security)
 import Security
+#endif
 
 /// The device's TLS client identity: a certificate issued by the management
 /// server's device CA and the private key it certifies.
@@ -20,13 +25,15 @@ public struct ClientIdentity: @unchecked Sendable {
     /// The credential for a client-certificate challenge. Scoped to the URL
     /// session, which the feed creates per connection.
     public let credential: URLCredential
-    
+
+#if canImport(Security)
     /// - Parameter intermediates: Sent after the leaf, so the server can build the
     ///   chain to its device CA without fetching anything.
     public init(identity: SecIdentity, intermediates: [SecCertificate] = []) {
         credential = URLCredential(identity: identity, certificates: intermediates, persistence: .forSession)
     }
-    
+#endif
+
     /// A stand-in for tests that never reach a TLS stack.
     init(testCredential: URLCredential) {
         credential = testCredential
@@ -43,4 +50,13 @@ public enum ClientIdentityError: Error, Sendable, Equatable {
 public protocol ClientIdentityProvider: Sendable {
     /// The current identity, or `nil` when the device holds none (not enrolled).
     func currentIdentity() async throws(ClientIdentityError) -> ClientIdentity?
+}
+
+/// The provider for a device that is not enrolled: the feed never connects.
+public struct NoClientIdentityProvider: ClientIdentityProvider {
+    public init() {}
+    
+    public func currentIdentity() async throws(ClientIdentityError) -> ClientIdentity? {
+        nil
+    }
 }

@@ -9,6 +9,9 @@ import Foundation
 import Testing
 import WardAxisManagementTestSupport
 @testable import WardAxisManagement
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 @Suite("Configuration feed wire format")
 struct ConfigurationWireTests {
@@ -113,7 +116,8 @@ struct ConfigurationWireTests {
     func `Each close maps to its route`(close: ConfigurationStreamClose, route: ConfigurationCloseRoute) {
         #expect(ConfigurationCloseRoute.route(for: close) == route)
     }
-    
+
+#if canImport(Security)
     @Test
     func `A close code wins; otherwise a non-101 status is a refused handshake`() throws {
         let url = try #require(URL(string: "wss://api.example.com/v1/config/stream"))
@@ -178,7 +182,8 @@ struct ConfigurationWireTests {
         #expect(disposition == .cancelAuthenticationChallenge)
         #expect(credential == nil)
     }
-    
+#endif
+
     // MARK: - Hostile nesting (SR0 T2)
     
     private static func nestedFrame(depth: Int) -> Data {
@@ -227,7 +232,8 @@ struct ConfigurationWireTests {
         
         #expect(ConfigurationFrameDecoder().decode(Data(frame.utf8)) != nil)
     }
-    
+
+#if canImport(Security)
     @Test
     func `A binary frame carries no payload; a text frame carries its UTF-8 bytes`() {
         let json = ConfigFrames.heartbeat(1)
@@ -235,7 +241,8 @@ struct ConfigurationWireTests {
         #expect(URLSessionWebSocketTransport.payload(of: .data(Data(json.utf8))) == nil)
         #expect(URLSessionWebSocketTransport.payload(of: .string(json)) == Data(json.utf8))
     }
-    
+#endif
+
     @Test
     func `Decoding a value nested past the limit throws even without the pre-scan`() {
         let deep = String(repeating: "[", count: 40) + String(repeating: "]", count: 40)
@@ -286,7 +293,8 @@ struct ConfigurationWireTests {
             #expect(reloaded == configuration)
         }
     }
-    
+
+#if canImport(Security)
     @Test
     @MainActor
     func `Overflow ends a bounded stream instead of accepting frames after a gap`() async {
@@ -304,4 +312,5 @@ struct ConfigurationWireTests {
         #expect(events.count == URLSessionWebSocketTransport.maximumBufferedEvents)
         #expect(events.allSatisfy { $0 == .message(Data("{}".utf8)) })
     }
+#endif
 }

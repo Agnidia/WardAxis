@@ -6,13 +6,16 @@
 //
 
 import Foundation
-import os
 import Synchronization
+#if canImport(os)
+import os
+#endif
 
 /// `Log` is a utility structure that provides structured logging functionalities
 /// to facilitate easy debugging and error tracking in various components of the application.
 ///
-/// It leverages Apple's unified logging system to categorize and filter logs efficiently.
+/// It leverages Apple's unified logging system to categorize and filter logs efficiently,
+/// and standard error on platforms without it (ADR 0034).
 /// All instances share the process-wide `FileLogHandler.shared` writer (see ADR-FileLogHandler-001
 /// in `Source/Shared/Logger/README.md`) so file-descriptor leaks and write-ordering bugs are
 /// avoided by construction.
@@ -75,8 +78,8 @@ public struct Log: Sendable {
     /// of the application to namespace the logs, enhancing their traceability and filtering.
     private static let subsystem = LogFileLocation.bundleIdentifier
     
-    /// The `Logger` instance derived from the OS logging system, configured for a specific logging category.
-    private let logger: Logger
+    /// The console for this category: the unified log on Apple platforms, standard error elsewhere.
+    private let console: ConsoleSink
     
     /// The specific category for which this `Log` instance is configured.
     private let category: Category
@@ -90,7 +93,7 @@ public struct Log: Sendable {
     
     /// Initializes a new `Log` instance configured for a specific logging category.
     ///
-    /// Creates a logger that outputs to the console (via `os.Logger`) and optionally
+    /// Creates a logger that outputs to the console (see `ConsoleSink`) and optionally
     /// to a file via the shared `FileLogHandler`. All `Log` instances share a single
     /// file handler to avoid leaking file descriptors.
     ///
@@ -106,19 +109,21 @@ public struct Log: Sendable {
         configuration: Configuration = Log.configuration,
         url components: URLComponents? = nil
     ) {
-        logger = Logger(subsystem: Log.subsystem, category: category.rawValue)
+        console = ConsoleSink(subsystem: Log.subsystem, category: category.rawValue)
         self.category = category
         self.configuration = configuration
         urlComponents = components
         fileLogHandler = configuration.saveToFileByDefault && Self.mayWriteLogFile ? FileLogHandler.shared : nil
     }
-    
+
+#if canImport(os)
     /// A signposter on this log's subsystem and category, for `OSSignposter` intervals
     /// that Instruments correlates with the messages.
     public var signposter: OSSignposter {
-        OSSignposter(logger: logger)
+        OSSignposter(logger: console.logger)
     }
-    
+#endif
+
     /// Extensions see flows, DNS queries and mail: their logs go to the unified log
     /// only, never to a plain-text file that a backup or sysdiagnose could carry away.
     static let mayWriteLogFile: Bool = isAppBundle(path: Bundle.main.bundlePath)
@@ -224,9 +229,10 @@ extension Log: LogProtocol {
     }
     
     /// The log file is plain text on disk and travels with bug reports, so a private
-    /// message reaches it only in debug builds, as with `os.Logger` private values.
+    /// message reaches it only in Apple debug builds, as with `os.Logger` private values.
+    /// Elsewhere `swift build` defaults to DEBUG, so the redaction holds in every build.
     public static func fileMessage(_ message: String, privacy: Privacy) -> String {
-#if DEBUG
+#if DEBUG && canImport(Darwin)
         message
 #else
         privacy == .public ? message : Privacy.redactedPlaceholder
@@ -255,13 +261,7 @@ extension Log: LogProtocol {
     }
     
     private func sendToConsole(header: String, message: String, level: Level, privacy: Privacy) {
-        // os.Logger takes privacy only as a literal argument, hence one call per case.
-        switch privacy {
-        case .public:
-            logger.log(level: level.osLogType, "\(header, privacy: .public)\(message, privacy: .public)")
-        case .private:
-            logger.log(level: level.osLogType, "\(header, privacy: .public)\(message, privacy: .private)")
-        }
+        console.write(header: header, message: message, level: level, privacy: privacy)
     }
     
     /// Writes the log message to file via the shared `FileLogHandler`.

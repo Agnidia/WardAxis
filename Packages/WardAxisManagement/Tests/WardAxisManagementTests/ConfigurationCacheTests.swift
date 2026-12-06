@@ -55,7 +55,9 @@ struct ConfigurationCacheTests {
         
         #expect(await sandbox.cache.load() == nil)
     }
-    
+
+#if canImport(Darwin)
+    /// Protection classes and backup exclusion exist only on Apple file systems.
     @Test
     func `The file has the until-first-unlock protection class and its folder is excluded from backup`() async throws {
         let sandbox = Sandbox()
@@ -72,7 +74,8 @@ struct ConfigurationCacheTests {
         let backup = try cache.directory.resourceValues(forKeys: [.isExcludedFromBackupKey])
         #expect(backup.isExcludedFromBackup == true)
     }
-    
+#endif
+
     @Test
     func `The file holds only the schema, the version and the values: no token material`() async throws {
         let sandbox = Sandbox()

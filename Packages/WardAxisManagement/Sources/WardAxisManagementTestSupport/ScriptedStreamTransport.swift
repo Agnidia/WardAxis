@@ -8,6 +8,9 @@
 import Foundation
 import Synchronization
 import WardAxisManagement
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// ``ConfigurationStreamTransport`` double: each `open` creates a
 /// ``Connection`` that a test drives by hand. Never touches the network.

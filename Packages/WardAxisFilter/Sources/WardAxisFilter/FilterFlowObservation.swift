@@ -140,10 +140,11 @@ public struct FilterFlowObservation: Sendable, Hashable {
         guard let socketProtocol else {
             return .unknown
         }
-        return switch socketProtocol {
-        case IPPROTO_TCP: .known(.tcp)
-        case IPPROTO_UDP: .known(.udp)
-        case IPPROTO_ICMP, IPPROTO_ICMPV6: .known(nil)
+        // Glibc declares the IPPROTO constants as Int, Darwin as Int32.
+        return switch Int(socketProtocol) {
+        case Int(IPPROTO_TCP): .known(.tcp)
+        case Int(IPPROTO_UDP): .known(.udp)
+        case Int(IPPROTO_ICMP), Int(IPPROTO_ICMPV6): .known(nil)
         default: .unknown
         }
     }
