@@ -6,8 +6,10 @@
 //
 
 import Foundation
-import Security
 @testable import WardAxisManagement
+#if canImport(Security)
+import Security
+#endif
 
 /// A two-field secret with an expiry and an optional label, shaped like the
 /// enrollment record the vault will hold.
@@ -31,6 +33,7 @@ func makeTemporaryDirectory(_ prefix: String) -> URL {
     FileManager.default.temporaryDirectory.appending(path: "\(prefix)-\(UUID().uuidString)", directoryHint: .isDirectory)
 }
 
+#if canImport(Security)
 enum KeychainAvailability {
     /// Every Keychain service these tests create starts with this, so a leftover
     /// item is easy to find and never collides with the app's own.
@@ -46,3 +49,4 @@ enum KeychainAvailability {
         return status == errSecSuccess
     }()
 }
+#endif

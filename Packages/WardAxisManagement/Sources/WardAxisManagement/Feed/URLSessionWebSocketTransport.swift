@@ -5,6 +5,8 @@
 //  Copyright © 2026 Agnidia. All rights reserved.
 //
 
+// Client-certificate challenges need the Security framework; other platforms get their own transport (ADR 0034).
+#if canImport(Security)
 import Foundation
 import Synchronization
 
@@ -184,3 +186,4 @@ final class WebSocketConnection: NSObject, URLSessionWebSocketDelegate, Sendable
         continuation.finish()
     }
 }
+#endif

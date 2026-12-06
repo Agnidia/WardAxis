@@ -7,6 +7,9 @@
 
 import Foundation
 import WardAxisAPIContract
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Builds the `GET /v1/config/stream` WebSocket upgrade request.
 enum ConfigurationStreamRequest {
