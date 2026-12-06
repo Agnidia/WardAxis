@@ -48,7 +48,7 @@ Off Apple platforms, a private message is redacted in every build, DEBUG include
 
 ### D4: The portable check is part of the gate (T1)
 
-`scripts/portable-check.sh` runs `swift test` for every portable package and builds `Agents/Linux` in `swift:6.4-noble`, with the repository mounted read-only. The `linux` and `windows` jobs in `PullRequest.yml` run it once CI is enabled ([ADR 0007](0007-pull-request-ci.md)).
+`scripts/portable-check.sh` runs `swift test` for every portable package and builds `Agents/Linux` in `swift:6.4-noble`, with the repository mounted read-only and one build volume per branch. The `linux` and `windows` jobs in `PullRequest.yml` run it once CI is enabled ([ADR 0007](0007-pull-request-ci.md)).
 
 ## Alternatives considered
 
@@ -68,7 +68,7 @@ Off Apple platforms, a private message is redacted in every build, DEBUG include
 | Check | Kind | Scope | Decision |
 |---|---|---|---|
 | `scripts/portable-check.sh` | Script | Every portable package's tests and the Linux agent build on Linux | D1, D2, D4 |
-| `PullRequest.yml` `windows` job | CI | `Agents/Windows` build on Windows | D1 |
+| `PullRequest.yml` `windows` job | CI | Core, Policy and DNS suites and the `Agents/Windows` build on Windows | D1 |
 | `FileLoggingTests` on Linux | Test | The entry bound of `FileLogHandler.boundedEntry`, which `ConsoleSink` reuses | D2 |
 | `ConsoleSinkTests` on Linux | Test | A private message reaches standard error redacted; an oversize entry is cut | D2 |
 | Running `WardAxisAgentLinux` | Manual | Exits with status 69 and a notice | D3 |

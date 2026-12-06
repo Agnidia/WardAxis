@@ -158,7 +158,16 @@ jobs:
           swift-version: swift-6.4.2-release
           swift-build: 6.4.2-RELEASE
 
-      # Builds only: the Windows agent links the packages that are portable to Windows today.
-      - name: Build
+      # The packages portable to Windows today, with their parser abuse-path suites.
+      - name: Test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($package in 'WardAxisCore', 'WardAxisPolicy', 'WardAxisDNS') {
+            swift test --force-resolved-versions --package-path "Packages/$package"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Build the agent placeholder
         shell: pwsh
         run: swift build --force-resolved-versions --package-path Agents/Windows
