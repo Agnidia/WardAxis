@@ -40,7 +40,7 @@ Code that needs an Apple framework sits behind `#if canImport(<Framework>)`, or 
 | `URLSessionWebSocketTransport` (client-certificate challenges need Security) | `ConfigurationStreamTransport` |
 | `os.Logger` in `ConsoleSink` | `ConsoleSink` writes to standard error elsewhere |
 
-Off Apple platforms, `ConsoleSink` redacts a private message in every build, DEBUG included, because `swift build` defaults to DEBUG and a service manager stores standard error. Every entry is bounded by `LogFileLimits.maximumEntryBytes`, and a failed write is ignored. Off Apple platforms the log file lives under the application data folder in place of `Library`.
+Off Apple platforms, a private message is redacted in every build, DEBUG included, on standard error (`ConsoleSink`) and in the log file (`Log.fileMessage`), because `swift build` defaults to DEBUG and a service manager stores standard error. Every standard-error entry is bounded by `LogFileLimits.maximumEntryBytes`, written whole under one lock, and a failed write is ignored. Off Apple platforms the log file lives under the application data folder in place of `Library`.
 
 ### D3: Placeholder agents fail closed (T4)
 
@@ -61,6 +61,7 @@ Off Apple platforms, `ConsoleSink` redacts a private message in every build, DEB
 - Every change to a portable package must pass `scripts/portable-check.sh` (needs Docker).
 - Windows is verified only by the CI job; `Agents/Windows` links Core, Policy and DNS. Filter, Telemetry and Management on Windows are open items of the port phase ([roadmap phase 7](../../roadmap/07-linux-windows.md)).
 - Off Apple platforms the configuration cache and erase marker get no file protection class; the port phase sets owner-only file permissions.
+- On Windows, `.applicationSupportDirectory` is the roaming profile; the log file must move to the local folder before Telemetry ships there (XPL-106).
 
 ## Validation
 

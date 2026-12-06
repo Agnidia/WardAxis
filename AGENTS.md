@@ -66,7 +66,7 @@ The `docs/` directory holds the long-form reference. Read these instead of guess
 - **MUST** guard every `#Preview` with `#if PREVIEW_DEBUG`. `Configurations/debug.xcconfig` defines it together with `DEBUG`, and `Source/Shared/Core/BuildConditions.swift` fails the build when the two differ. Keep `#if DEBUG` for mocks, container factories and other debug-only code
 - **MUST NOT** commit secrets, API keys, or credentials
 - **MUST NOT** use hardcoded colors; use the semantic colors in `Resources/Colors.xcassets`
-- **MUST** keep every `WardAxis*` package portable to Linux and Windows: put Apple-framework code behind `#if canImport(<Framework>)` (`#if canImport(Darwin)` for Darwin-only system calls) and keep the protocol it implements unguarded. Run `scripts/portable-check.sh` after a package change ([ADR 0034](docs/adr/0034-cross-platform-readiness.md))
+- **MUST** keep every `WardAxis*` package portable to Linux, and `WardAxisCore`, `WardAxisPolicy` and `WardAxisDNS` also to Windows: put Apple-framework code behind `#if canImport(<Framework>)` (`#if canImport(Darwin)` for Darwin-only system calls) and keep the protocol it implements unguarded. Run `scripts/portable-check.sh` after a package change ([ADR 0034](docs/adr/0034-cross-platform-readiness.md))
 
 ### Best Practices (SHOULD)
 

@@ -26,6 +26,7 @@
 | XPL-103 | Secure item store: TPM2 or an owner-only file on Linux, CNG with a TPM key on Windows | Linux, Windows |
 | XPL-104 | Owner-only permissions for the configuration cache and the erase marker | Linux, Windows |
 | XPL-105 | Filter, Telemetry and Management build and pass tests on Windows | Windows |
+| XPL-106 | Log file under the local, non-roaming application data folder (`LOCALAPPDATA`), never the roaming profile | Windows |
 
 ## 7.2. Linux agent
 
