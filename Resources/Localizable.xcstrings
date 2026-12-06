@@ -976,13 +976,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WardAxis sees the domain names that apps on this Mac look up, and it passes each one on to the DNS server the app chose. It stores none of them and blocks nothing yet. macOS asks you to allow the WardAxis DNS extension in System Settings. You can turn it off here at any time."
+            "value" : "WardAxis sees the domain names that apps on this Mac look up, and it passes each one on to the DNS server the app chose. It blocks the lookups that your policy denies and stores none of them. macOS asks you to allow the WardAxis DNS extension in System Settings. You can turn it off here at any time."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WardAxis бачить доменні імена, які шукають програми на цьому Mac, і передає кожне з них DNS-серверу, який обрала програма. Він не зберігає жодного з них і поки що нічого не блокує. macOS попросить дозволити розширення DNS від WardAxis у Системних параметрах. Ви можете вимкнути його тут будь-коли."
+            "value" : "WardAxis бачить доменні імена, які шукають програми на цьому Mac, і передає кожне з них DNS-серверу, який обрала програма. Він блокує запити, які забороняє ваша політика, і не зберігає жодного з них. macOS попросить дозволити розширення DNS від WardAxis у Системних параметрах. Ви можете вимкнути його тут будь-коли."
           }
         }
       }
@@ -1228,13 +1228,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "While this is on, macOS sends the DNS lookups of apps on this Mac through WardAxis. WardAxis passes each lookup on to the DNS server the app chose and keeps no record of it."
+            "value" : "While this is on, macOS sends the DNS lookups of apps on this Mac through WardAxis. WardAxis passes each lookup on to the DNS server the app chose, unless your policy denies it, and keeps no record of it."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Поки це ввімкнено, macOS передає DNS-запити програм на цьому Mac через WardAxis. WardAxis передає кожен запит DNS-серверу, який обрала програма, і не зберігає про нього жодних записів."
+            "value" : "Поки це ввімкнено, macOS передає DNS-запити програм на цьому Mac через WardAxis. WardAxis передає кожен запит DNS-серверу, який обрала програма, якщо його не забороняє ваша політика, і не зберігає про нього жодних записів."
           }
         }
       }

@@ -214,11 +214,12 @@ final class DNSProxyViewModel {
         }
     }
     
-    /// Reads the configuration, then reads it again on every change macOS reports, until
-    /// the calling task is cancelled.
+    /// Reads the configuration and brings its policy up to date, then reads it again on
+    /// every change macOS reports, until the calling task is cancelled.
     func monitorConfiguration() async {
         let changes = configurationService.changes()
         await refreshConfiguration()
+        await savePolicyIfProxyOn()
         for await _ in changes {
             await refreshConfiguration()
         }
@@ -272,6 +273,13 @@ final class DNSProxyViewModel {
             routingStatus = .failed(error)
             await refreshConfiguration()
         }
+    }
+    
+    /// The user already confirmed this proxy, so only its policy changes: a running
+    /// provider takes the new document up without a restart (ADR 0033).
+    private func savePolicyIfProxyOn() async {
+        guard isProxyOn, routingStatus == .idle else { return }
+        await changeConfiguration { service throws(DNSProxyConfigurationError) in try await service.savePolicy() }
     }
     
     /// A failure does not stop the deactivation: removing the extension is the

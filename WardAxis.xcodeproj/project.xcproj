@@ -377,7 +377,19 @@
       ],
       "package-product-members": [
         {
+          "product-name": "WardAxisCore",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "product-name": "WardAxisDNS",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "WardAxisDNSPolicy",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "WardAxisFilter",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "WardAxisPolicy",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "product-name": "WardAxisTelemetry",

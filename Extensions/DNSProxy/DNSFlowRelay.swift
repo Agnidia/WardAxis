@@ -27,3 +27,13 @@ func reportDrop(_ reason: String, counter: DNSProxyStatistics.Counter, statistic
         logger.warning("DNS message dropped: \(reason)", privacy: .public)
     }
 }
+
+/// Reports one query that policy denied. The line is a fixed string: no name, no address, no
+/// rule or policy identifier, so the log shows that blocking works and nothing about what
+/// was looked up (ADR 0033 D8). One line per run; the counter has the total.
+func reportBlock(statistics: DNSProxyStatistics, logger: Log) {
+    statistics.count(.blocked)
+    if statistics.firstSighting(of: "blocked") {
+        logger.info("DNS query blocked", privacy: .public)
+    }
+}
