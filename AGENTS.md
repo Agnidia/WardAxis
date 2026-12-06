@@ -148,6 +148,7 @@ xcodebuild -project WardAxis.xcodeproj -scheme WardAxis -configuration Debug \
 (cd Packages/WardAxisCore && swift test)
 (cd Packages/WardAxisPolicy && swift test)
 (cd Packages/WardAxisFilter && swift test)
+(cd Packages/WardAxisDNS && swift test)
 (cd Packages/WardAxisTelemetry && swift test)
 (cd Packages/WardAxisManagement && swift test)
 (cd Packages/WardAxisManagementAPI && swift test)
@@ -171,6 +172,7 @@ swiftformat . \
   && (cd Packages/WardAxisCore && swift test) \
   && (cd Packages/WardAxisPolicy && swift test) \
   && (cd Packages/WardAxisFilter && swift test) \
+  && (cd Packages/WardAxisDNS && swift test) \
   && (cd Packages/WardAxisTelemetry && swift test) \
   && (cd Packages/WardAxisManagement && swift test) \
   && (cd Packages/WardAxisManagementAPI && swift test)
@@ -224,6 +226,7 @@ When the user says "test on vm" (in any wording), run the whole macOS VM check y
 | `WardAxisCore` | `WardAxisCore`, `WardAxisCoreSynthetic` | Versioned event and application identity schemas, decision explanations, the schema envelope, `SchemaCodec` and field rules, source protocols; synthetic sources ([ADR 0011](docs/adr/0011-versioned-schemas.md)) |
 | `WardAxisPolicy` | `WardAxisPolicy`, `WardAxisPolicyTestSupport` | Versioned `SecurityPolicy` and `PolicyRule` models, `PolicySourceProtocol`, application identity matching ([ADR 0016](docs/adr/0016-application-identity-matching.md)), host name matching ([ADR 0017](docs/adr/0017-host-name-matching.md)), CIDR network matching ([ADR 0018](docs/adr/0018-cidr-network-matching.md)), transport and port matching ([ADR 0020](docs/adr/0020-transport-port-matching.md)), priority-based rule resolution ([ADR 0021](docs/adr/0021-priority-rule-resolution.md)), compiled policy snapshots with last-known-good and replay refusal ([ADR 0022](docs/adr/0022-policy-snapshots.md)), audit-only policies and rules ([ADR 0023](docs/adr/0023-audit-only-mode.md)), decision explanations and the audit verdict buffer ([ADR 0024](docs/adr/0024-decision-explanations.md)); `FixturePolicySource` for tests ([ADR 0015](docs/adr/0015-policy-schema.md)) |
 | `WardAxisFilter` | `WardAxisFilter` | The macOS content filter decision path: `FlowDecider` (one store call per flow), `FilterFlowObservation` (flow fields by the ADR 0017 D3 and ADR 0018 D3 contract), `AuditTokenIdentityResolver` and `SignatureClaims` (audit-token identity, platform and team claims checked against Apple-anchored requirements, bounded per-process cache), `FilterPolicyLoader` (vendor configuration policy; the audit baseline when none is saved; nothing, so every flow is denied, when the saved one is refused), `FilterLifecycle` (start, live update and stop of the provider; an older revision is refused, a removed policy resets to the baseline), `ProviderDiagnostics` and `ProviderDiagnosticsChannel` (the provider's state and last error, served read-only over XPC to the app only) ([ADR 0027](docs/adr/0027-content-filter-provider.md), [ADR 0028](docs/adr/0028-filter-policy-updates.md), [ADR 0030](docs/adr/0030-provider-diagnostics.md)) |
+| `WardAxisDNS` | `WardAxisDNS` | Bounded DNS wire-format parser shared by the macOS DNS proxy and the tvOS packet tunnel: `DNSMessage(wire:)` with typed, content-free `DNSParseError`s, byte and count budgets before allocation, backward-only compression pointers, strict RDATA lengths, at most one question, flat name storage; `DNSFuzzEntry` for libFuzzer ([ADR 0031](docs/adr/0031-dns-wire-parsing.md)) |
 | `WardAxisTelemetry` | `WardAxisTelemetry` | `Log` facade over `os.Logger`, file sink, `TelemetryService` (opt-in) |
 | `WardAxisManagement` | `WardAxisManagement`, `WardAxisManagementTestSupport` | Server endpoint configuration, configuration feed and its typed read, client identity, Keychain storage |
 | `WardAxisManagementAPI` | `WardAxisAPIClient`, `WardAxisAPIServer`, `WardAxisAPIContract`, `WardAxisAPIFixtures` | OpenAPI contract and generated code; hand-written stream path, close codes, frame bounds and error codes shared by server and client ([ADR 0019](docs/adr/0019-shared-api-contract-constants.md)); golden frames |

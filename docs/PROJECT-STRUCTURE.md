@@ -104,11 +104,12 @@ Packaging shells for the embedded components ([ADR 0005](adr/0005-extension-shel
 | `WardAxisCore` | `WardAxisCore` (`Schema/`, `Event/`, `Identity/`, `Sources/`), `WardAxisCoreSynthetic` | `WardAxisCoreTests` (fixtures in `Fixtures/`) |
 | `WardAxisPolicy` | `WardAxisPolicy`, `WardAxisPolicyTestSupport` | `WardAxisPolicyTests` (fixtures in `Fixtures/`) |
 | `WardAxisFilter` | `WardAxisFilter` | `WardAxisFilterTests` |
+| `WardAxisDNS` | `WardAxisDNS` | `WardAxisDNSTests` (seeded fuzz pass) |
 | `WardAxisTelemetry` | `WardAxisTelemetry` | `WardAxisTelemetryTests` |
 | `WardAxisManagement` | `WardAxisManagement` (`Endpoint/`, `Feed/`, `Identity/`, `SecureStorage/`), `WardAxisManagementTestSupport` | `WardAxisManagementTests` |
 | `WardAxisManagementAPI` | `WardAxisAPIClient`, `WardAxisAPIServer`, `WardAxisAPIContract`, `WardAxisAPIFixtures`; `scripts/lint-openapi.sh` | `WardAxisAPITests` |
 
-The app target links `WardAxisTelemetry`, `WardAxisManagement`, `WardAxisPolicy` and `WardAxisFilter` (for the vendor configuration key). The `NetworkFilter` target links `WardAxisFilter`, `WardAxisPolicy`, `WardAxisCore` and `WardAxisTelemetry`. `WardAxisCoreSynthetic`, `WardAxisPolicyTestSupport`, `WardAxisManagementTestSupport` and `WardAxisAPIFixtures` are for test targets only. See [ARCHITECTURE.md](ARCHITECTURE.md#packages).
+The app target links `WardAxisTelemetry`, `WardAxisManagement`, `WardAxisPolicy` and `WardAxisFilter` (for the vendor configuration key). The `NetworkFilter` target links `WardAxisFilter`, `WardAxisPolicy`, `WardAxisCore` and `WardAxisTelemetry`. No target links `WardAxisDNS` yet; `DNSProxy` (NET-016) and `PacketTunnel` (NET-025) will. `WardAxisCoreSynthetic`, `WardAxisPolicyTestSupport`, `WardAxisManagementTestSupport` and `WardAxisAPIFixtures` are for test targets only. See [ARCHITECTURE.md](ARCHITECTURE.md#packages).
 
 ---
 
