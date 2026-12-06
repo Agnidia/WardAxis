@@ -229,9 +229,10 @@ extension Log: LogProtocol {
     }
     
     /// The log file is plain text on disk and travels with bug reports, so a private
-    /// message reaches it only in debug builds, as with `os.Logger` private values.
+    /// message reaches it only in Apple debug builds, as with `os.Logger` private values.
+    /// Elsewhere `swift build` defaults to DEBUG, so the redaction holds in every build.
     public static func fileMessage(_ message: String, privacy: Privacy) -> String {
-#if DEBUG
+#if DEBUG && canImport(Darwin)
         message
 #else
         privacy == .public ? message : Privacy.redactedPlaceholder

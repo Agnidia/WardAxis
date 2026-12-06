@@ -34,12 +34,10 @@ public struct ClientIdentity: @unchecked Sendable {
     }
 #endif
 
-#if DEBUG
     /// A stand-in for tests that never reach a TLS stack.
     init(testCredential: URLCredential) {
         credential = testCredential
     }
-#endif
 }
 
 public enum ClientIdentityError: Error, Sendable, Equatable {

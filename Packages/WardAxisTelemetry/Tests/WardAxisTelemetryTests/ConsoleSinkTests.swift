@@ -30,4 +30,11 @@ struct ConsoleSinkTests {
         #expect(entry.count <= LogFileLimits.maximumEntryBytes)
         #expect(String(decoding: entry, as: UTF8.self).hasSuffix(LogFileLimits.truncationMarker))
     }
+
+#if !canImport(Darwin)
+    @Test
+    func `The log file gets a private message redacted even in a DEBUG build`() {
+        #expect(Log.fileMessage("query example.com", privacy: .private) == Log.Privacy.redactedPlaceholder)
+    }
+#endif
 }
