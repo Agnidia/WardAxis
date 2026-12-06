@@ -14,7 +14,7 @@ import WardAxisPolicy
 private func flow(
     hostname: String? = nil,
     endpoint: FilterFlowObservation.RemoteEndpoint? = nil,
-    protocol socketProtocol: Int32? = IPPROTO_TCP,
+    protocol socketProtocol: Int32? = Int32(IPPROTO_TCP),
     direction: FilterFlowObservation.Direction? = .outbound,
     localPort: UInt16? = 50_123
 ) -> PolicyFlow {
@@ -44,7 +44,7 @@ struct FilterFlowObservationTests {
     @Test
     func `IPv6 socket bytes map to an IPv6 address`() {
         let bytes: [UInt8] = [0x20, 0x01, 0x0D, 0xB8] + [UInt8](repeating: 0, count: 11) + [1]
-        let mapped = flow(endpoint: .address(bytes: bytes, port: 53), protocol: IPPROTO_UDP)
+        let mapped = flow(endpoint: .address(bytes: bytes, port: 53), protocol: Int32(IPPROTO_UDP))
         
         #expect(mapped.address == .known(FlowAddress(bytes: bytes)))
         #expect(mapped.transport == .known(.udp))
@@ -104,7 +104,7 @@ struct FilterFlowObservationTests {
         #expect(flow(endpoint: endpoint, direction: .inbound, localPort: nil).port == .unknown)
         #expect(flow(endpoint: endpoint, direction: nil).port == .unknown)
         // A transport without ports keeps no port in either direction.
-        #expect(flow(endpoint: endpoint, protocol: IPPROTO_ICMP, direction: .inbound, localPort: nil).port == .known(nil))
+        #expect(flow(endpoint: endpoint, protocol: Int32(IPPROTO_ICMP), direction: .inbound, localPort: nil).port == .known(nil))
     }
     
     @Test
@@ -138,7 +138,7 @@ struct FilterFlowObservationTests {
     
     @Test
     func `A transport with no ports has no port`() {
-        let mapped = flow(endpoint: .address(bytes: [192, 0, 2, 10], port: 0), protocol: IPPROTO_ICMP)
+        let mapped = flow(endpoint: .address(bytes: [192, 0, 2, 10], port: 0), protocol: Int32(IPPROTO_ICMP))
         
         #expect(mapped.transport == .known(nil))
         #expect(mapped.port == .known(nil))
@@ -146,7 +146,7 @@ struct FilterFlowObservationTests {
     
     @Test
     func `ICMPv6 has no transport and no port`() {
-        let mapped = flow(endpoint: .address(bytes: [UInt8](repeating: 0, count: 15) + [1], port: 0), protocol: IPPROTO_ICMPV6)
+        let mapped = flow(endpoint: .address(bytes: [UInt8](repeating: 0, count: 15) + [1], port: 0), protocol: Int32(IPPROTO_ICMPV6))
         
         #expect(mapped.transport == .known(nil))
         #expect(mapped.port == .known(nil))

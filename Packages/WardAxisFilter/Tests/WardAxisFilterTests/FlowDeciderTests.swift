@@ -68,7 +68,7 @@ func observation(token: Data?, host: String? = "www.example.test") -> FilterFlow
         remoteHostname: host,
         remoteEndpoint: .address(bytes: [192, 0, 2, 10], port: 443),
         localPort: 50_123,
-        socketProtocol: IPPROTO_TCP,
+        socketProtocol: Int32(IPPROTO_TCP),
         auditToken: token
     )
 }
