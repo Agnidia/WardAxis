@@ -3,6 +3,7 @@
 import PackageDescription
 
 let package = Package(
+    // Portable to Linux and Windows (ADR 0034); `platforms` binds only the Apple targets.
     name: "WardAxisFilter",
     // The provider runs on macOS only; the other platforms build so the multiplatform
     // app can link the package. The audit-token lookup is macOS only.

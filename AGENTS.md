@@ -48,6 +48,7 @@ The `docs/` directory holds the long-form reference. Read these instead of guess
 | [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) | Scope and out of scope, assets, attackers, trust boundaries (`TB1`–`TB10`), known gaps |
 | [docs/adr/](docs/adr/) | Recorded architecture decisions; new ones start from [docs/adr/TEMPLATE.md](docs/adr/TEMPLATE.md) |
 | [roadmap/README.md](roadmap/README.md) | Product scope and phase plan |
+| [Agents/README.md](Agents/README.md) | Linux and Windows agent placeholders and their checks |
 
 ---
 
@@ -65,6 +66,7 @@ The `docs/` directory holds the long-form reference. Read these instead of guess
 - **MUST** guard every `#Preview` with `#if PREVIEW_DEBUG`. `Configurations/debug.xcconfig` defines it together with `DEBUG`, and `Source/Shared/Core/BuildConditions.swift` fails the build when the two differ. Keep `#if DEBUG` for mocks, container factories and other debug-only code
 - **MUST NOT** commit secrets, API keys, or credentials
 - **MUST NOT** use hardcoded colors; use the semantic colors in `Resources/Colors.xcassets`
+- **MUST** keep every `WardAxis*` package portable to Linux and Windows: put Apple-framework code behind `#if canImport(<Framework>)` (`#if canImport(Darwin)` for Darwin-only system calls) and keep the protocol it implements unguarded. Run `scripts/portable-check.sh` after a package change ([ADR 0034](docs/adr/0034-cross-platform-readiness.md))
 
 ### Best Practices (SHOULD)
 
@@ -155,6 +157,9 @@ xcodebuild -project WardAxis.xcodeproj -scheme WardAxis -configuration Debug \
 (cd Packages/WardAxisManagement && swift test)
 (cd Packages/WardAxisManagementAPI && swift test)
 
+# Portable packages on Linux, in Docker (ADR 0034)
+scripts/portable-check.sh
+
 # Server suites
 (cd Server && swift test)
 
@@ -177,7 +182,8 @@ swiftformat . \
   && (cd Packages/WardAxisDNS && swift test) \
   && (cd Packages/WardAxisTelemetry && swift test) \
   && (cd Packages/WardAxisManagement && swift test) \
-  && (cd Packages/WardAxisManagementAPI && swift test)
+  && (cd Packages/WardAxisManagementAPI && swift test) \
+  && scripts/portable-check.sh
 ```
 
 Add `(cd Server && swift test)` when the change touches `Server/` or the contract. `.github/workflows/PullRequest.yml` runs the same checks for macOS, iOS and tvOS, but it stays disabled until after v1.0.0 (repository variable `CI_ENABLED`; [ADR 0007](docs/adr/0007-pull-request-ci.md)). Until then this local gate is the only gate.
@@ -243,6 +249,7 @@ When the user says "test on vm" (in any wording), run the whole macOS VM check y
 - **`Tests/UnitTests/`** - Swift Testing suites: `Core/`, `Features/Decisions/`, `Features/DNSProxy/`, `Features/NetworkFilter/`, `Features/Settings/`, `Features/SystemExtension/`, `Logger/`, `Navigation/`
 - **`Tests/UITests/`** - XCUITest
 - **`Server/`** - Management server (Hummingbird 2, PostgreSQL); see [Server/README.md](Server/README.md)
+- **`Agents/`** - Linux and Windows agent placeholders: SwiftPM executables that link the portable packages and exit with a failure; not in the Xcode project ([Agents/README.md](Agents/README.md), [ADR 0034](docs/adr/0034-cross-platform-readiness.md))
 
 - **MUST** add every new test file to the test target's membership list. The `Tests` folder entry in `WardAxis.xcodeproj/project.xcproj` has a `membership-exceptions` list per target (`UnitTests`, `UITests`). A file missing from that list compiles into no target, and its tests never run, without any error.
 
@@ -306,6 +313,8 @@ rg -n "logger\.(debug|info|warning|error)\(" Source Packages/*/Sources
 | iOS / iPadOS | 26.0 | Full feature set, haptics |
 | macOS | 26.0 | App Sandbox and Hardened Runtime on; AppKit extensions in `Source/macOS/` |
 | tvOS | 26.0 | Focus-based navigation; haptics are a no-op; the log viewer is a placeholder |
+| Linux | Swift 6.4 (`swift:6.4-noble`) | Placeholder until after v1.0.0; the packages build and pass their tests ([roadmap phase 7](roadmap/07-linux-windows.md)) |
+| Windows | Swift 6.4 | Placeholder until after v1.0.0; Core, Policy and DNS build |
 
 Deployment targets live in `Configurations/base.xcconfig` (`*_DEPLOYMENT_TARGET`). The project has no watchOS or visionOS target.
 

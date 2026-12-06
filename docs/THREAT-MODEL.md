@@ -30,6 +30,7 @@ Update this file in the same change as a new trust boundary, a new asset or a ne
 | The internals of the configured AI provider | A third party. What the gateway sends to it is in scope (TB12) |
 | Apple services: App Store, TestFlight, Apple Business Manager, APNs, notarization | Trusted (see Attackers and assumptions) |
 | watchOS and visionOS | No target |
+| Linux and Windows agents: their privileged service, local IPC, OS secret stores and packaging | Placeholders only until after v1.0.0; the shared packages stay portable ([ADR 0034](adr/0034-cross-platform-readiness.md)) |
 | Jailbroken devices, SIP disabled, a compromised kernel | The platform protections are the base of every boundary below |
 | A local administrator who wants to remove WardAxis | The user owns the device and can remove the app or its extensions. Removal resistance is an MDM matter (Phase 5) |
 | Physical attacks and forensic recovery from a locked device | Covered by Data Protection and the Keychain accessibility class, not by WardAxis |
