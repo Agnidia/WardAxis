@@ -55,13 +55,18 @@ pass "signed by team $TEAM"
 
 APP_ID="$(bundle_id_of "$APP")"
 valid_bundle_id "$APP_ID" || fail "unexpected bundle ID $APP_ID"
-EXT_ID="$(defaults read "$APP/Contents/Info" WANetworkFilterBundleIdentifier)"
-[[ "$EXT_ID" == "$APP_ID".* && "${EXT_ID#"$APP_ID".}" != *.* ]] || fail "extension ID $EXT_ID is not a direct child of $APP_ID"
-EXT="$APP/Contents/Library/SystemExtensions/${EXT_ID}.systemextension"
-[[ -d "$EXT" ]] || fail "$EXT_ID is not embedded"
-EXT_TEAM="$(codesign -dv "$EXT" 2>&1 | awk -F= '/^TeamIdentifier=/ {print $2}')"
-[[ "$EXT_TEAM" == "$TEAM" ]] || fail "extension signed by team $EXT_TEAM, app by $TEAM"
-pass "embeds $EXT_ID, same team"
+# Every system extension the app activates (ADR 0025, ADR 0032 D1).
+EXT_IDS=()
+for info_key in WANetworkFilterBundleIdentifier WADNSProxyBundleIdentifier; do
+    ext_id="$(defaults read "$APP/Contents/Info" "$info_key")"
+    [[ "$ext_id" == "$APP_ID".* && "${ext_id#"$APP_ID".}" != *.* ]] || fail "extension ID $ext_id is not a direct child of $APP_ID"
+    ext="$APP/Contents/Library/SystemExtensions/${ext_id}.systemextension"
+    [[ -d "$ext" ]] || fail "$ext_id is not embedded"
+    ext_team="$(codesign -dv "$ext" 2>&1 | awk -F= '/^TeamIdentifier=/ {print $2}')"
+    [[ "$ext_team" == "$TEAM" ]] || fail "extension $ext_id signed by team $ext_team, app by $TEAM"
+    pass "embeds $ext_id, same team"
+    EXT_IDS+=("$ext_id")
+done
 
 PROFILE="$APP/Contents/embedded.provisionprofile"
 [[ -f "$PROFILE" ]] || fail "no embedded provisioning profile"
@@ -82,7 +87,7 @@ remove_app_data "$APP_ID"
 provider_ids="$(provider_ids_of "$APP")"
 # shellcheck disable=SC2086 # One ID per word; valid_bundle_id allows no spaces.
 for provider in $(saved_configurations $provider_ids); do
-    fail "a network configuration for $provider remains; delete it in System Settings > Network > Filters (or VPN), then run again"
+    fail "a network configuration for $provider remains; delete it in System Settings > Network > Filters & Proxies (or VPN), then run again"
 done
 has_profile "$APP_ID" && fail "a configuration profile names $APP_ID; remove it in System Settings > General > Device Management"
 pass "no WardAxis network configuration or profile"
@@ -114,5 +119,7 @@ pass "installed $DEST"
 } >"$WARDAXIS_STATE_FILE"
 
 printf '\nSystem extension state:\n'
-systemextensionsctl list 2>/dev/null | grep -F "$EXT_ID" || printf '  %s is not installed\n' "$EXT_ID"
+for ext_id in "${EXT_IDS[@]}"; do
+    systemextensionsctl list 2>/dev/null | grep -F "$ext_id" || printf '  %s is not installed\n' "$ext_id"
+done
 printf '\nNext: open WardAxis → Network Filter (docs/TEST-DEVICES.md, system extension approval).\n'

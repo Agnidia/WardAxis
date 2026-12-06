@@ -1,13 +1,13 @@
 #!/bin/bash
 # Guides the system extension and filter configuration checks in the macOS test VM
-# (docs/TEST-DEVICES.md, steps 4 to 10, with the curl and live update checks of step 8). For each step it says what to do in the app or
+# (docs/TEST-DEVICES.md, steps 4 to 10, with the curl and live update checks of step 8 and the DNS checks of step 10). For each step it says what to do in the app or
 # System Settings, waits for Return, then checks what it can read from the shell and
 # asks about the rest. Ends with a summary; exits 1 when any step failed.
 # Runs inside the VM after install-build.sh, from the folder that holds the other
 # scripts. Changes nothing itself: every change is a step the tester takes.
 #
 # Usage: run-checks.sh [--from STEP]
-#   --from STEP   Start at step STEP (1 to 14), for example after a restart.
+#   --from STEP   Start at step STEP (1 to 16), for example after a restart.
 
 set -uo pipefail
 
@@ -86,6 +86,23 @@ provider_pid() {
     pgrep -f "/${ext_id}\.systemextension/Contents/MacOS/" | head -1
 }
 
+# dns_provider_pid: the running DNSProxy system extension, matched like provider_pid.
+dns_provider_pid() {
+    local ext_id
+    ext_id="$(defaults read "$WARDAXIS_DEST/Contents/Info" WADNSProxyBundleIdentifier 2>/dev/null)" || return 1
+    pgrep -f "/${ext_id}\.systemextension/Contents/MacOS/" | head -1
+}
+
+# first_resolver: the first nameserver of the default resolver, the address a lookup goes to.
+first_resolver() {
+    scutil --dns 2>/dev/null | awk '/nameserver\[0\]/ {print $3; exit}'
+}
+
+# lookup_answers [dig options]: true when dig gets an IPv4 answer for example.com.
+lookup_answers() {
+    grep -qE '^[0-9.]+$' <<<"$(dig "$@" +time=5 +tries=1 +short example.com A 2>/dev/null)"
+}
+
 # expect "title" args...: runs check-state.sh with expectations.
 expect() {
     local title="$1"; shift
@@ -120,7 +137,7 @@ fi
 
 if step "Turn on filtering" "Turn on Filter Network Traffic again, choose Turn On Filtering, then Allow in the macOS prompt."; then
     expect "filter configuration saved" --extension enabled --filter present
-    confirm "Does Configuration read On, and does Network -> Filters list WardAxis as enabled?" "filter shown on"
+    confirm "Does Configuration read On, and does Network -> Filters & Proxies list WardAxis as enabled?" "filter shown on"
 fi
 
 if step "Audit baseline" "Leave filtering on. The script runs curl against https://example.com."; then
@@ -176,7 +193,7 @@ if step "No read loop" "Leave the Network Filter tab on screen and do not touch 
     if "$DIR/watch-cpu.sh" 60 5; then record "pass" "no read loop"; else record "FAIL" "no read loop"; fi
 fi
 
-if step "Change made in System Settings" "In System Settings -> Network -> Filters, turn the WardAxis filter off."; then
+if step "Change made in System Settings" "In System Settings -> Network -> Filters & Proxies, turn the WardAxis filter off."; then
     confirm "Within a few seconds, does the tab read Off?" "outside change is read"
 fi
 
@@ -191,13 +208,57 @@ if step "Turn off the network filter" "Choose Turn Off Network Filter. If macOS 
     printf 'Approve the removal if macOS asks, then press Return.\n'
     read -r
     expect "configuration removed with the extension" --extension none --filter none
-    confirm "Is Network -> Filters empty?" "filters list empty"
+    confirm "Does Network -> Filters & Proxies list no WardAxis filter?" "filters list empty"
     printf 'In WardAxis open Network Filter -> Diagnostics and select Refresh, then press Return.\n'
     read -r
     confirm "Do the Filter extension rows read Unavailable, never Running?" "stopped provider reads Unavailable"
 fi
 
-if step "Logs" "Nothing to do; the script reads the filter log of this run."; then
+if step "Turn on DNS protection" "WardAxis -> DNS Protection: Turn On DNS Protection, then Turn On. In the macOS prompt choose Open System Settings and turn on Network Extension under WardAxis Extensions (sorted by category: WardAxis DNS Proxy; you type the password). Then turn on Send DNS lookups through WardAxis and choose Allow in the macOS prompt."; then
+    expect "DNS extension enabled, DNS configuration saved" --component dns --extension enabled --filter present
+    if [[ -n "$(dns_provider_pid)" ]]; then record "pass" "DNS provider running"; else record "FAIL" "DNS provider running"; fi
+    # The proxied lookup: dig goes through the provider while the DNS configuration is on.
+    if lookup_answers; then
+        record "pass" "lookup is proxied and answered"
+    else
+        record "FAIL" "lookup is proxied and answered"
+    fi
+    if lookup_answers +tcp; then
+        record "pass" "TCP lookup is proxied and answered"
+    else
+        record "FAIL" "TCP lookup is proxied and answered"
+    fi
+    # A datagram that is not a DNS message must be dropped by the provider, not by the
+    # resolver: a real resolver ignores it too, so only the provider's log line proves it.
+    resolver="$(first_resolver)"
+    pid_before="$(dns_provider_pid)"
+    if [[ -n "$resolver" ]]; then
+        printf 'not-a-dns-message' | nc -u -w 3 "$resolver" 53 >/dev/null 2>&1 || true
+        sleep 2
+        dropped="$(log show --last 2m --style compact \
+            --predicate "subsystem BEGINSWITH \"$(bundle_id_of "$WARDAXIS_DEST")\" AND category == \"dns\"" 2>/dev/null \
+            | grep -c 'DNS message dropped: malformed' || true)"
+        if [[ "$dropped" -gt 0 && -n "$pid_before" && "$(dns_provider_pid)" == "$pid_before" ]]; then
+            record "pass" "malformed query dropped by the provider, which keeps running"
+        else
+            record "FAIL" "malformed query dropped by the provider, which keeps running (log lines $dropped)"
+        fi
+    else
+        record "FAIL" "malformed query dropped (no resolver in scutil --dns)"
+    fi
+    confirm "Does System Settings -> Network -> Filters & Proxies list the WardAxis DNS proxy as enabled?" "DNS proxy listed"
+fi
+
+if step "Turn off DNS protection" "WardAxis -> DNS Protection: Turn Off DNS Protection. Approve the removal if macOS asks."; then
+    expect "DNS configuration removed with the extension" --component dns --extension none --filter none
+    if lookup_answers; then
+        record "pass" "system DNS works after removal"
+    else
+        record "FAIL" "system DNS works after removal"
+    fi
+fi
+
+if step "Logs" "Nothing to do; the script reads the filter and DNS log of this run."; then
     minutes=$(( ($(date +%s) - $(date -j -f '%Y-%m-%d %H:%M:%S' "$STARTED" +%s)) / 60 + 1 ))
     if "$DIR/check-logs.sh" "$minutes"; then record "pass" "logs hold fixed error names"; else record "FAIL" "logs hold fixed error names"; fi
 fi

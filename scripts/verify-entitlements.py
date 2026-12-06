@@ -68,6 +68,13 @@ NE_ALLOWED: dict[str, dict[str, frozenset[str]]] = {
     },
 }
 
+# Sandbox network grants per bundle-ID suffix on macOS (ADR 0004 D4). The app reaches the
+# management server; the DNS proxy forwards queries to the resolver each app addressed
+# (ADR 0032 D5). No bundle accepts inbound connections.
+NETWORK_CLIENT_KEY = "com.apple.security.network.client"
+NETWORK_SERVER_KEY = "com.apple.security.network.server"
+NETWORK_CLIENT_ALLOWED = frozenset({"", ".dnsproxy"})
+
 PRIVACY_MANIFEST = "PrivacyInfo.xcprivacy"
 # A real manifest is a few hundred bytes; the bound keeps a planted file from
 # making the parser read an unbounded input.
@@ -168,6 +175,10 @@ def check_network_extension(name: str, values: dict, bundle_id: str, root_id: st
 
     if SYSTEM_EXTENSION_INSTALL_KEY in values and not (suffix == "" and platform == "macos"):
         problems.append(f"{name}: {SYSTEM_EXTENSION_INSTALL_KEY} is allowed on the macOS app only")
+    if values.get(NETWORK_CLIENT_KEY) is True and suffix not in NETWORK_CLIENT_ALLOWED:
+        problems.append(f"{name}: {NETWORK_CLIENT_KEY} is not granted to this bundle")
+    if NETWORK_SERVER_KEY in values:
+        problems.append(f"{name}: {NETWORK_SERVER_KEY} is not granted to any bundle")
     return problems
 
 

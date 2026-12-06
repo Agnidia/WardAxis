@@ -2,13 +2,16 @@
 # Reports the WardAxis state in the macOS test VM and, with expectations, checks it.
 # Runs inside the VM (docs/TEST-DEVICES.md); reads only, changes nothing.
 #
-# Usage: check-state.sh [--extension enabled|waiting|disabled|none] [--filter present|none]
-#   --extension   Expected NetworkFilter row in `systemextensionsctl list`:
+# Usage: check-state.sh [--component filter|dns] [--extension enabled|waiting|disabled|none]
+#                       [--filter present|none]
+#   --component   The system extension to check: filter (NetworkFilter, the default) or
+#                 dns (DNSProxy).
+#   --extension   Expected row of that extension in `systemextensionsctl list`:
 #                 enabled ([activated enabled]), waiting ([activated waiting for user]),
 #                 disabled ([activated disabled], its switch turned off in System Settings)
 #                 or none (no active row; a row waiting to uninstall counts as none).
-#   --filter      Expected filter configuration that names the NetworkFilter extension
-#                 in the network preferences. On or off is shown only in System Settings
+#   --filter      Expected network configuration (content filter or DNS proxy) that names
+#                 that extension in the network preferences. On or off is shown only in System Settings
 #                 and the app: the preferences file is an archive the script does not decode.
 # Exits 1 when an expectation fails.
 
@@ -20,24 +23,31 @@ readonly DIR
 source "$DIR/lib.sh"
 readonly APP="$WARDAXIS_DEST"
 
-usage() { sed -n '5,14p' "$0" >&2; exit 2; }
+usage() { sed -n '5,17p' "$0" >&2; exit 2; }
 
+component="filter"
 expect_extension=""
 expect_filter=""
 while (($#)); do
     case "$1" in
+        --component) component="${2:-}"; shift 2 || usage ;;
         --extension) expect_extension="${2:-}"; shift 2 || usage ;;
         --filter) expect_filter="${2:-}"; shift 2 || usage ;;
         *) usage ;;
     esac
 done
+case "$component" in
+    filter) info_key="WANetworkFilterBundleIdentifier" ;;
+    dns) info_key="WADNSProxyBundleIdentifier" ;;
+    *) usage ;;
+esac
 case "$expect_extension" in ""|enabled|waiting|disabled|none) ;; *) usage ;; esac
 case "$expect_filter" in ""|present|none) ;; *) usage ;; esac
 
 require_vm
 [[ -d "$APP" ]] || fail "$APP is not installed; run install-build.sh"
 
-EXT_ID="$(defaults read "$APP/Contents/Info" WANetworkFilterBundleIdentifier)"
+EXT_ID="$(defaults read "$APP/Contents/Info" "$info_key")"
 valid_bundle_id "$EXT_ID" || fail "unexpected extension ID $EXT_ID"
 
 # MARK: - Report
@@ -56,8 +66,9 @@ filter_state="none"
 pid="$(pgrep -x WardAxis | head -1 || true)"
 
 printf 'app        %s (%s)\n' "$APP" "$(defaults read "$APP/Contents/Info" CFBundleShortVersionString 2>/dev/null || echo '?')"
+printf 'component  %s\n' "$component"
 printf 'extension  %s%s\n' "$extension_state" "${row:+  [${row##*\[}}"
-printf 'filter     %s\n' "$filter_state"
+printf 'config     %s\n' "$filter_state"
 if [[ -n "$pid" ]]; then
     printf 'process    running, %s%% CPU\n' "$(ps -o %cpu= -p "$pid" | tr -d ' ')"
 else

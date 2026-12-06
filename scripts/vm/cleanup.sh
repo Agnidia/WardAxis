@@ -59,16 +59,16 @@ fi
 # MARK: - Remove the app
 
 if [[ -n "$app_id" ]]; then
-    # The app removes its filter configuration on Turn Off Network Filter; once the app
-    # is gone, only System Settings can.
+    # The app removes its filter and DNS configurations on Turn Off Network Filter and
+    # Turn Off DNS Protection; once the app is gone, only System Settings can.
     # shellcheck disable=SC2086 # One ID per word; valid_bundle_id allows no spaces.
     configured="$(saved_configurations $provider_ids)"
     if [[ -n "$configured" ]]; then
         if [[ "$force" != "1" ]]; then
             printf '%s\n' "$configured"
-            fail "a network configuration names the extension above; select Turn Off Network Filter in WardAxis (or delete it in System Settings > Network > Filters), then run again, or pass --force"
+            fail "a network configuration names the extension above; select Turn Off Network Filter or Turn Off DNS Protection in WardAxis (or delete it in System Settings > Network > Filters & Proxies), then run again, or pass --force"
         fi
-        note "a network configuration remains (--force); delete it in System Settings > Network > Filters"
+        note "a network configuration remains (--force); delete it in System Settings > Network > Filters & Proxies"
     fi
 
     quit_app "$app_id"
@@ -85,7 +85,7 @@ if [[ -n "$app_id" ]]; then
     # shellcheck disable=SC2086
     configured="$(saved_configurations $provider_ids)"
     if [[ -n "$configured" ]]; then
-        note "network configuration left for: $(tr '\n' ' ' <<<"$configured")(System Settings > Network > Filters)"
+        note "network configuration left for: $(tr '\n' ' ' <<<"$configured")(System Settings > Network > Filters & Proxies)"
         clean=0
     fi
     if has_profile "$app_id"; then
