@@ -20,7 +20,7 @@ struct DNSMalformedCase: Sendable, CustomTestStringConvertible {
     let name: String
     let bytes: [UInt8]
     let expected: DNSParseError
-
+    
     var testDescription: String {
         name
     }
@@ -28,19 +28,19 @@ struct DNSMalformedCase: Sendable, CustomTestStringConvertible {
 
 extension DNSMalformedCase {
     static let all: [DNSMalformedCase] = makeCases()
-
+    
     private static func makeCases() -> [DNSMalformedCase] {
         var cases: [DNSMalformedCase] = []
         func add(_ name: String, _ bytes: [UInt8], _ expected: DNSParseError) {
             cases.append(DNSMalformedCase(name: name, bytes: bytes, expected: expected))
         }
-
+        
         let root: [UInt8] = [0]
         let canaryQuestion = Wire.question(canaryName, type: .a)
         let query = Wire.header(qd: 1) + canaryQuestion
         let address = Wire.Sample.ipv4Address
         let optRecord = Wire.record(root, type: .opt, recordClass: DNSRecordClass(rawValue: 1232), ttl: 0)
-
+        
         // A query, an opaque TXT record holding `rdata`, then an A record whose
         // owner name `owner` builds from the offset of that RDATA.
         func hiddenOwner(rdata: (_ rdataOffset: Int) -> [UInt8], owner: (_ rdataOffset: Int) -> [UInt8]) -> [UInt8] {
@@ -50,12 +50,12 @@ extension DNSMalformedCase {
             wire += Wire.record(owner(rdataOffset), type: .a, rdata: address)
             return wire
         }
-
+        
         // A query and one answer record.
         func answer(_ record: [UInt8]) -> [UInt8] {
             Wire.header(qd: 1, an: 1) + canaryQuestion + record
         }
-
+        
         // D1: length and counts, checked before any parse or allocation.
         add("empty input", [], .empty)
         add("65,536 bytes", [UInt8](repeating: 0, count: 65_536), .oversizeMessage)
@@ -75,7 +75,7 @@ extension DNSMalformedCase {
         add("1,025 records declared across the sections, header only", Wire.header(an: 1000, ns: 24, ar: 1), .tooManyRecords)
         add("every record count at 65,535, header only", Wire.header(qd: 1, an: .max, ns: .max, ar: .max), .tooManyRecords)
         add("1,025 complete records", Wire.minimalRecordsMessage(an: 1025, ns: 0, ar: 0), .tooManyRecords)
-
+        
         // D1, D2: name length and pointer budget.
         add(
             "a name of 256 wire bytes",
@@ -95,7 +95,7 @@ extension DNSMalformedCase {
         )
         add("128 chained compression pointers", Wire.pointerChainMessage(hops: DNSLimits.maximumPointerHops + 1), .nameTooLong)
         add("1,000 chained compression pointers", Wire.pointerChainMessage(hops: 1000), .nameTooLong)
-
+        
         // D2: label types.
         add(
             "label type 01 in a question",
@@ -113,7 +113,7 @@ extension DNSMalformedCase {
             .reservedLabelType
         )
         add("label type 10 in a record owner", answer(Wire.record([0x80, 0x00], type: .a, rdata: address)), .reservedLabelType)
-
+        
         // D2: pointers go backward only.
         add("a question name that points to itself", Wire.header(qd: 1) + Wire.question(Wire.pointer(12), type: .a), .forwardPointer)
         add("a pointer to the next byte", Wire.header(qd: 1) + Wire.question(Wire.pointer(13), type: .a), .forwardPointer)
@@ -140,7 +140,7 @@ extension DNSMalformedCase {
         add("a pointer to offset 0, inside the header", Wire.header(qd: 1) + Wire.question(Wire.pointer(0), type: .a), .invalidPointer)
         add("a pointer to offset 11, the last header byte", Wire.header(qd: 1) + Wire.question(Wire.pointer(11), type: .a), .invalidPointer)
         add("a record owner that points into the header", answer(Wire.record(Wire.pointer(4), type: .a, rdata: address)), .invalidPointer)
-
+        
         // D3: strict RDLENGTH.
         add("A with RDLENGTH 5", answer(Wire.record(root, type: .a, rdata: address + [9])), .invalidRDataLength)
         add("A with RDLENGTH 3", answer(Wire.record(root, type: .a, rdata: [192, 0, 2])), .invalidRDataLength)
@@ -177,7 +177,7 @@ extension DNSMalformedCase {
             answer(Wire.record(root, type: .ptr, rdata: Wire.name([canary]), rdlength: 1)),
             .invalidRDataLength
         )
-
+        
         // D3: every read is bounds-checked.
         add("RDLENGTH past the end of the message", answer(Wire.record(root, type: .txt, rdata: [1, 2], rdlength: 10)), .truncated)
         add("RDLENGTH 65,535 on a 2-byte RDATA", answer(Wire.record(root, type: .txt, rdata: [1, 2], rdlength: .max)), .truncated)
@@ -193,7 +193,7 @@ extension DNSMalformedCase {
         )
         add("a question with no class", Wire.header(qd: 1) + Wire.name([canary]) + [0, 1], .truncated)
         add("a record cut inside its fixed fields", Wire.header(an: 1) + [1, 0x61, 0] + [UInt8](repeating: 0, count: 8), .truncated)
-
+        
         // D3: OPT placement.
         add("OPT in the answer section", Wire.header(qd: 1, an: 1) + canaryQuestion + optRecord, .misplacedOPT)
         add("OPT in the authority section", Wire.header(qd: 1, ns: 1) + canaryQuestion + optRecord, .misplacedOPT)
@@ -204,7 +204,7 @@ extension DNSMalformedCase {
         )
         add("OPT as the question type", Wire.header(qd: 1) + Wire.question(canaryName, type: .opt), .misplacedOPT)
         add("two OPT records", Wire.header(qd: 1, ar: 2) + canaryQuestion + optRecord + optRecord, .duplicateOPT)
-
+        
         // D3: no data after the declared sections.
         add("one extra byte after a query", query + [0x00], .trailingBytes)
         add(
@@ -218,7 +218,7 @@ extension DNSMalformedCase {
             .trailingBytes
         )
         add("65,535 zero bytes: counts of 0 leave the rest as trailing data", [UInt8](repeating: 0, count: 65_535), .trailingBytes)
-
+        
         return cases
     }
 }
@@ -230,18 +230,18 @@ struct DNSMalformedInputTests {
     func `A malformed message gives its typed error`(testCase: DNSMalformedCase) {
         let viaEntry = DNSFuzzEntry.parse(testCase.bytes)
         #expect(viaEntry == .failure(testCase.expected))
-
+        
         do {
             _ = try DNSMessage(wire: testCase.bytes)
             Issue.record("parsed a malformed message: \(testCase.name)")
         } catch {
             #expect(error == testCase.expected)
         }
-
+        
         let viaBuffer = testCase.bytes.withUnsafeBytes { DNSFuzzEntry.parse($0) }
         #expect(viaBuffer == .failure(testCase.expected))
     }
-
+    
     @Test
     func `Every parse error has at least one case that produces it`() {
         let produced = DNSMalformedCase.all.compactMap { testCase -> DNSParseError? in
@@ -250,18 +250,18 @@ struct DNSMalformedInputTests {
             }
             return nil
         }
-
+        
         let missing = DNSParseError.allCases.filter { !produced.contains($0) }
-
+        
         #expect(missing.isEmpty, "no malformed case reaches \(missing)")
     }
-
+    
     @Test
     func `No error text holds a byte of the message`() {
         let carriers = DNSMalformedCase.all.filter { $0.bytes.firstRange(of: canaryBytes) != nil }
         // The fixtures must carry the canary, or the check below proves nothing.
         #expect(carriers.count >= 15)
-
+        
         for testCase in carriers {
             guard case .failure(let error) = DNSFuzzEntry.parse(testCase.bytes) else {
                 Issue.record("parsed a malformed message: \(testCase.name)")
@@ -274,7 +274,7 @@ struct DNSMalformedInputTests {
             }
         }
     }
-
+    
     @Test
     func `Every error text is the bare case name`() {
         // A payload would show up as parentheses in the description (D5).
@@ -282,7 +282,7 @@ struct DNSMalformedInputTests {
             #expect(!String(describing: error).contains("("))
         }
     }
-
+    
     @Test
     func `The pointer fixtures parse once they are well-formed`() throws {
         // The same shapes as the pointer cases, with a legal target: the errors come from the shape, not the scaffold.
@@ -290,9 +290,9 @@ struct DNSMalformedInputTests {
         let rdataOffset = wire.count + 1 + Wire.recordFixedLength
         wire += Wire.record([0], type: .txt, rdata: [1, 0x61, 0])
         wire += Wire.record(Wire.pointer(rdataOffset), type: .a, rdata: Wire.Sample.ipv4Address)
-
+        
         let message = try DNSMessage(wire: wire)
-
+        
         #expect(message.answers[1].name == Wire.dnsName("a"))
     }
 }

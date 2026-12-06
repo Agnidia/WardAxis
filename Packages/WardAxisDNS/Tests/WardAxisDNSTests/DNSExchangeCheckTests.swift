@@ -34,7 +34,7 @@ private func response(
 }
 
 private func identity(of wire: [UInt8]) throws -> DNSQueryIdentity {
-    try DNSExchangeCheck.query(wire)
+    try DNSExchangeCheck.query(wire).identity
 }
 
 private let malformedCases: [MalformedCase] = [
@@ -276,6 +276,114 @@ struct DNSExchangeCheckTests {
         }
     }
     
+    // MARK: Strict admission
+    
+    private static let nonStandardOpcodes: [UInt8] = Array(1...15)
+    private static let otherClasses: [UInt16] = [0, 2, 3, 4, 254, 255, 0x8001, 0xFFFF]
+    
+    @Test
+    func `An admitted query holds the parsed message and the identity of the same parse`() throws {
+        let admitted = try DNSExchangeCheck.query(query(id: 0xBEEF, labels: ["Example", "ORG"], type: .aaaa))
+        let question = DNSQuestion(name: Wire.dnsName("Example", "ORG"), type: .aaaa, recordClass: .internet)
+        
+        #expect(admitted.message.header.id == 0xBEEF)
+        #expect(admitted.message.question == question)
+        #expect(admitted.identity.id == 0xBEEF)
+        #expect(admitted.identity.question == question)
+    }
+    
+    @Test
+    func `A query may carry OPT and RD or not`() throws {
+        let withOPT = Wire.header(flags: queryFlags, qd: 1, ar: 1)
+            + Wire.question(Wire.name(["example", "com"]), type: .a)
+            + Wire.record([0], type: .opt, recordClass: DNSRecordClass(rawValue: 1232), ttl: 0x8000)
+        
+        #expect(try DNSExchangeCheck.query(withOPT).message.opt != nil)
+        #expect(try DNSExchangeCheck.query(query(flags: 0x0000)).message.header.recursionDesired == false)
+    }
+    
+    @Test(arguments: nonStandardOpcodes)
+    func `A query with an opcode other than 0 is unsupported`(opcode: UInt8) {
+        let flags = UInt16(opcode) << 11 | queryFlags
+        
+        #expect(throws: DNSExchangeRejection.unsupportedOpcode) {
+            try DNSExchangeCheck.query(query(flags: flags))
+        }
+    }
+    
+    @Test(arguments: [UInt8(1), 2, 4, 5])
+    func `NOTIFY, UPDATE, IQUERY and STATUS are named by number and refused, not forwarded`(opcode: UInt8) {
+        let wire = query(flags: UInt16(opcode) << 11)
+        
+        #expect(throws: DNSExchangeRejection.unsupportedOpcode) {
+            try DNSExchangeCheck.query(wire)
+        }
+    }
+    
+    @Test(arguments: [DNSRecordClass(rawValue: 3), DNSRecordClass(rawValue: 4), .any])
+    func `A query of class CH, HS or ANY is unsupported`(recordClass: DNSRecordClass) {
+        let wire = query(recordClass: recordClass)
+        
+        #expect(throws: DNSExchangeRejection.unsupportedClass) {
+            try DNSExchangeCheck.query(wire)
+        }
+    }
+    
+    @Test(arguments: otherClasses)
+    func `A query of any class other than IN is unsupported`(rawValue: UInt16) {
+        #expect(throws: DNSExchangeRejection.unsupportedClass) {
+            try DNSExchangeCheck.query(query(recordClass: DNSRecordClass(rawValue: rawValue)))
+        }
+    }
+    
+    @Test
+    func `The opcode is refused before the class`() {
+        #expect(throws: DNSExchangeRejection.unsupportedOpcode) {
+            try DNSExchangeCheck.query(query(flags: 0x2100, recordClass: DNSRecordClass(rawValue: 3)))
+        }
+    }
+    
+    @Test(arguments: [UInt16(0x8100), 0x8180, 0x8183, 0xA100])
+    func `A query with the response flag set is not a query, whatever its opcode`(flags: UInt16) {
+        #expect(throws: DNSExchangeRejection.notAQuery) {
+            try DNSExchangeCheck.query(query(flags: flags))
+        }
+    }
+    
+    @Test
+    func `A non-standard query with no question is refused for the missing question`() {
+        #expect(throws: DNSExchangeRejection.noQuestion) {
+            try DNSExchangeCheck.query(Wire.header(flags: 0x2100, qd: 0))
+        }
+    }
+    
+    @Test
+    func `A query of 65,536 bytes is refused before the rules read it`() {
+        #expect(throws: DNSExchangeRejection.malformed(.oversizeMessage)) {
+            try DNSExchangeCheck.query([UInt8](repeating: 0, count: DNSLimits.maximumMessageLength + 1))
+        }
+    }
+    
+    // MARK: Query identity
+    
+    @Test(arguments: [("example", "com", DNSRecordType.a), ("Mixed", "CASE", .aaaa), ("_dmarc", "example", .txt)])
+    func `The identity is the ID and the question of the admitted message`(first: String, second: String, type: DNSRecordType) throws {
+        let admitted = try DNSExchangeCheck.query(query(id: 0xCAFE, labels: [first, second], type: type))
+        
+        #expect(admitted.identity.id == admitted.message.header.id)
+        #expect(admitted.identity.question == admitted.message.question)
+    }
+    
+    @Test
+    func `The identity keeps the case of the question`() throws {
+        let identity = try DNSExchangeCheck.query(query(labels: ["eXaMpLe", "CoM"])).identity
+        
+        try DNSExchangeCheck.response(response(labels: ["eXaMpLe", "CoM"]), to: identity)
+        #expect(throws: DNSExchangeRejection.questionMismatch) {
+            try DNSExchangeCheck.response(response(labels: ["example", "com"]), to: identity)
+        }
+    }
+    
     // MARK: Logging
     
     @Test
@@ -289,6 +397,35 @@ struct DNSExchangeCheckTests {
         }
         #expect(DNSExchangeRejection.malformed(.truncated).logName == "malformed.truncated")
         #expect(DNSExchangeRejection.idMismatch.logName == "idMismatch")
+    }
+    
+    @Test
+    func `The policy rejections have a fixed name that carries no message content`() {
+        #expect(DNSExchangeRejection.unsupportedOpcode.logName == "unsupportedOpcode")
+        #expect(DNSExchangeRejection.unsupportedClass.logName == "unsupportedClass")
+        for rejection in [DNSExchangeRejection.unsupportedOpcode, .unsupportedClass, .queryTooLarge, .destinationNotDNS] {
+            #expect(rejection.logName.allSatisfy { $0.isLetter })
+        }
+    }
+    
+    @Test
+    func `A rejection of an inadmissible query never repeats the name it refused`() {
+        let canary = "zq7canary"
+        let refused = [
+            query(flags: 0x2100, labels: [canary, "example"]),
+            query(labels: [canary, "example"], recordClass: DNSRecordClass(rawValue: 3)),
+            query(flags: responseFlags, labels: [canary, "example"])
+        ]
+        
+        for wire in refused {
+            do {
+                _ = try DNSExchangeCheck.query(wire)
+                Issue.record("a refused query was accepted")
+            } catch {
+                #expect(!error.logName.contains(canary))
+                #expect(!String(describing: error).contains(canary))
+            }
+        }
     }
     
     @Test

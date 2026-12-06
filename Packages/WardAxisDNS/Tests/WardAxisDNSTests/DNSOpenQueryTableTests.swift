@@ -9,7 +9,7 @@ import Testing
 @testable import WardAxisDNS
 
 private func identity(id: UInt16, label: String = "example") throws -> DNSQueryIdentity {
-    try DNSExchangeCheck.query(DNSWireBuilder.header(id: id, flags: 0x0100, qd: 1) + DNSWireBuilder.question(DNSWireBuilder.name([label, "com"]), type: .a))
+    try DNSExchangeCheck.query(DNSWireBuilder.header(id: id, flags: 0x0100, qd: 1) + DNSWireBuilder.question(DNSWireBuilder.name([label, "com"]), type: .a)).identity
 }
 
 private func response(id: UInt16, label: String = "example") throws -> DNSResponseIdentity {

@@ -23,9 +23,9 @@ public enum DNSQueryAdmission {
         }
     }
     
-    /// Destination, then size, then the query check: the cheap rules run first so a
-    /// refused query is never parsed.
-    public static func query(_ wire: [UInt8], destinationPort: UInt16?) throws(DNSExchangeRejection) -> DNSQueryIdentity {
+    /// Destination, then size, then ``DNSExchangeCheck/query(_:)``: the cheap rules run first so
+    /// a refused query is never parsed.
+    public static func query(_ wire: [UInt8], destinationPort: UInt16?) throws(DNSExchangeRejection) -> DNSAdmittedQuery {
         try destination(port: destinationPort)
         try size(wire.count)
         return try DNSExchangeCheck.query(wire)

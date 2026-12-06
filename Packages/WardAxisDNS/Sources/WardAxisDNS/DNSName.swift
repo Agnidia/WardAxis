@@ -20,11 +20,11 @@
 public struct DNSName: Sendable, Equatable {
     /// Each label as its length octet followed by its bytes, without the root octet.
     private let encoded: [UInt8]
-
+    
     fileprivate init(encoded: [UInt8]) {
         self.encoded = encoded
     }
-
+    
     /// Builds a name from labels the caller already holds. The parser never calls it:
     /// it builds names with ``read(from:)``, which enforces the wire bounds.
     init(labels: [[UInt8]]) {
@@ -35,7 +35,7 @@ public struct DNSName: Sendable, Equatable {
         }
         self.encoded = encoded
     }
-
+    
     /// The labels in wire order, each 1 to 63 bytes. Empty for the root.
     /// Each call allocates a copy; prefer ``labelCount`` and ``isRoot`` for checks.
     public var labels: [[UInt8]] {
@@ -48,7 +48,7 @@ public struct DNSName: Sendable, Equatable {
         }
         return result
     }
-
+    
     /// The number of labels, 0 for the root.
     public var labelCount: Int {
         var count = 0
@@ -59,7 +59,7 @@ public struct DNSName: Sendable, Equatable {
         }
         return count
     }
-
+    
     public var isRoot: Bool {
         encoded.isEmpty
     }
@@ -87,7 +87,7 @@ extension DNSName {
         var limit = message.count
         var resumeOffset: Int?
         var hops = 0
-
+        
         while true {
             guard cursor < limit else {
                 throw resumeOffset == nil ? .truncated : .forwardPointer
