@@ -9,17 +9,22 @@ import Foundation
 import Network
 import NetworkExtension
 import WardAxisDNS
+import WardAxisDNSPolicy
 import WardAxisTelemetry
 
-/// Relays the datagrams of one UDP flow, each to the resolver it names.
+/// Relays the datagrams of one UDP flow, each to the resolver it names, unless policy
+/// denies the name.
 ///
 /// Trust boundary: TB10. A query comes from any local process; a response comes from the
 /// path to the resolver. A datagram is forwarded only to port 53 and only up to the size
-/// cap (``DNSQueryAdmission``). Every datagram gets its own upstream socket, so the system
-/// picks a fresh source port per query, and only an answer with the query's ID and
-/// question is written back (``DNSExchangeCheck``). A datagram over a cap or one that
-/// fails a check is dropped and counted; the flow stays open. A flow with no datagram and
-/// nothing in flight for the idle timeout is closed.
+/// cap (``DNSQueryAdmission``). It must be a standard query of class IN with one question
+/// (``DNSExchangeCheck/query(_:)``), and ``DNSPolicyGate`` decides on that one parse: a
+/// denied name is answered with NXDOMAIN here and never reaches a resolver (ADR 0033 D8).
+/// Every datagram gets its own upstream socket, so the system picks a fresh source port per
+/// query, and only an answer with the query's ID and question is written back
+/// (``DNSExchangeCheck``). A datagram over a cap or one that fails a check is dropped and
+/// counted; the flow stays open. A flow with no datagram and nothing in flight for the idle
+/// timeout is closed.
 ///
 /// `@unchecked Sendable`: `NEAppProxyUDPFlow` is not `Sendable` in Swift, but its header
 /// documents that instances are thread safe, so the one reader, the concurrent writers
@@ -31,12 +36,17 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     private let parameters: NWParameters
     private let statistics: DNSProxyStatistics
     private let budget: DNSExchangeBudget
+    private let policy: DNSPolicyGate
+    /// The process the system attributes the flow to; `nil` is an unknown application.
+    private let auditToken: Data?
     private let tracker = DNSFlowTracker<DNSUpstreamConnection>()
     
-    init(flow: NEAppProxyUDPFlow, statistics: DNSProxyStatistics, budget: DNSExchangeBudget) {
+    init(flow: NEAppProxyUDPFlow, statistics: DNSProxyStatistics, budget: DNSExchangeBudget, policy: DNSPolicyGate) {
         self.flow = flow
         self.statistics = statistics
         self.budget = budget
+        self.policy = policy
+        auditToken = flow.metaData.sourceAppAuditToken
         // The flow's metadata attributes the upstream traffic to the app that asked.
         let parameters = NWParameters.udp
         flow.setMetadata(on: parameters)
@@ -130,16 +140,24 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     }
     
     private func forward(_ wire: [UInt8], to endpoint: NWEndpoint) async {
-        let query: DNSQueryIdentity
+        let admitted: DNSAdmittedQuery
         do throws(DNSExchangeRejection) {
-            query = try DNSExchangeCheck.query(wire)
+            admitted = try DNSExchangeCheck.query(wire)
         } catch {
             reportDrop(error.logName, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
             return
         }
+        guard let verdict = policy.decide(admitted.message, auditToken: auditToken) else {
+            reportDrop("policyNotRunning", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+            return
+        }
+        if case .block = verdict {
+            await answerBlocked(admitted, to: endpoint)
+            return
+        }
         do {
             let response = try await withDeadline(DNSProxyLimits.exchangeTimeout) { [self] in
-                try await exchange(wire, query: query, endpoint: endpoint)
+                try await exchange(wire, query: admitted.identity, endpoint: endpoint)
             }
             try await flow.writeDatagrams([(Data(response), endpoint)])
             statistics.count(.answered)
@@ -150,6 +168,19 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             return
         } catch {
             // After a normal close the read and receive failures are the close itself.
+            if !tracker.isClosed {
+                statistics.count(.upstreamFailures)
+            }
+        }
+    }
+    
+    private func answerBlocked(_ query: DNSAdmittedQuery, to endpoint: NWEndpoint) async {
+        let response = DNSBlockedResponse.nxdomain(answering: query)
+        do {
+            try await flow.writeDatagrams([(Data(response), endpoint)])
+            reportBlock(statistics: statistics, logger: Self.logger)
+            tracker.noteActivity()
+        } catch {
             if !tracker.isClosed {
                 statistics.count(.upstreamFailures)
             }

@@ -1,5 +1,5 @@
 //
-//  FilterPolicyLoader.swift
+//  ProviderPolicyLoader.swift
 //
 //  Created on 04.12.2026.
 //  Copyright © 2026 Agnidia. All rights reserved.
@@ -7,28 +7,69 @@
 
 import Foundation
 import WardAxisCore
-import WardAxisPolicy
 
-/// Keys of the content filter's `vendorConfiguration`, shared by the app that saves it
-/// and the provider that reads it (ADR 0026 D2, ADR 0027 D2).
-public enum FilterVendorConfiguration {
+/// Keys of a provider's saved configuration, shared by the app that saves it and the
+/// provider that reads it: the content filter's `vendorConfiguration` (ADR 0026 D2,
+/// ADR 0027 D2) and the DNS proxy's `providerConfiguration` (ADR 0033).
+public enum ProviderPolicyConfiguration {
     /// A `SecurityPolicy` document as `SchemaCodec` encodes it, as `Data`.
     public static let policyKey = "policy"
+    
+    /// The one writer: the dictionary the app saves for `document`, or `nil` when there is
+    /// none. It holds ``policyKey`` and no other key, which ``ProviderPolicyDocument`` reads back.
+    public static func dictionary(for document: Data?) -> [String: Any]? {
+        document.map { [policyKey: $0] }
+    }
 }
 
-/// Publishes the policy a provider starts with (ADR 0027 D2).
+/// What a provider's saved configuration holds under ``ProviderPolicyConfiguration/policyKey``.
+///
+/// Trust boundary: TB4. This is the one reader of the untyped configuration dictionary, so
+/// a provider decides on a typed value and the dictionary never travels further. A value
+/// that is not `Data` is kept as ``notData``, never coerced: the loader refuses it.
+public enum ProviderPolicyDocument: Sendable, Equatable {
+    /// No document is saved.
+    case absent
+    /// The bytes of a saved document; not yet decoded or validated.
+    case document(Data)
+    /// The key holds a value of another type, `NSNull` included.
+    case notData
+    
+    public init(providerConfiguration: [String: Any]?) {
+        switch providerConfiguration?[ProviderPolicyConfiguration.policyKey] {
+        case nil:
+            self = .absent
+        case let document as Data:
+            self = .document(document)
+        default:
+            self = .notData
+        }
+    }
+    
+    /// The saved bytes; `nil` when absent or not data.
+    public var data: Data? {
+        if case .document(let document) = self {
+            document
+        } else {
+            nil
+        }
+    }
+}
+
+/// Publishes the policy a provider starts with (ADR 0027 D2), the content filter and the
+/// DNS proxy alike.
 ///
 /// Trust boundary: TB4. The saved configuration is written by the app, but the
 /// document still passes the bounded `SchemaCodec` decode and snapshot validation.
 /// Only an absent document starts ``baseline``, an audit policy that allows every
-/// flow, so turning filtering on before any policy exists never cuts the Mac off the
+/// flow, so turning a provider on before any policy exists never cuts the Mac off the
 /// network. A document that is present but refused publishes nothing: the empty
 /// store denies every flow, so a broken policy never switches enforcement off.
-public enum FilterPolicyLoader {
-    /// What ``load(vendorConfiguration:into:)`` published, for the start log.
+public enum ProviderPolicyLoader {
+    /// What ``load(_:into:)`` published, for the start log.
     public enum Outcome: Sendable, Equatable {
         /// The saved document was published. The identifier is issuer-chosen, so log it `.private`.
-        case vendor(identifier: String, revision: Int64)
+        case saved(identifier: String, revision: Int64)
         /// No document was saved.
         case baseline
         /// A document was saved and refused; nothing was published.
@@ -39,7 +80,7 @@ public enum FilterPolicyLoader {
     
     /// Holds schema paths and revisions only, so it is safe to log with `privacy: .public`.
     public enum Refusal: Sendable, Equatable {
-        /// The configuration holds the policy key with a value that is not `Data`.
+        /// The saved configuration holds the policy key with a value that is not `Data`.
         case notData
         /// The document failed the bounded decode or snapshot validation.
         case invalid(PolicyPublishError)
@@ -54,37 +95,37 @@ public enum FilterPolicyLoader {
         rules: []
     )
     
-    /// Publishes the start policy into `store`. Call it once per filter start, on a fresh
-    /// store and before the filter receives flows: on a store that already holds a
+    /// Publishes the start policy into `store`. Call it once per provider start, on a fresh
+    /// store and before the provider receives flows: on a store that already holds a
     /// snapshot, an absent or stale document leaves that snapshot active (``Outcome/unchanged(_:)``).
     @discardableResult
-    public static func load(vendorConfiguration: [String: Any]?, into store: PolicySnapshotStore) -> Outcome {
-        switch vendorConfiguration?[FilterVendorConfiguration.policyKey] {
-        case nil:
+    public static func load(_ document: ProviderPolicyDocument, into store: PolicySnapshotStore) -> Outcome {
+        switch document {
+        case .absent:
             do {
                 try store.publish(baseline)
                 return .baseline
             } catch {
                 return .unchanged(error)
             }
-        case let document as Data:
+        case .document(let bytes):
             do {
-                let (identifier, revision) = try publishVendor(document, into: store)
-                return .vendor(identifier: identifier, revision: revision)
+                let (identifier, revision) = try publishSaved(bytes, into: store)
+                return .saved(identifier: identifier, revision: revision)
             } catch .stale(let active, let offered) {
                 return .unchanged(.stale(activeRevision: active, offeredRevision: offered))
             } catch {
                 return .refused(.invalid(error))
             }
-        default:
+        case .notData:
             return .refused(.notData)
         }
     }
     
-    /// What ``update(vendorConfiguration:into:)`` did to a running store (ADR 0028).
+    /// What ``update(_:into:)`` did to a running store (ADR 0028).
     public enum UpdateOutcome: Sendable, Equatable {
         /// A newer document was published. The identifier is issuer-chosen, so log it `.private`.
-        case vendor(identifier: String, revision: Int64)
+        case saved(identifier: String, revision: Int64)
         /// The document has the active revision, or there is none and the baseline is active.
         case unchanged
         /// The document is older than the active snapshot, which stays (ADR 0022 D3).
@@ -99,14 +140,14 @@ public enum FilterPolicyLoader {
     ///
     /// Trust boundary: TB4. A store never drops its snapshot, so the two outcomes that take
     /// the active policy away publish nothing and leave the new store to the caller.
-    public static func update(vendorConfiguration: [String: Any]?, into store: PolicySnapshotStore) -> UpdateOutcome {
-        switch vendorConfiguration?[FilterVendorConfiguration.policyKey] {
-        case nil:
+    public static func update(_ document: ProviderPolicyDocument, into store: PolicySnapshotStore) -> UpdateOutcome {
+        switch document {
+        case .absent:
             return isBaseline(store.current) ? .unchanged : .resetToBaseline
-        case let document as Data:
+        case .document(let bytes):
             do {
-                let (identifier, revision) = try publishVendor(document, into: store)
-                return .vendor(identifier: identifier, revision: revision)
+                let (identifier, revision) = try publishSaved(bytes, into: store)
+                return .saved(identifier: identifier, revision: revision)
             } catch .stale(let active, let offered) {
                 // The same revision comes back with every save that changes another field,
                 // such as the enabled flag. A changed document must carry a newer revision.
@@ -114,16 +155,16 @@ public enum FilterPolicyLoader {
             } catch {
                 return .refused(.invalid(error))
             }
-        default:
+        case .notData:
             return .refused(.notData)
         }
     }
     
-    static func isBaseline(_ snapshot: PolicySnapshot?) -> Bool {
+    public static func isBaseline(_ snapshot: PolicySnapshot?) -> Bool {
         snapshot?.identifier == baseline.identifier && snapshot?.revision == baseline.revision
     }
     
-    private static func publishVendor(
+    private static func publishSaved(
         _ document: Data,
         into store: PolicySnapshotStore
     ) throws(PolicyPublishError) -> (identifier: String, revision: Int64) {
@@ -138,42 +179,42 @@ public enum FilterPolicyLoader {
     }
     
     /// The issuer-chosen identifier makes the line `.private`.
-    fileprivate static func vendorLogDescription(identifier: String, revision: Int64) -> String {
-        "vendor policy \(identifier) revision \(revision)"
+    fileprivate static func savedLogDescription(identifier: String, revision: Int64) -> String {
+        "saved policy \(identifier) revision \(revision)"
     }
 }
 
-public extension FilterPolicyLoader.Outcome {
+public extension ProviderPolicyLoader.Outcome {
     /// Identifiers, revisions and schema paths only; issuer-chosen identifiers make it `.private`.
     var logDescription: String {
         switch self {
-        case .vendor(let identifier, let revision): FilterPolicyLoader.vendorLogDescription(identifier: identifier, revision: revision)
-        case .baseline: "audit baseline, no vendor policy"
+        case .saved(let identifier, let revision): ProviderPolicyLoader.savedLogDescription(identifier: identifier, revision: revision)
+        case .baseline: "audit baseline, no saved policy"
         case .refused(let refusal): "nothing published, \(refusal.logDescription)"
         case .unchanged(let error): "kept active snapshot: \(error)"
         }
     }
 }
 
-public extension FilterPolicyLoader.UpdateOutcome {
+public extension ProviderPolicyLoader.UpdateOutcome {
     /// Identifiers, revisions and schema paths only; issuer-chosen identifiers make it `.private`.
     var logDescription: String {
         switch self {
-        case .vendor(let identifier, let revision): FilterPolicyLoader.vendorLogDescription(identifier: identifier, revision: revision)
+        case .saved(let identifier, let revision): ProviderPolicyLoader.savedLogDescription(identifier: identifier, revision: revision)
         case .unchanged: "unchanged"
         case .replayRefused(let active, let offered): "older revision \(offered) refused, revision \(active) stays active"
-        case .resetToBaseline: "vendor policy removed, audit baseline"
+        case .resetToBaseline: "saved policy removed, audit baseline"
         case .refused(let refusal): "every flow denied, \(refusal.logDescription)"
         }
     }
 }
 
-public extension FilterPolicyLoader.Refusal {
+public extension ProviderPolicyLoader.Refusal {
     /// Schema paths and revisions only, safe for `.public`.
     var logDescription: String {
         switch self {
-        case .notData: "vendor policy is not data"
-        case .invalid(let error): "vendor policy refused: \(error)"
+        case .notData: "saved policy is not data"
+        case .invalid(let error): "saved policy refused: \(error)"
         }
     }
 }

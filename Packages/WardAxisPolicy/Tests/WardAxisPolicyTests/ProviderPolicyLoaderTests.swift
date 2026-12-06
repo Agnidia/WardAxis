@@ -1,5 +1,5 @@
 //
-//  FilterPolicyLoaderTests.swift
+//  ProviderPolicyLoaderTests.swift
 //
 //  Created on 04.12.2026.
 //  Copyright © 2026 Agnidia. All rights reserved.
@@ -8,25 +8,48 @@
 import Foundation
 import Testing
 import WardAxisCore
-import WardAxisFilter
 import WardAxisPolicy
 
-@Suite("Filter policy loader")
-struct FilterPolicyLoaderTests {
+private let denyCurl = PolicyRule(
+    identifier: "deny-curl",
+    priority: 100,
+    enabled: true,
+    audit: false,
+    action: .deny,
+    match: PolicyMatch(application: ApplicationMatcher(signingIdentifier: "com.apple.curl", teamIdentifier: nil, isPlatformBinary: true))
+)
+
+private func curlPolicy(_ mode: PolicyMode, revision: Int64 = 2) -> SecurityPolicy {
+    SecurityPolicy(identifier: "test-app-deny", revision: revision, mode: mode, defaultAction: .allow, rules: [denyCurl])
+}
+
+private func saved(_ value: Any) -> ProviderPolicyDocument {
+    ProviderPolicyDocument(providerConfiguration: [ProviderPolicyConfiguration.policyKey: value])
+}
+
+private func saved(encoding policy: SecurityPolicy) throws -> ProviderPolicyDocument {
+    try saved(SchemaCodec.encode(policy))
+}
+
+/// One byte over the bound that `SchemaCodec` reads.
+private let oversizeDocument = Data(repeating: 0x20, count: SchemaLimits.maximumDocumentSize + 1)
+
+@Suite("Provider policy loader")
+struct ProviderPolicyLoaderTests {
     @Test
-    func `A valid vendor policy is published`() throws {
+    func `A valid saved policy is published`() throws {
         let store = PolicySnapshotStore()
         let document = try SchemaCodec.encode(curlPolicy(.enforce))
         
-        let outcome = FilterPolicyLoader.load(vendorConfiguration: vendor(document), into: store)
+        let outcome = ProviderPolicyLoader.load(saved(document), into: store)
         
-        #expect(outcome == .vendor(identifier: "test-app-deny", revision: 2))
+        #expect(outcome == .saved(identifier: "test-app-deny", revision: 2))
         #expect(store.current?.mode == .enforce)
     }
     
     @Test
     func `The baseline is an audit policy that allows, at the lowest revision`() throws {
-        let snapshot = try PolicySnapshot(compiling: FilterPolicyLoader.baseline)
+        let snapshot = try PolicySnapshot(compiling: ProviderPolicyLoader.baseline)
         
         #expect(snapshot.mode == .audit)
         #expect(snapshot.defaultAction == .allow)
@@ -38,8 +61,8 @@ struct FilterPolicyLoaderTests {
         for configuration in [nil, [:], ["other": Data()]] as [[String: Any]?] {
             let store = PolicySnapshotStore()
             
-            #expect(FilterPolicyLoader.load(vendorConfiguration: configuration, into: store) == .baseline)
-            #expect(store.current?.identifier == FilterPolicyLoader.baseline.identifier)
+            #expect(ProviderPolicyLoader.load(ProviderPolicyDocument(providerConfiguration: configuration), into: store) == .baseline)
+            #expect(store.current?.identifier == ProviderPolicyLoader.baseline.identifier)
         }
     }
     
@@ -47,7 +70,7 @@ struct FilterPolicyLoaderTests {
     func `A policy value that is not data publishes nothing`(value: any Sendable) {
         let store = PolicySnapshotStore()
         
-        #expect(FilterPolicyLoader.load(vendorConfiguration: vendor(value), into: store) == .refused(.notData))
+        #expect(ProviderPolicyLoader.load(saved(value), into: store) == .refused(.notData))
         #expect(store.current == nil)
     }
     
@@ -61,7 +84,7 @@ struct FilterPolicyLoaderTests {
         ]
         for document in documents {
             let store = PolicySnapshotStore()
-            let outcome = FilterPolicyLoader.load(vendorConfiguration: vendor(document), into: store)
+            let outcome = ProviderPolicyLoader.load(saved(document), into: store)
             
             guard case .refused(.invalid) = outcome else {
                 Issue.record("Expected a refused document, got \(outcome)")
@@ -82,7 +105,7 @@ struct FilterPolicyLoaderTests {
         let invalid = json.replacingCharacters(in: rule..<ruleEnd, with: json[rule..<ruleEnd] + "," + json[rule..<ruleEnd])
         let store = PolicySnapshotStore()
         
-        let outcome = FilterPolicyLoader.load(vendorConfiguration: vendor(Data(invalid.utf8)), into: store)
+        let outcome = ProviderPolicyLoader.load(saved(Data(invalid.utf8)), into: store)
         
         guard case .refused(.invalid) = outcome else {
             Issue.record("Expected a refused policy, got \(outcome)")
@@ -99,7 +122,7 @@ struct FilterPolicyLoaderTests {
         try #require(newer != json)
         let store = PolicySnapshotStore()
         
-        let outcome = FilterPolicyLoader.load(vendorConfiguration: vendor(Data(newer.utf8)), into: store)
+        let outcome = ProviderPolicyLoader.load(saved(Data(newer.utf8)), into: store)
         
         #expect(outcome == .refused(.invalid(.invalid(.unsupportedVersion(2, supported: 1...1)))))
         #expect(store.current == nil)
@@ -107,12 +130,12 @@ struct FilterPolicyLoaderTests {
     
     @Test
     func `A refused policy denies every flow instead of switching enforcement off`() {
-        let decider = decider()
+        let store = PolicySnapshotStore()
         
-        FilterPolicyLoader.load(vendorConfiguration: vendor(Data("not json".utf8)), into: decider.store)
+        ProviderPolicyLoader.load(saved(Data("not json".utf8)), into: store)
         
-        #expect(decider.decide(observation(token: safariToken)).appliedAction == .deny)
-        #expect(decider.decide(observation(token: curlToken)).appliedAction == .deny)
+        #expect(store.decide(PolicyFlow()).appliedAction == .deny)
+        #expect(store.decide(PolicyFlow(host: .known(FlowHost(normalizing: "www.example.test")))).appliedAction == .deny)
     }
     
     @Test
@@ -120,16 +143,16 @@ struct FilterPolicyLoaderTests {
         let store = PolicySnapshotStore()
         try store.publish(curlPolicy(.enforce, revision: 7))
         
-        #expect(FilterPolicyLoader.load(vendorConfiguration: nil, into: store) == .unchanged(.stale(activeRevision: 7, offeredRevision: 1)))
+        #expect(ProviderPolicyLoader.load(.absent, into: store) == .unchanged(.stale(activeRevision: 7, offeredRevision: 1)))
         let older = try SchemaCodec.encode(curlPolicy(.audit, revision: 3))
-        #expect(FilterPolicyLoader.load(vendorConfiguration: vendor(older), into: store) == .unchanged(.stale(activeRevision: 7, offeredRevision: 3)))
+        #expect(ProviderPolicyLoader.load(saved(older), into: store) == .unchanged(.stale(activeRevision: 7, offeredRevision: 3)))
         #expect(store.current?.revision == 7)
         #expect(store.current?.mode == .enforce)
     }
     
     @Test
     func `A log line holds no document content`() {
-        let line = FilterPolicyLoader.Outcome.refused(.invalid(.invalid(.outOfBounds))).logDescription
+        let line = ProviderPolicyLoader.Outcome.refused(.invalid(.invalid(.outOfBounds))).logDescription
         
         #expect(line.contains("nothing published"))
         #expect(!line.contains("{"))
@@ -140,10 +163,10 @@ struct FilterPolicyLoaderTests {
         let store = PolicySnapshotStore()
         try store.publish(curlPolicy(.enforce, revision: 4))
         
-        #expect(try FilterPolicyLoader.update(vendorConfiguration: vendor(encoding: curlPolicy(.audit, revision: 5)), into: store)
-            == .vendor(identifier: "test-app-deny", revision: 5))
-        #expect(try FilterPolicyLoader.update(vendorConfiguration: vendor(encoding: curlPolicy(.enforce, revision: 5)), into: store) == .unchanged)
-        #expect(try FilterPolicyLoader.update(vendorConfiguration: vendor(encoding: curlPolicy(.enforce, revision: 3)), into: store)
+        #expect(try ProviderPolicyLoader.update(saved(encoding: curlPolicy(.audit, revision: 5)), into: store)
+            == .saved(identifier: "test-app-deny", revision: 5))
+        #expect(try ProviderPolicyLoader.update(saved(encoding: curlPolicy(.enforce, revision: 5)), into: store) == .unchanged)
+        #expect(try ProviderPolicyLoader.update(saved(encoding: curlPolicy(.enforce, revision: 3)), into: store)
             == .replayRefused(activeRevision: 5, offeredRevision: 3))
         #expect(store.current?.mode == .audit)
     }
@@ -153,9 +176,9 @@ struct FilterPolicyLoaderTests {
         let store = PolicySnapshotStore()
         try store.publish(curlPolicy(.enforce, revision: 4))
         
-        #expect(FilterPolicyLoader.update(vendorConfiguration: nil, into: store) == .resetToBaseline)
-        #expect(FilterPolicyLoader.update(vendorConfiguration: vendor(7), into: store) == .refused(.notData))
-        guard case .refused(.invalid) = FilterPolicyLoader.update(vendorConfiguration: vendor(Data("{".utf8)), into: store) else {
+        #expect(ProviderPolicyLoader.update(.absent, into: store) == .resetToBaseline)
+        #expect(ProviderPolicyLoader.update(saved(7), into: store) == .refused(.notData))
+        guard case .refused(.invalid) = ProviderPolicyLoader.update(saved(Data("{".utf8)), into: store) else {
             Issue.record("Expected a refused document")
             return
         }
@@ -165,9 +188,9 @@ struct FilterPolicyLoaderTests {
     @Test
     func `An absent document on the active baseline is unchanged`() {
         let store = PolicySnapshotStore()
-        FilterPolicyLoader.load(vendorConfiguration: nil, into: store)
+        ProviderPolicyLoader.load(.absent, into: store)
         
-        #expect(FilterPolicyLoader.update(vendorConfiguration: nil, into: store) == .unchanged)
-        #expect(FilterPolicyLoader.update(vendorConfiguration: nil, into: PolicySnapshotStore()) == .resetToBaseline)
+        #expect(ProviderPolicyLoader.update(.absent, into: store) == .unchanged)
+        #expect(ProviderPolicyLoader.update(.absent, into: PolicySnapshotStore()) == .resetToBaseline)
     }
 }

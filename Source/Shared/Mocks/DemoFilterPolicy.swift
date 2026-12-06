@@ -10,16 +10,21 @@ import Foundation
 import WardAxisCore
 import WardAxisPolicy
 
-/// An enforcing policy that drops every flow of `/usr/bin/curl`, to check the
-/// content filter on a test Mac (docs/TEST-DEVICES.md). DEBUG only, and only when
-/// the app is launched with ``launchArgument``; it never ships in Release.
+/// An enforcing policy that drops every flow of `/usr/bin/curl` and answers every lookup
+/// of ``blockedHost`` with NXDOMAIN, to check the content filter and the DNS proxy on a
+/// test Mac (docs/TEST-DEVICES.md). DEBUG only, and only when the app is launched with
+/// ``launchArgument``; it never ships in Release.
 enum DemoFilterPolicy {
     static let launchArgument = "-WardAxisDemoFilterPolicy"
     
-    /// Revision 2, so it replaces the provider's audit baseline (ADR 0027 D2).
+    /// A name under the reserved `.test` TLD (RFC 6761), so no real name is blocked.
+    static let blockedHost = "blocked.wardaxis.test"
+    
+    /// Revision 3, so it replaces the provider's audit baseline (ADR 0027 D2) and the
+    /// revision-2 document that an earlier build saved.
     static let policy = SecurityPolicy(
         identifier: "demo-deny-curl",
-        revision: 2,
+        revision: 3,
         mode: .enforce,
         defaultAction: .allow,
         rules: [
@@ -34,6 +39,14 @@ enum DemoFilterPolicy {
                     teamIdentifier: nil,
                     isPlatformBinary: true
                 ))
+            ),
+            PolicyRule(
+                identifier: "deny-blocked-host",
+                priority: 100,
+                enabled: true,
+                audit: false,
+                action: .deny,
+                match: PolicyMatch(destinationHosts: [blockedHost])
             )
         ]
     )

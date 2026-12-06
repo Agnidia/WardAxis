@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import WardAxisPolicy
 import WardAxisTelemetry
 #if os(macOS)
 import NetworkExtension
@@ -18,13 +19,17 @@ import NetworkExtension
 final class DNSProxyConfigurationService: DNSProxyConfigurationServiceProtocol {
     private let providerIdentifier: Result<String, DNSProxyConfigurationError>
     private let displayName: String?
+    private let policyDocument: Data?
     private var ownChanges = OwnChangeWindow()
     private let calls = SerialCalls()
     
     /// Upper bound for the name macOS shows in System Settings.
     static let maxDisplayNameLength = 64
     
-    init(bundle: Bundle) {
+    /// `policyDocument` is saved with every configuration; `nil` leaves the provider on
+    /// its audit baseline (ADR 0033).
+    init(bundle: Bundle, policyDocument: Data? = nil) {
+        self.policyDocument = policyDocument
         do throws(SystemExtensionError) {
             providerIdentifier = try .success(SystemExtensionIdentifier.resolve(in: bundle, component: .dnsProxy))
         } catch {
@@ -33,6 +38,14 @@ final class DNSProxyConfigurationService: DNSProxyConfigurationServiceProtocol {
         let name = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
             ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
         displayName = name.map { String($0.prefix(Self.maxDisplayNameLength)) }
+    }
+    
+    /// The configuration ``savePolicy()`` saves; `nil` when it must save nothing.
+    nonisolated static func policyUpdate(of state: DNSProxyConfigurationState, policyDocument: Data?) -> DNSProxyConfiguration? {
+        guard case .saved(let saved) = state, saved.isEnabled, saved.policyDocument != policyDocument else {
+            return nil
+        }
+        return DNSProxyConfiguration(providerBundleIdentifier: saved.providerBundleIdentifier, isEnabled: true, policyDocument: policyDocument)
     }
     
     /// Classifies a configuration read from macOS. Fails closed: a configuration is
@@ -70,8 +83,25 @@ final class DNSProxyConfigurationService: DNSProxyConfigurationServiceProtocol {
         case .notConfigured, .saved:
             break
         }
-        try await save(DNSProxyConfiguration(providerBundleIdentifier: ownID, isEnabled: isEnabled), to: manager)
+        try await save(
+            DNSProxyConfiguration(providerBundleIdentifier: ownID, isEnabled: isEnabled, policyDocument: policyDocument),
+            to: manager
+        )
         Self.logger.info("DNS proxy configuration saved, enabled: \(isEnabled)", privacy: .public)
+        return Self.state(of: manager, ownProviderIdentifier: ownID)
+    }
+    
+    func savePolicy() async throws(DNSProxyConfigurationError) -> DNSProxyConfigurationState {
+        await calls.enter()
+        defer { calls.leave() }
+        let ownID = try providerIdentifier.get()
+        let manager = try await loadedManager()
+        let state = Self.state(of: manager, ownProviderIdentifier: ownID)
+        guard let configuration = Self.policyUpdate(of: state, policyDocument: policyDocument) else {
+            return state
+        }
+        try await save(configuration, to: manager)
+        Self.logger.info("DNS proxy policy saved", privacy: .public)
         return Self.state(of: manager, ownProviderIdentifier: ownID)
     }
     
@@ -125,6 +155,7 @@ final class DNSProxyConfigurationService: DNSProxyConfigurationServiceProtocol {
     private func save(_ configuration: DNSProxyConfiguration, to manager: NEDNSProxyManager) async throws(DNSProxyConfigurationError) {
         let provider = NEDNSProxyProviderProtocol()
         provider.providerBundleIdentifier = configuration.providerBundleIdentifier
+        provider.providerConfiguration = ProviderPolicyConfiguration.dictionary(for: configuration.policyDocument)
         manager.providerProtocol = provider
         manager.localizedDescription = displayName
         manager.isEnabled = configuration.isEnabled
@@ -148,7 +179,8 @@ final class DNSProxyConfigurationService: DNSProxyConfigurationServiceProtocol {
         else { return nil }
         return DNSProxyConfiguration(
             providerBundleIdentifier: identifier,
-            isEnabled: manager.isEnabled
+            isEnabled: manager.isEnabled,
+            policyDocument: ProviderPolicyDocument(providerConfiguration: provider.providerConfiguration).data
         )
     }
     
@@ -179,6 +211,10 @@ final class DNSProxyConfigurationService: DNSProxyConfigurationServiceProtocol {
     }
     
     func setEnabled(_: Bool) async throws(DNSProxyConfigurationError) -> DNSProxyConfigurationState {
+        throw .unsupportedPlatform
+    }
+    
+    func savePolicy() async throws(DNSProxyConfigurationError) -> DNSProxyConfigurationState {
         throw .unsupportedPlatform
     }
     

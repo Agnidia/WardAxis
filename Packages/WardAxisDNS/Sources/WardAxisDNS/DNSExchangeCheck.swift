@@ -25,6 +25,11 @@ public enum DNSExchangeRejection: Error, Sendable, Equatable {
     case queryTooLarge
     /// A query is addressed to a port other than ``DNSProxyLimits/resolverPort``.
     case destinationNotDNS
+    /// A query has an opcode other than 0 (a standard query). Policy has no rule for
+    /// NOTIFY, UPDATE or a status request, so none is forwarded.
+    case unsupportedOpcode
+    /// A query has a class other than IN. Only the internet class has a host name.
+    case unsupportedClass
     
     /// A fixed name per case for a `.public` log line.
     public var logName: String {
@@ -37,6 +42,8 @@ public enum DNSExchangeRejection: Error, Sendable, Equatable {
         case .questionMismatch: "questionMismatch"
         case .queryTooLarge: "queryTooLarge"
         case .destinationNotDNS: "destinationNotDNS"
+        case .unsupportedOpcode: "unsupportedOpcode"
+        case .unsupportedClass: "unsupportedClass"
         }
     }
 }
@@ -45,6 +52,17 @@ public enum DNSExchangeRejection: Error, Sendable, Equatable {
 public struct DNSQueryIdentity: Sendable, Equatable {
     public let id: UInt16
     public let question: DNSQuestion
+}
+
+/// A query that passed every admission rule, with the one parse the proxy works from.
+///
+/// Only ``DNSExchangeCheck/query(_:)`` makes one, so a holder knows the message is a
+/// standard query (opcode 0) of class IN with exactly one question, and that ``identity``
+/// comes from that same parse: the name policy decides on and the name a response must
+/// repeat cannot disagree.
+public struct DNSAdmittedQuery: Sendable, Equatable {
+    public let message: DNSMessage
+    public let identity: DNSQueryIdentity
 }
 
 /// What a response says about itself: its ID and its question, parsed once.
@@ -71,7 +89,7 @@ public struct DNSResponseIdentity: Sendable, Equatable {
     }
 }
 
-/// The rules a pass-through DNS proxy applies to both ends of an exchange.
+/// The rules a DNS proxy applies to both ends of an exchange.
 ///
 /// Trust boundary TB10: a query comes from any local process and a response comes
 /// from the path to a resolver, so both are hostile. A message that does not parse
@@ -79,8 +97,12 @@ public struct DNSResponseIdentity: Sendable, Equatable {
 /// sent. The ID and the question must both match, so a spoofed or replayed
 /// datagram that carries only a guessed ID is dropped.
 public enum DNSExchangeCheck {
-    /// Accepts a query: it parses, is not a response and holds exactly one question.
-    public static func query(_ wire: [UInt8]) throws(DNSExchangeRejection) -> DNSQueryIdentity {
+    /// Accepts a query, strictly: it parses, is not a response, holds exactly one question,
+    /// is a standard query (opcode 0) and has class IN. Policy has no rule for NOTIFY, UPDATE
+    /// or a status request, and only the internet class has a host name, so none of those is
+    /// forwarded. The result carries the parsed message, so a relay decides, answers and
+    /// matches responses on the one parse that was checked.
+    public static func query(_ wire: [UInt8]) throws(DNSExchangeRejection) -> DNSAdmittedQuery {
         let message = try parse(wire)
         guard !message.header.isResponse else {
             throw .notAQuery
@@ -88,7 +110,13 @@ public enum DNSExchangeCheck {
         guard let question = message.question else {
             throw .noQuestion
         }
-        return DNSQueryIdentity(id: message.header.id, question: question)
+        guard message.header.opcode == 0 else {
+            throw .unsupportedOpcode
+        }
+        guard question.recordClass == .internet else {
+            throw .unsupportedClass
+        }
+        return DNSAdmittedQuery(message: message, identity: DNSQueryIdentity(id: message.header.id, question: question))
     }
     
     /// Accepts a response only when it answers `query`: same ID, same question.

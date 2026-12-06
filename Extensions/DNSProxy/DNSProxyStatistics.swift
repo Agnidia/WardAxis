@@ -20,10 +20,21 @@ final class DNSProxyStatistics: Sendable {
         /// queries, or too many answers that failed the exchange check.
         case flowsClosedOverCap
         case answered
+        /// A query that policy denied and the proxy answered with NXDOMAIN itself.
+        case blocked
         case queriesDropped
         case responsesDropped
         case upstreamFailures
         case timeouts
+        /// A read of the saved configuration after a change notification or a retry. A count that
+        /// keeps rising with no change made by the app is a notification loop.
+        case reloads
+        /// A reload that could not read the configuration.
+        case reloadFailures
+        /// A read that the provider repeated because the configuration could not be read at start.
+        case reloadRetries
+        /// A change notification the provider ignored as caused by its own read.
+        case changesSuppressed
     }
     
     private struct State {

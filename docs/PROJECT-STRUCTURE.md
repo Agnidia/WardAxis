@@ -54,7 +54,7 @@ WardAxis/
 | `Services/SystemExtension/` | `SystemExtensionServiceProtocol`, `SystemExtensionService`, `SystemExtensionIdentifier`, `SystemExtensionComponent` ([ADR 0006](adr/0006-debug-system-extension-activation.md), [ADR 0025](adr/0025-system-extension-lifecycle.md), [ADR 0032](adr/0032-dns-proxy-lifecycle.md) D1) |
 | `Services/ConfigurationCallSupport.swift` | `SerialCalls`, `OwnChangeWindow`, shared by both network configuration services |
 | `Services/FilterConfiguration/` | `FilterConfigurationServiceProtocol`, `FilterConfigurationService` (`NEFilterManager`, macOS; [ADR 0026](adr/0026-filter-configuration.md)) |
-| `Services/DNSProxyConfiguration/` | `DNSProxyConfigurationServiceProtocol`, `DNSProxyConfigurationService` (`NEDNSProxyManager`, macOS; [ADR 0032](adr/0032-dns-proxy-lifecycle.md) D2) |
+| `Services/DNSProxyConfiguration/` | `DNSProxyConfigurationServiceProtocol`, `DNSProxyConfigurationService` (`NEDNSProxyManager`, macOS; saves the policy document in `providerConfiguration`; [ADR 0032](adr/0032-dns-proxy-lifecycle.md) D2, [ADR 0033](adr/0033-dns-domain-policy.md) D6) |
 | `Services/DecisionEvents/` | `DecisionEventServiceProtocol`, `DecisionEventService` ([ADR 0024](adr/0024-decision-explanations.md)) |
 | `Mocks/` | `DemoDecisionEventSource`, `DemoFilterPolicy`, `MockConfigurationService`, `MockDecisionEventService`, `MockFilterConfigurationService`, `MockLogReaderService`, `MockSystemExtensionService`, `MockTelemetryService` |
 | `Logger/` | Log reading and viewer parts: `Models/` (`LogEntry`, `LogDateRange`), `Service/` (`LogReaderService`, `LogEntryParser`, `LogReaderError`), `UI/` (rows, filter bars, unavailable view). See the [Logger README](../Source/Shared/Logger/README.md) |
@@ -84,7 +84,7 @@ Platform-specific extensions only. Before you add code here, check whether `Sour
 
 ## `Extensions/` and `Services/`
 
-The embedded components ([ADR 0005](adr/0005-extension-shells.md)). Each one is a shell that refuses to work until its phase adds real logic. NetworkFilter (content filter, [ADR 0027](adr/0027-content-filter-provider.md)) and DNSProxy (pass-through DNS proxy, [ADR 0032](adr/0032-dns-proxy-lifecycle.md)) already have it.
+The embedded components ([ADR 0005](adr/0005-extension-shells.md)). Each one is a shell that refuses to work until its phase adds real logic. NetworkFilter (content filter, [ADR 0027](adr/0027-content-filter-provider.md)) and DNSProxy (DNS proxy with domain policy, [ADR 0032](adr/0032-dns-proxy-lifecycle.md), [ADR 0033](adr/0033-dns-domain-policy.md)) already have it.
 
 | Folder | Target | Kind | Platforms |
 |---|---|---|---|
@@ -106,12 +106,12 @@ The embedded components ([ADR 0005](adr/0005-extension-shells.md)). Each one is 
 | `WardAxisCore` | `WardAxisCore` (`Schema/`, `Event/`, `Identity/`, `Sources/`), `WardAxisCoreSynthetic` | `WardAxisCoreTests` (fixtures in `Fixtures/`) |
 | `WardAxisPolicy` | `WardAxisPolicy`, `WardAxisPolicyTestSupport` | `WardAxisPolicyTests` (fixtures in `Fixtures/`) |
 | `WardAxisFilter` | `WardAxisFilter` | `WardAxisFilterTests` |
-| `WardAxisDNS` | `WardAxisDNS` | `WardAxisDNSTests` (seeded fuzz pass) |
+| `WardAxisDNS` | `WardAxisDNS`, `WardAxisDNSPolicy` | `WardAxisDNSTests` (seeded fuzz pass), `WardAxisDNSPolicyTests` |
 | `WardAxisTelemetry` | `WardAxisTelemetry` | `WardAxisTelemetryTests` |
 | `WardAxisManagement` | `WardAxisManagement` (`Endpoint/`, `Feed/`, `Identity/`, `SecureStorage/`), `WardAxisManagementTestSupport` | `WardAxisManagementTests` |
 | `WardAxisManagementAPI` | `WardAxisAPIClient`, `WardAxisAPIServer`, `WardAxisAPIContract`, `WardAxisAPIFixtures`; `scripts/lint-openapi.sh` | `WardAxisAPITests` |
 
-The app target links `WardAxisTelemetry`, `WardAxisManagement`, `WardAxisPolicy` and `WardAxisFilter` (for the vendor configuration key). The `NetworkFilter` target links `WardAxisFilter`, `WardAxisPolicy`, `WardAxisCore` and `WardAxisTelemetry`. The `DNSProxy` target links `WardAxisDNS` and `WardAxisTelemetry` ([ADR 0032](adr/0032-dns-proxy-lifecycle.md)); `PacketTunnel` (NET-025) will link `WardAxisDNS` too. `WardAxisCoreSynthetic`, `WardAxisPolicyTestSupport`, `WardAxisManagementTestSupport` and `WardAxisAPIFixtures` are for test targets only. See [ARCHITECTURE.md](ARCHITECTURE.md#packages).
+The app target links `WardAxisTelemetry`, `WardAxisManagement`, `WardAxisPolicy` (also for the provider policy key) and `WardAxisFilter`. The `NetworkFilter` target links `WardAxisFilter`, `WardAxisPolicy`, `WardAxisCore` and `WardAxisTelemetry`. The `DNSProxy` target links `WardAxisDNS`, `WardAxisDNSPolicy`, `WardAxisPolicy`, `WardAxisFilter`, `WardAxisCore` and `WardAxisTelemetry` ([ADR 0032](adr/0032-dns-proxy-lifecycle.md), [ADR 0033](adr/0033-dns-domain-policy.md) D7); `PacketTunnel` (NET-025) will link `WardAxisDNS` too. `WardAxisCoreSynthetic`, `WardAxisPolicyTestSupport`, `WardAxisManagementTestSupport` and `WardAxisAPIFixtures` are for test targets only. See [ARCHITECTURE.md](ARCHITECTURE.md#packages).
 
 ---
 

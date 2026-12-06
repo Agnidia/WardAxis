@@ -601,6 +601,158 @@ struct DNSProxyViewModelTests {
         await monitor.value
     }
     
+    // MARK: - Policy at load
+    
+    private nonisolated static let policyDocument = Data("policy".utf8)
+    
+    /// Runs the monitor until its first read is done and the policy save that follows it has settled.
+    private func monitorOnce(_ viewModel: DNSProxyViewModel, _ configuration: MockDNSProxyConfigurationService) async {
+        let monitor = Task { await viewModel.monitorConfiguration() }
+        while configuration.observerCount == 0 || (viewModel.configurationState == nil && viewModel.configurationReadError == nil) {
+            await Task.yield()
+        }
+        for _ in 0..<20 {
+            await Task.yield()
+        }
+        while viewModel.routingStatus == .inProgress {
+            await Task.yield()
+        }
+        monitor.cancel()
+        await monitor.value
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `At load an enabled proxy takes up a changed policy without a toggle`() async {
+        let document = Self.policyDocument
+        let configuration = MockDNSProxyConfigurationService(stored: .saved(Self.own))
+        configuration.policyDocument = document
+        let viewModel = DNSProxyViewModel(service: MockSystemExtensionService(), configurationService: configuration)
+        
+        await monitorOnce(viewModel, configuration)
+        
+        #expect(configuration.savedPolicies == [document])
+        #expect(configuration.savedValues.isEmpty)
+        #expect(viewModel.routingStatus == .idle)
+        #expect(viewModel.configurationState == .saved(DNSProxyConfiguration(
+            providerBundleIdentifier: MockDNSProxyConfigurationService.providerIdentifier,
+            isEnabled: true,
+            policyDocument: document
+        )))
+    }
+    
+    @Test(.timeLimit(.minutes(1)), arguments: [
+        DNSProxyConfigurationState.notConfigured,
+        .foreign,
+        .saved(DNSProxyConfiguration(providerBundleIdentifier: MockDNSProxyConfigurationService.providerIdentifier, isEnabled: false)),
+        .saved(DNSProxyConfiguration(providerBundleIdentifier: MockDNSProxyConfigurationService.providerIdentifier, isEnabled: true, policyDocument: Self.policyDocument))
+    ])
+    func `At load a policy is never saved into a proxy that is off, foreign, absent or current`(stored: DNSProxyConfigurationState) async {
+        let configuration = MockDNSProxyConfigurationService(stored: stored)
+        configuration.policyDocument = Self.policyDocument
+        let viewModel = DNSProxyViewModel(service: MockSystemExtensionService(), configurationService: configuration)
+        
+        await monitorOnce(viewModel, configuration)
+        
+        #expect(configuration.savedPolicies.isEmpty)
+        #expect(configuration.savedValues.isEmpty)
+        #expect(viewModel.configurationState == stored)
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `At load a proxy that is on with no policy to save is left alone`() async {
+        let configuration = MockDNSProxyConfigurationService(stored: .saved(Self.own))
+        let viewModel = DNSProxyViewModel(service: MockSystemExtensionService(), configurationService: configuration)
+        
+        await monitorOnce(viewModel, configuration)
+        
+        #expect(configuration.savedPolicies.isEmpty)
+        #expect(viewModel.configurationState == .saved(Self.own))
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `At load a policy that was removed from the app is removed from the saved proxy`() async {
+        let saved = DNSProxyConfiguration(
+            providerBundleIdentifier: MockDNSProxyConfigurationService.providerIdentifier,
+            isEnabled: true,
+            policyDocument: Self.policyDocument
+        )
+        let configuration = MockDNSProxyConfigurationService(stored: .saved(saved))
+        let viewModel = DNSProxyViewModel(service: MockSystemExtensionService(), configurationService: configuration)
+        
+        await monitorOnce(viewModel, configuration)
+        
+        #expect(configuration.savedPolicies == [nil])
+        #expect(viewModel.configurationState == .saved(Self.own))
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `A failed policy save shows a remedy and keeps the read state`() async {
+        let configuration = MockDNSProxyConfigurationService(stored: .saved(Self.own))
+        configuration.policyDocument = Self.policyDocument
+        configuration.saveError = .configurationInvalid
+        let viewModel = DNSProxyViewModel(service: MockSystemExtensionService(), configurationService: configuration)
+        
+        await monitorOnce(viewModel, configuration)
+        
+        #expect(viewModel.routingStatus == .failed(.configurationInvalid))
+        #expect(viewModel.configurationState == .saved(Self.own))
+        #expect(viewModel.routingFailureText != nil)
+        #expect(configuration.savedPolicies.isEmpty)
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `A configuration that cannot be read gets no policy save`() async {
+        let configuration = MockDNSProxyConfigurationService(stored: .saved(Self.own))
+        configuration.policyDocument = Self.policyDocument
+        configuration.loadError = .invalidIdentifier
+        let viewModel = DNSProxyViewModel(service: MockSystemExtensionService(), configurationService: configuration)
+        
+        await monitorOnce(viewModel, configuration)
+        
+        #expect(viewModel.configurationState == nil)
+        #expect(configuration.savedPolicies.isEmpty)
+        #expect(configuration.stored == .saved(Self.own))
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `A change made outside the app is read and saves no policy`() async {
+        let configuration = MockDNSProxyConfigurationService(stored: .notConfigured)
+        configuration.policyDocument = Self.policyDocument
+        let viewModel = DNSProxyViewModel(service: MockSystemExtensionService(), configurationService: configuration)
+        let monitor = Task { await viewModel.monitorConfiguration() }
+        while viewModel.configurationState == nil || configuration.observerCount == 0 {
+            await Task.yield()
+        }
+        
+        configuration.emitChange(.saved(Self.own))
+        while viewModel.configurationState != .saved(Self.own) {
+            await Task.yield()
+        }
+        for _ in 0..<20 {
+            await Task.yield()
+        }
+        
+        monitor.cancel()
+        await monitor.value
+        #expect(configuration.savedPolicies.isEmpty)
+        #expect(configuration.stored == .saved(Self.own))
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `The policy save never enables a disabled proxy or touches a foreign one`() async {
+        let configuration = MockDNSProxyConfigurationService(stored: .saved(Self.ownOff))
+        configuration.policyDocument = Self.policyDocument
+        let viewModel = DNSProxyViewModel(service: MockSystemExtensionService(), configurationService: configuration)
+        
+        await monitorOnce(viewModel, configuration)
+        configuration.stored = .foreign
+        await monitorOnce(DNSProxyViewModel(service: MockSystemExtensionService(), configurationService: configuration), configuration)
+        
+        #expect(configuration.savedPolicies.isEmpty)
+        #expect(configuration.savedValues.isEmpty)
+        #expect(configuration.stored == .foreign)
+    }
+    
     @Test
     func `A failed read clears the state and shows a remedy, and a good read clears the remedy`() async {
         let configuration = MockDNSProxyConfigurationService(stored: .saved(Self.own))
@@ -849,6 +1001,10 @@ private final class LoggingConfigurationService: DNSProxyConfigurationServicePro
     
     func setEnabled(_ isEnabled: Bool) async throws(DNSProxyConfigurationError) -> DNSProxyConfigurationState {
         try await inner.setEnabled(isEnabled)
+    }
+    
+    func savePolicy() async throws(DNSProxyConfigurationError) -> DNSProxyConfigurationState {
+        try await inner.savePolicy()
     }
     
     func remove() async throws(DNSProxyConfigurationError) {

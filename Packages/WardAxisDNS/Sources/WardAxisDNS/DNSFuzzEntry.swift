@@ -17,7 +17,7 @@ public enum DNSFuzzEntry {
         }
         return parse([UInt8](data))
     }
-
+    
     public static func parse(_ bytes: [UInt8]) -> Result<DNSMessage, DNSParseError> {
         Result { () throws(DNSParseError) in try DNSMessage(wire: bytes) }
     }

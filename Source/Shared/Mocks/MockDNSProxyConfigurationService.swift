@@ -19,12 +19,15 @@ final class MockDNSProxyConfigurationService: DNSProxyConfigurationServiceProtoc
     var loadError: DNSProxyConfigurationError?
     var saveError: DNSProxyConfigurationError?
     var removeError: DNSProxyConfigurationError?
+    /// The document ``savePolicy()`` saves, as the live service holds it.
+    var policyDocument: Data?
     /// `true` holds each save until ``releaseSave()``, as the macOS allow prompt does.
     var holdsSaves = false
     
     private(set) var loadCount = 0
     private(set) var savedValues: [Bool] = []
     private(set) var removeCount = 0
+    private(set) var savedPolicies: [Data?] = []
     private var continuations: [AsyncStream<Void>.Continuation] = []
     private var heldSave: CheckedContinuation<Void, Never>?
     
@@ -54,9 +57,21 @@ final class MockDNSProxyConfigurationService: DNSProxyConfigurationServiceProtoc
             return stored
         case .notConfigured, .saved:
             savedValues.append(isEnabled)
-            stored = .saved(DNSProxyConfiguration(providerBundleIdentifier: Self.providerIdentifier, isEnabled: isEnabled))
+            stored = .saved(DNSProxyConfiguration(providerBundleIdentifier: Self.providerIdentifier, isEnabled: isEnabled, policyDocument: policyDocument))
             return stored
         }
+    }
+    
+    func savePolicy() async throws(DNSProxyConfigurationError) -> DNSProxyConfigurationState {
+        if let saveError {
+            throw saveError
+        }
+        guard let configuration = DNSProxyConfigurationService.policyUpdate(of: stored, policyDocument: policyDocument) else {
+            return stored
+        }
+        savedPolicies.append(policyDocument)
+        stored = .saved(configuration)
+        return stored
     }
     
     func remove() async throws(DNSProxyConfigurationError) {

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Guides the system extension and filter configuration checks in the macOS test VM
-# (docs/TEST-DEVICES.md, steps 4 to 10, with the curl and live update checks of step 8 and the DNS checks of step 10). For each step it says what to do in the app or
+# (docs/TEST-DEVICES.md, steps 4 to 10, with the curl and live update checks of step 8 and the DNS checks and domain policy of step 10). For each step it says what to do in the app or
 # System Settings, waits for Return, then checks what it can read from the shell and
 # asks about the rest. Ends with a summary; exits 1 when any step failed.
 # Runs inside the VM after install-build.sh, from the folder that holds the other
@@ -101,6 +101,47 @@ first_resolver() {
 # lookup_answers [dig options]: true when dig gets an IPv4 answer for example.com.
 lookup_answers() {
     grep -qE '^[0-9.]+$' <<<"$(dig "$@" +time=5 +tries=1 +short example.com A 2>/dev/null)"
+}
+
+# DENIED_NAME is the name the demo policy denies. `.test` is reserved, so every real resolver
+# answers NXDOMAIN for it: the status alone cannot tell the proxy's answer from the resolver's.
+# What can: the resolver's NXDOMAIN carries the root zone's SOA in the authority section, and
+# the proxy's carries none and adds the Extended DNS Error 15 (Blocked) option (ADR 0033 D4).
+readonly DENIED_NAME="blocked.wardaxis.test"
+
+# denied_reply [dig options]: the header and OPT lines dig reads for the denied name.
+denied_reply() {
+    dig "$@" +time=5 +tries=1 +noall +comments "$DENIED_NAME" A 2>/dev/null
+}
+
+# reply_status, reply_authority: the response status and the authority record count in a denied_reply.
+reply_status() { sed -n 's/.*status: \([A-Z]*\).*/\1/p' <<<"$1" | head -1; }
+reply_authority() { sed -n 's/.*AUTHORITY: \([0-9]*\).*/\1/p' <<<"$1" | head -1; }
+
+# reply_is_forwarded reply: NXDOMAIN with the resolver's SOA, so the query reached the resolver.
+reply_is_forwarded() {
+    [[ "$(reply_status "$1")" == NXDOMAIN && "$(reply_authority "$1")" == 1 ]]
+}
+
+# reply_is_blocked reply: NXDOMAIN with no authority record and EDE 15 (`EDE: 15` in dig 9.18 and
+# later, `OPT=15` in older ones), so the proxy answered itself.
+reply_is_blocked() {
+    [[ "$(reply_status "$1")" == NXDOMAIN && "$(reply_authority "$1")" == 0 ]] && grep -qE 'EDE: 15|OPT=15' <<<"$1"
+}
+
+# wait_for_block [dig options]: true when the denied name is answered by the proxy within about 15
+# seconds, which covers the provider taking up a policy that the app saved just before.
+wait_for_block() {
+    for _ in {1..15}; do
+        reply_is_blocked "$(denied_reply "$@")" && return 0
+        sleep 1
+    done
+    return 1
+}
+
+# summarize_reply reply: a one-line description for a failed check.
+summarize_reply() {
+    printf 'status %s, authority %s' "$(reply_status "$1")" "$(reply_authority "$1")"
 }
 
 # expect "title" args...: runs check-state.sh with expectations.
@@ -247,6 +288,48 @@ if step "Turn on DNS protection" "WardAxis -> DNS Protection: Turn On DNS Protec
         record "FAIL" "malformed query dropped (no resolver in scutil --dns)"
     fi
     confirm "Does System Settings -> Network -> Filters & Proxies list the WardAxis DNS proxy as enabled?" "DNS proxy listed"
+    # Domain policy (ADR 0033): the app saves the demo deny policy into the DNS proxy
+    # configuration, and the running provider takes it up without a restart. The denied
+    # name is NXDOMAIN at every real resolver, so the checks read what only the proxy writes.
+    before="$(denied_reply)"
+    if reply_is_forwarded "$before"; then
+        record "pass" "denied name is forwarded before the policy (resolver NXDOMAIN with its SOA)"
+    else
+        record "FAIL" "denied name is forwarded before the policy ($(summarize_reply "$before"))"
+    fi
+    dns_pid_before="$(dns_provider_pid)"
+    relaunch_with_demo_policy
+    printf 'Open DNS Protection and wait until Routing reads On, then press Return.\n'
+    read -r
+    if wait_for_block; then
+        record "pass" "denied name answered by the proxy: NXDOMAIN, no authority record, EDE 15"
+    else
+        record "FAIL" "denied name answered by the proxy ($(summarize_reply "$(denied_reply)"))"
+    fi
+    if wait_for_block +tcp; then
+        record "pass" "denied name answered by the proxy over TCP: NXDOMAIN, no authority record, EDE 15"
+    else
+        record "FAIL" "denied name answered by the proxy over TCP ($(summarize_reply "$(denied_reply +tcp)"))"
+    fi
+    if lookup_answers && lookup_answers +tcp; then
+        record "pass" "other names still answer"
+    else
+        record "FAIL" "other names still answer"
+    fi
+    blocked_lines="$(log show --last 10m --style compact \
+        --predicate "subsystem BEGINSWITH \"$(bundle_id_of "$WARDAXIS_DEST")\" AND category == \"dns\"" 2>/dev/null \
+        | grep -c 'DNS query blocked' || true)"
+    if [[ "$blocked_lines" -gt 0 ]]; then
+        record "pass" "DNS log carries the fixed 'DNS query blocked' line"
+    else
+        record "FAIL" "DNS log carries the fixed 'DNS query blocked' line"
+    fi
+    dns_pid_after="$(dns_provider_pid)"
+    if [[ -n "$dns_pid_before" && "$dns_pid_before" == "$dns_pid_after" ]]; then
+        record "pass" "DNS provider took up the policy without a restart (pid $dns_pid_after)"
+    else
+        record "FAIL" "DNS provider took up the policy without a restart (pid ${dns_pid_before:-none} -> ${dns_pid_after:-none})"
+    fi
 fi
 
 if step "Turn off DNS protection" "WardAxis -> DNS Protection: Turn Off DNS Protection. Approve the removal if macOS asks."; then

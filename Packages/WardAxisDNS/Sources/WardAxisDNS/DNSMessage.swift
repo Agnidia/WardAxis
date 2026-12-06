@@ -8,11 +8,11 @@
 /// A record type (RFC 1035 §3.2.2). Unknown values are kept, not refused.
 public struct DNSRecordType: RawRepresentable, Hashable, Sendable {
     public let rawValue: UInt16
-
+    
     public init(rawValue: UInt16) {
         self.rawValue = rawValue
     }
-
+    
     public static let a = DNSRecordType(rawValue: 1)
     public static let ns = DNSRecordType(rawValue: 2)
     public static let cname = DNSRecordType(rawValue: 5)
@@ -31,11 +31,11 @@ public struct DNSRecordType: RawRepresentable, Hashable, Sendable {
 /// size (RFC 6891), so the raw value stays available.
 public struct DNSRecordClass: RawRepresentable, Hashable, Sendable {
     public let rawValue: UInt16
-
+    
     public init(rawValue: UInt16) {
         self.rawValue = rawValue
     }
-
+    
     public static let internet = DNSRecordClass(rawValue: 1)
     public static let any = DNSRecordClass(rawValue: 255)
 }
@@ -55,7 +55,7 @@ public struct DNSHeader: Sendable, Equatable {
     public var checkingDisabled: Bool
     /// The 4-bit response code; an EDNS extension is not merged in.
     public var responseCode: UInt8
-
+    
     public init(
         id: UInt16,
         isResponse: Bool,
@@ -86,7 +86,7 @@ public struct DNSQuestion: Sendable, Equatable {
     public var name: DNSName
     public var type: DNSRecordType
     public var recordClass: DNSRecordClass
-
+    
     public init(name: DNSName, type: DNSRecordType, recordClass: DNSRecordClass) {
         self.name = name
         self.type = type
@@ -118,7 +118,7 @@ public struct DNSResourceRecord: Sendable, Equatable {
     public var recordClass: DNSRecordClass
     public var ttl: UInt32
     public var data: DNSRecordData
-
+    
     public init(name: DNSName, type: DNSRecordType, recordClass: DNSRecordClass, ttl: UInt32, data: DNSRecordData) {
         self.name = name
         self.type = type
@@ -145,12 +145,12 @@ public struct DNSMessage: Sendable, Equatable {
     public let answers: [DNSResourceRecord]
     public let authorities: [DNSResourceRecord]
     public let additionals: [DNSResourceRecord]
-
+    
     /// The EDNS OPT pseudo-record, which only the additional section can hold.
     public var opt: DNSResourceRecord? {
         additionals.first { $0.type == .opt }
     }
-
+    
     public init(wire bytes: [UInt8]) throws(DNSParseError) {
         guard !bytes.isEmpty else {
             throw .empty
@@ -161,7 +161,7 @@ public struct DNSMessage: Sendable, Equatable {
         guard bytes.count >= DNSLimits.headerLength else {
             throw .truncated
         }
-
+        
         var reader = DNSWireReader(bytes)
         let id = try reader.readUInt16()
         let flags = try reader.readUInt16()
@@ -169,7 +169,7 @@ public struct DNSMessage: Sendable, Equatable {
         let answerCount = try Int(reader.readUInt16())
         let authorityCount = try Int(reader.readUInt16())
         let additionalCount = try Int(reader.readUInt16())
-
+        
         guard questionCount <= DNSLimits.maximumQuestionCount else {
             throw .tooManyQuestions
         }
@@ -182,7 +182,7 @@ public struct DNSMessage: Sendable, Equatable {
         guard minimumLength <= reader.remaining else {
             throw .countExceedsLength
         }
-
+        
         var question: DNSQuestion?
         if questionCount == 1 {
             let name = try DNSName.read(from: &reader)
@@ -194,16 +194,16 @@ public struct DNSMessage: Sendable, Equatable {
             let recordClass = try DNSRecordClass(rawValue: reader.readUInt16())
             question = DNSQuestion(name: name, type: type, recordClass: recordClass)
         }
-
+        
         var sawOPT = false
         let answers = try Self.readRecords(count: answerCount, section: .answer, reader: &reader, sawOPT: &sawOPT)
         let authorities = try Self.readRecords(count: authorityCount, section: .authority, reader: &reader, sawOPT: &sawOPT)
         let additionals = try Self.readRecords(count: additionalCount, section: .additional, reader: &reader, sawOPT: &sawOPT)
-
+        
         guard reader.remaining == 0 else {
             throw .trailingBytes
         }
-
+        
         header = DNSHeader(
             id: id,
             isResponse: flags & 0x8000 != 0,
@@ -229,7 +229,7 @@ private extension DNSMessage {
         case authority
         case additional
     }
-
+    
     static func readRecords(
         count: Int,
         section: Section,
@@ -247,7 +247,7 @@ private extension DNSMessage {
             guard length <= reader.remaining else {
                 throw .truncated
             }
-
+            
             if type == .opt {
                 guard section == .additional, name.isRoot else {
                     throw .misplacedOPT
@@ -257,13 +257,13 @@ private extension DNSMessage {
                 }
                 sawOPT = true
             }
-
+            
             let data = try readData(type: type, length: length, reader: &reader)
             records.append(DNSResourceRecord(name: name, type: type, recordClass: recordClass, ttl: ttl, data: data))
         }
         return records
     }
-
+    
     static func readData(type: DNSRecordType, length: Int, reader: inout DNSWireReader) throws(DNSParseError) -> DNSRecordData {
         switch type {
         case .a:

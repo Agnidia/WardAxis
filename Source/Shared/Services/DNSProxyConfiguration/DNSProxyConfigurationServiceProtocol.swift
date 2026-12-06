@@ -13,6 +13,9 @@ struct DNSProxyConfiguration: Equatable, Sendable {
     var providerBundleIdentifier: String
     /// When `true`, macOS sends the DNS queries of every app to the provider.
     var isEnabled: Bool
+    /// The policy document the provider starts with; `nil` starts it on its audit
+    /// baseline (ADR 0033).
+    var policyDocument: Data?
 }
 
 /// The saved configuration as macOS reports it.
@@ -76,6 +79,11 @@ protocol DNSProxyConfigurationServiceProtocol: Sendable {
     /// when none exists; disabling when none exists saves nothing. Throws
     /// ``DNSProxyConfigurationError/foreignConfiguration`` instead of changing a foreign one.
     func setEnabled(_ isEnabled: Bool) async throws(DNSProxyConfigurationError) -> DNSProxyConfigurationState
+    
+    /// Saves the app's policy document into its own enabled configuration when the saved
+    /// one differs, so a running provider takes it up without a restart (ADR 0033).
+    /// Never enables, and never changes a disabled or foreign configuration.
+    func savePolicy() async throws(DNSProxyConfigurationError) -> DNSProxyConfigurationState
     
     /// Removes the saved configuration, foreign or not. Succeeds when none exists.
     func remove() async throws(DNSProxyConfigurationError)

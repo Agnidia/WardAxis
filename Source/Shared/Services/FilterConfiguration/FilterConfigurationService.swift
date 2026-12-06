@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import WardAxisFilter
+import WardAxisPolicy
 import WardAxisTelemetry
 #if os(macOS)
 import NetworkExtension
@@ -38,11 +38,6 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
         let name = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
             ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
         displayName = name.map { String($0.prefix(Self.maxDisplayNameLength)) }
-    }
-    
-    /// The provider reads only ``FilterVendorConfiguration/policyKey``; no other key is saved.
-    nonisolated static func vendorConfiguration(policyDocument: Data?) -> [String: Any]? {
-        policyDocument.map { [FilterVendorConfiguration.policyKey: $0] }
     }
     
     /// The configuration ``savePolicy()`` saves; `nil` when it must save nothing.
@@ -173,7 +168,7 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
         provider.filterDataProviderBundleIdentifier = configuration.providerBundleIdentifier
         provider.filterSockets = configuration.filterSockets
         provider.filterPackets = configuration.filterPackets
-        provider.vendorConfiguration = Self.vendorConfiguration(policyDocument: configuration.policyDocument)
+        provider.vendorConfiguration = ProviderPolicyConfiguration.dictionary(for: configuration.policyDocument)
         manager.providerConfiguration = provider
         manager.localizedDescription = displayName
         manager.isEnabled = configuration.isEnabled
@@ -190,7 +185,7 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
             isEnabled: manager.isEnabled,
             filterSockets: provider.filterSockets,
             filterPackets: provider.filterPackets,
-            policyDocument: provider.vendorConfiguration?[FilterVendorConfiguration.policyKey] as? Data
+            policyDocument: ProviderPolicyDocument(providerConfiguration: provider.vendorConfiguration).data
         )
     }
     

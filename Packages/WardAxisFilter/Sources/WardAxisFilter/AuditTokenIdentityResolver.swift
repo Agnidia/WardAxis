@@ -18,12 +18,12 @@ public struct ResolvedCode: Sendable {
     /// Whether the running code is still validly signed; called on every cache hit, so
     /// it must be cheap and must not read the code from disk.
     public let isStillValid: @Sendable () -> Bool
-
+    
     public init(identity: ApplicationIdentity?, isStillValid: @escaping @Sendable () -> Bool) {
         self.identity = identity
         self.isStillValid = isStillValid
     }
-
+    
     public static let unresolved = ResolvedCode(identity: nil, isStillValid: { false })
 }
 
@@ -37,31 +37,31 @@ public struct ResolvedCode: Sendable {
 /// entry first.
 public final class AuditTokenIdentityResolver: Sendable {
     public typealias Lookup = @Sendable (Data) -> ResolvedCode
-
+    
     /// The size of `audit_token_t`: eight 32-bit words.
     public static let auditTokenSize = 32
     /// Room for the processes of a busy Mac, at a bounded memory cost.
     public static let defaultCapacity = 256
-
+    
     private struct Cache: ~Copyable {
         var entries: [Data: ResolvedCode] = [:]
         /// Insertion order; `next` is the oldest slot once the ring is full.
         var order: [Data?]
         var next = 0
     }
-
+    
     /// The most tokens the cache holds; at least 1.
     public let capacity: Int
     private let lookup: Lookup
     private let cache: Mutex<Cache>
-
+    
     /// The capacity is clamped to at least 1.
     public init(capacity: Int = defaultCapacity, lookup: @escaping Lookup) {
         self.capacity = max(1, capacity)
         self.lookup = lookup
         cache = Mutex(Cache(order: [Data?](repeating: nil, count: self.capacity)))
     }
-
+    
     /// A token that is missing or not exactly ``auditTokenSize`` bytes is an
     /// unknown application, never a match (ADR 0016 D3).
     public func application(auditToken: Data?) -> FlowApplication {
@@ -88,12 +88,12 @@ public final class AuditTokenIdentityResolver: Sendable {
         }
         return FlowApplication(resolved: resolved.identity)
     }
-
+    
     /// The number of cached tokens; for tests and diagnostics.
     public var count: Int {
         cache.withLock { $0.entries.count }
     }
-
+    
     /// The validity check runs outside the lock. A process that lost its valid signature
     /// never regains trust under the same token, so its entry is replaced by unknown.
     private func revalidated(_ cached: ResolvedCode, key: Data) -> FlowApplication {
@@ -134,7 +134,7 @@ enum CodeSignatureLookup {
         let handle = CodeHandle(code)
         return ResolvedCode(identity: identity) { handle.isDynamicallyValid }
     }
-
+    
     /// The identity comes from the signature on disk, and is used only when its cdhash
     /// is the one the kernel holds for the running process, so a file swapped after
     /// launch cannot lend the process another identity. The one validity check then
@@ -169,13 +169,13 @@ enum CodeSignatureLookup {
         }
         return identity.map { (code, $0) }
     }
-
+    
     /// A dynamic `SecCode` is accepted where `SecStaticCode` is declared; with
     /// `kSecCSDynamicInformation` the answer is the kernel's, not the file's.
     private static func runningCDHash(_ code: SecCode) -> Data? {
         signingInformation(unsafeBitCast(code, to: SecStaticCode.self), flags: kSecCSDynamicInformation)?[kSecCodeInfoUnique as String] as? Data
     }
-
+    
     private static func signingInformation(_ code: SecStaticCode, flags: UInt32) -> [String: Any]? {
         var information: CFDictionary?
         guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: flags), &information) == errSecSuccess else {
@@ -183,7 +183,7 @@ enum CodeSignatureLookup {
         }
         return information as? [String: Any]
     }
-
+    
     private static func isValid(_ code: SecCode, satisfying requirements: [SignatureClaims.Requirement]) -> Bool {
         var compiled: SecRequirement?
         if !requirements.isEmpty {
@@ -204,11 +204,11 @@ enum CodeSignatureLookup {
 /// Security framework allows its use from any thread; nothing here mutates it.
 private final class CodeHandle: @unchecked Sendable {
     private let code: SecCode
-
+    
     init(_ code: SecCode) {
         self.code = code
     }
-
+    
     /// The kernel's current `CS_VALID` bit for the process; it reads no code from disk.
     /// The kernel clears it when the process maps a page that fails its signature.
     var isDynamicallyValid: Bool {

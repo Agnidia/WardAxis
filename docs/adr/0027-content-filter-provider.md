@@ -6,6 +6,8 @@ Accepted on 2026-12-04 (NET-003, #24). Amends [ADR 0005](0005-extension-shells.m
 
 Amended on 2026-12-04 (#25): the provider also applies each configuration change while it runs. See [ADR 0028](0028-filter-policy-updates.md).
 
+Amended on 2026-12-06 (#30): `FilterPolicyLoader` and `FilterVendorConfiguration` moved to `WardAxisPolicy` as `ProviderPolicyLoader` and `ProviderPolicyConfiguration`, read through `ProviderPolicyDocument`; the DNS proxy shares them. See [ADR 0033](0033-dns-domain-policy.md) D6.
+
 ## Context
 
 The NetworkFilter shell refused `startFilter`, so macOS routed no flow to it (ADR 0005 D2). NET-003 replaces the shell with the provider: it decides each new flow against a local snapshot.

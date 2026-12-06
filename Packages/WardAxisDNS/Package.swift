@@ -6,20 +6,41 @@ let package = Package(
     name: "WardAxisDNS",
     platforms: [.macOS(.v26), .iOS(.v26), .tvOS(.v26)],
     products: [
-        .library(name: "WardAxisDNS", targets: ["WardAxisDNS"])
+        .library(name: "WardAxisDNS", targets: ["WardAxisDNS"]),
+        // The domain policy decision of the DNS proxy. Kept out of `WardAxisDNS` so the
+        // parser stays dependency-free.
+        .library(name: "WardAxisDNSPolicy", targets: ["WardAxisDNSPolicy"])
     ],
     dependencies: [
-        .package(path: "../WardAxisCore")
+        .package(path: "../WardAxisCore"),
+        .package(path: "../WardAxisPolicy")
     ],
     targets: [
         // No dependencies: the parser sits on a trust boundary and stays small enough to fuzz and audit.
         .target(name: "WardAxisDNS"),
+        .target(
+            name: "WardAxisDNSPolicy",
+            dependencies: [
+                "WardAxisDNS",
+                // No platform code: the application arrives resolved, so the tvOS tunnel reuses this target.
+                .product(name: "WardAxisPolicy", package: "WardAxisPolicy")
+            ]
+        ),
         .testTarget(
             name: "WardAxisDNSTests",
             dependencies: [
                 "WardAxisDNS",
                 // SeededGenerator: one SplitMix64 for every seeded property test.
                 .product(name: "WardAxisCoreSynthetic", package: "WardAxisCore")
+            ]
+        ),
+        .testTarget(
+            name: "WardAxisDNSPolicyTests",
+            dependencies: [
+                "WardAxisDNSPolicy",
+                "WardAxisDNS",
+                .product(name: "WardAxisCore", package: "WardAxisCore"),
+                .product(name: "WardAxisPolicy", package: "WardAxisPolicy")
             ]
         )
     ],

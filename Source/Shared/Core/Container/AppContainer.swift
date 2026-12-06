@@ -102,24 +102,26 @@ final class AppContainer {
     
     /// The real services; only the configuration feed differs between callers.
     private static func live(configurationService: any ConfigurationServiceProtocol) -> AppContainer {
-        AppContainer(
+        let policyDocument = providerPolicyDocument
+        return AppContainer(
             alertManager: AlertManager(),
             logReaderService: LogReaderService(),
             hapticFeedback: HapticFeedbackService(),
             telemetry: TelemetryService(),
             configurationService: configurationService,
             systemExtensionService: SystemExtensionService(bundle: .main, component: .networkFilter),
-            filterConfigurationService: FilterConfigurationService(bundle: .main, policyDocument: filterPolicyDocument),
+            filterConfigurationService: FilterConfigurationService(bundle: .main, policyDocument: policyDocument),
             decisionEvents: DecisionEventService(source: liveDecisionSource),
             providerDiagnostics: ProviderDiagnosticsService(bundle: .main),
             dnsProxyExtensionService: SystemExtensionService(bundle: .main, component: .dnsProxy),
-            dnsProxyConfigurationService: DNSProxyConfigurationService(bundle: .main)
+            dnsProxyConfigurationService: DNSProxyConfigurationService(bundle: .main, policyDocument: policyDocument)
         )
     }
     
-    /// No policy delivery exists yet (NET-004), so the content filter starts on its audit
-    /// baseline. A DEBUG build launched with the demo argument saves the curl deny policy.
-    private static var filterPolicyDocument: Data? {
+    /// No policy delivery exists yet (NET-004), so the content filter and the DNS proxy
+    /// start on their audit baseline, and both take the same document (ADR 0033). A DEBUG
+    /// build launched with the demo argument saves the demo deny policy.
+    private static var providerPolicyDocument: Data? {
 #if DEBUG
         DemoFilterPolicy.document()
 #else

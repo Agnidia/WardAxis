@@ -21,7 +21,7 @@ public final class FlowDecider: Sendable {
     /// Holds the audit-only verdicts of ``store``; the caller drains it off the decision path.
     public let auditBuffer: AuditVerdictBuffer
     private let resolver: AuditTokenIdentityResolver
-
+    
     /// `resolver` turns each flow's audit token into its application; its cache lives as
     /// long as this decider.
     public init(resolver: AuditTokenIdentityResolver, auditBuffer: AuditVerdictBuffer = AuditVerdictBuffer()) {
@@ -29,7 +29,7 @@ public final class FlowDecider: Sendable {
         self.auditBuffer = auditBuffer
         store = PolicySnapshotStore(onAuditOnly: { auditBuffer.append($0) })
     }
-
+    
     /// Apply ``PolicyVerdict/appliedAction``; it is already `allow` in an audit policy.
     public func decide(_ observation: FilterFlowObservation) -> PolicyVerdict {
         let application = observation.isSocketFlow ? resolver.application(auditToken: observation.auditToken) : .unknown

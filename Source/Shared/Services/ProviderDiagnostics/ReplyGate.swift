@@ -13,15 +13,15 @@ import Synchronization
 /// a continuation would crash, so every path goes through ``finish(_:)``.
 final class ReplyGate: Sendable {
     typealias Reply = Result<Data, ProviderDiagnosticsError>
-
+    
     private enum State {
         case idle
         case waiting(CheckedContinuation<Reply, Never>)
         case finished(Reply)
     }
-
+    
     private let state = Mutex(State.idle)
-
+    
     /// Waits for the first ``finish(_:)``. Cancelling the awaiting task finishes the read as `timedOut`,
     /// so a cancelled read never waits for a peer that will not answer. The caller checks
     /// `Task.isCancelled` to tell it from a real timeout.
@@ -47,7 +47,7 @@ final class ReplyGate: Sendable {
             self.finish(.failure(.timedOut))
         }
     }
-
+    
     /// Records the first outcome and resumes a waiting caller. Later outcomes are ignored.
     func finish(_ reply: Reply) {
         let waiting = state.withLock { state -> CheckedContinuation<Reply, Never>? in

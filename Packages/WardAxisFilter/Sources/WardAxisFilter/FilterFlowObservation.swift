@@ -22,7 +22,7 @@ public struct FilterFlowObservation: Sendable, Hashable {
         /// A name endpoint: the text the process connected by, which may be an IP literal.
         case host(String, port: UInt16)
     }
-
+    
     /// Who opened the flow, as the system reports it.
     public enum Direction: Sendable, Hashable {
         /// The Mac connects out; the port that names the service is the remote one.
@@ -30,7 +30,7 @@ public struct FilterFlowObservation: Sendable, Hashable {
         /// A peer connects in; the port that names the service is the local one.
         case inbound
     }
-
+    
     /// `false` for a flow that is not a socket flow; every field is then `unknown`.
     public let isSocketFlow: Bool
     /// The name the process resolved, when the system knows one.
@@ -45,7 +45,7 @@ public struct FilterFlowObservation: Sendable, Hashable {
     public let socketProtocol: Int32?
     /// The audit token of the process that owns the socket; `nil` when not reported.
     public let auditToken: Data?
-
+    
     /// Every argument is the system's report, unvalidated; ``policyFlow(application:)``
     /// classifies each one.
     public init(
@@ -64,7 +64,7 @@ public struct FilterFlowObservation: Sendable, Hashable {
         self.socketProtocol = socketProtocol
         self.auditToken = auditToken
     }
-
+    
     private init() {
         isSocketFlow = false
         direction = nil
@@ -74,11 +74,11 @@ public struct FilterFlowObservation: Sendable, Hashable {
         socketProtocol = nil
         auditToken = nil
     }
-
+    
     /// A flow the provider cannot read: every field is `unknown`, so a deny rule
     /// applies and an allow rule never does.
     public static let unreadable = FilterFlowObservation()
-
+    
     /// The flow as the policy sees it. `application` comes from the audit token
     /// (``AuditTokenIdentityResolver``), as the provider resolves it.
     public func policyFlow(application: FlowApplication) -> PolicyFlow {
@@ -94,9 +94,9 @@ public struct FilterFlowObservation: Sendable, Hashable {
             port: port(transport: transport)
         )
     }
-
+    
     // MARK: - Private
-
+    
     /// The name source: the resolved name first, then a name endpoint. With none,
     /// the flow has no name (ADR 0017 D3), and host rules give `noMatch`.
     private var nameText: String? {
@@ -108,11 +108,11 @@ public struct FilterFlowObservation: Sendable, Hashable {
         }
         return nil
     }
-
+    
     private var host: Observed<FlowHost?> {
         nameText.map(FlowHost.observed(reportedName:)) ?? .known(nil)
     }
-
+    
     /// Socket bytes win, then an IP literal from the endpoint or the name. A name
     /// alone gives `unknown`, not "no address": the filter decides once, before the name
     /// may resolve into a denied network, so a network deny must still apply (ADR 0027 D3).
@@ -133,7 +133,7 @@ public struct FilterFlowObservation: Sendable, Hashable {
         }
         return .unknown
     }
-
+    
     /// Only protocols known to carry no ports are `.known(nil)`. Any other value,
     /// `0` included, is `unknown`, so it never escapes a transport or port deny.
     private var transport: Observed<TransportProtocol?> {
@@ -147,7 +147,7 @@ public struct FilterFlowObservation: Sendable, Hashable {
         default: .unknown
         }
     }
-
+    
     /// A transport with no ports, such as ICMP, has no port (ADR 0020). Otherwise the
     /// port is the service port: the remote one going out, the local one coming in, so
     /// a port rule names the same service in both directions (ADR 0027 D3).

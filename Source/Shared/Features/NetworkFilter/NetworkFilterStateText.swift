@@ -20,7 +20,7 @@ enum NetworkFilterStateText {
         case .uninstalling: L.NetworkFilter.stateUninstalling
         }
     }
-
+    
     static func filtering(_ state: FilterConfigurationState?) -> LocalizedStringKey {
         switch state {
         case nil: L.NetworkFilter.filteringStateUnknown

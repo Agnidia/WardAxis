@@ -5,7 +5,7 @@ import PackageDescription
 let package = Package(
     name: "WardAxisFilter",
     // The provider runs on macOS only; the other platforms build so the multiplatform
-    // app can share the vendor configuration key. The audit-token lookup is macOS only.
+    // app can link the package. The audit-token lookup is macOS only.
     platforms: [.macOS(.v26), .iOS(.v26), .tvOS(.v26)],
     products: [
         .library(name: "WardAxisFilter", targets: ["WardAxisFilter"])

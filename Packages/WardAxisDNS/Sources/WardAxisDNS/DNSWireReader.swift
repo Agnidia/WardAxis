@@ -10,27 +10,27 @@
 struct DNSWireReader {
     let bytes: [UInt8]
     private(set) var offset = 0
-
+    
     init(_ bytes: [UInt8]) {
         self.bytes = bytes
     }
-
+    
     var remaining: Int {
         bytes.count - offset
     }
-
+    
     mutating func readUInt16() throws(DNSParseError) -> UInt16 {
         try readBigEndian()
     }
-
+    
     mutating func readUInt32() throws(DNSParseError) -> UInt32 {
         try readBigEndian()
     }
-
+    
     mutating func readUInt128() throws(DNSParseError) -> UInt128 {
         try readBigEndian()
     }
-
+    
     mutating func readBytes(count: Int) throws(DNSParseError) -> [UInt8] {
         guard count >= 0, count <= remaining else {
             throw .truncated
@@ -39,7 +39,7 @@ struct DNSWireReader {
         offset += count
         return value
     }
-
+    
     /// Moves the cursor to an absolute offset inside the message.
     mutating func seek(to newOffset: Int) throws(DNSParseError) {
         guard newOffset >= 0, newOffset <= bytes.count else {
@@ -47,7 +47,7 @@ struct DNSWireReader {
         }
         offset = newOffset
     }
-
+    
     private mutating func readBigEndian<Value: FixedWidthInteger & UnsignedInteger>() throws(DNSParseError) -> Value {
         let width = Value.bitWidth / 8
         guard remaining >= width else {

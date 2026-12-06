@@ -10,11 +10,16 @@ import Network
 import NetworkExtension
 import Synchronization
 import WardAxisDNS
+import WardAxisDNSPolicy
 import WardAxisTelemetry
 
-/// Relays one TCP flow to the resolver it was addressed to.
+/// Relays one TCP flow to the resolver it was addressed to, unless policy denies the name.
 ///
-/// Trust boundary: TB10. Both directions are a length-prefixed byte stream from an
+/// Trust boundary: TB10. A query must be a standard query of class IN with one question
+/// (``DNSExchangeCheck/query(_:)``); ``DNSPolicyGate`` decides on that parse. A
+/// denied name never reaches the resolver and never opens a table entry: the NXDOMAIN goes
+/// to the client through the one write gate that resolver answers use too, so two framed
+/// messages cannot interleave on the stream. Both directions are a length-prefixed byte stream from an
 /// untrusted peer. A flow addressed to a port other than 53 is closed before any upstream
 /// connection exists. ``DNSStreamFramer`` bounds each direction's buffer, a query over the
 /// size cap or one that fails ``DNSExchangeCheck`` is dropped, and a response is written
@@ -42,13 +47,19 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     private let parameters: NWParameters
     private let statistics: DNSProxyStatistics
     private let budget: DNSExchangeBudget
+    private let policy: DNSPolicyGate
+    /// The process the system attributes the flow to; `nil` is an unknown application.
+    private let auditToken: Data?
     private let tracker = DNSFlowTracker<DNSUpstreamConnection>()
     private let table = Mutex(DNSOpenQueryTable(now: .now))
+    private let writeGate = DNSSerialGate()
     
-    init(flow: NEAppProxyTCPFlow, statistics: DNSProxyStatistics, budget: DNSExchangeBudget) {
+    init(flow: NEAppProxyTCPFlow, statistics: DNSProxyStatistics, budget: DNSExchangeBudget, policy: DNSPolicyGate) {
         self.flow = flow
         self.statistics = statistics
         self.budget = budget
+        self.policy = policy
+        auditToken = flow.metaData.sourceAppAuditToken
         // The flow's metadata attributes the upstream traffic to the app that asked.
         let parameters = NWParameters.tcp
         flow.setMetadata(on: parameters)
@@ -171,11 +182,21 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             }
             for frame in frames {
                 // The frame boundary is intact, so a refused query drops only itself.
-                let query: DNSQueryIdentity
+                let admitted: DNSAdmittedQuery
                 do throws(DNSExchangeRejection) {
-                    query = try DNSQueryAdmission.query(frame, destinationPort: port)
+                    admitted = try DNSQueryAdmission.query(frame, destinationPort: port)
                 } catch {
                     reportDrop(error.logName, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+                    continue
+                }
+                guard let verdict = policy.decide(admitted.message, auditToken: auditToken) else {
+                    reportDrop("policyNotRunning", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+                    continue
+                }
+                if case .block = verdict {
+                    if let ending = await answerBlocked(admitted) {
+                        return ending
+                    }
                     continue
                 }
                 guard let framed = DNSStreamFramer.frame(frame) else {
@@ -188,7 +209,7 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                 }
                 let opened = table.withLock { table in
                     table.noteFrame(now: .now)
-                    return table.open(query, now: .now)
+                    return table.open(admitted.identity, now: .now)
                 }
                 guard opened else {
                     budget.release()
@@ -202,6 +223,23 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             }
         }
         return .finished
+    }
+    
+    /// Answers a denied query itself. Takes no budget and opens no table entry, as nothing
+    /// is in flight. Returns the ending when the flow failed; `nil` when the query is done.
+    private func answerBlocked(_ query: DNSAdmittedQuery) async -> Ending? {
+        guard let framed = DNSStreamFramer.frame(DNSBlockedResponse.nxdomain(answering: query)) else {
+            reportDrop("unanswerable", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+            return nil
+        }
+        do {
+            try await writeFlow(Data(framed))
+        } catch {
+            return .flowFailed
+        }
+        reportBlock(statistics: statistics, logger: Self.logger)
+        table.withLock { $0.noteFrame(now: .now) }
+        return nil
     }
     
     // MARK: - Resolver to client
@@ -322,7 +360,11 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
         }
     }
     
+    /// One write at a time: the blocked answer of the client loop and the resolver answers
+    /// of the other loop share the stream, and a message must not interleave with another.
     private func writeFlow(_ data: Data) async throws {
+        await writeGate.enter()
+        defer { writeGate.leave() }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                 flow.write(data) { error in
@@ -336,5 +378,43 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
         } onCancel: {
             close()
         }
+    }
+}
+
+/// Admits one holder at a time and wakes the waiters in order. A waiter never starves: the
+/// holder's write ends when it completes or when the flow closes, and then the gate passes on.
+private final class DNSSerialGate: Sendable {
+    private struct State {
+        var isHeld = false
+        var waiters: [CheckedContinuation<Void, Never>] = []
+    }
+    
+    private let state = Mutex(State())
+    
+    func enter() async {
+        await withCheckedContinuation { continuation in
+            let admitted = state.withLock { state in
+                guard state.isHeld else {
+                    state.isHeld = true
+                    return true
+                }
+                state.waiters.append(continuation)
+                return false
+            }
+            if admitted {
+                continuation.resume()
+            }
+        }
+    }
+    
+    func leave() {
+        let next = state.withLock { state -> CheckedContinuation<Void, Never>? in
+            guard !state.waiters.isEmpty else {
+                state.isHeld = false
+                return nil
+            }
+            return state.waiters.removeFirst()
+        }
+        next?.resume()
     }
 }

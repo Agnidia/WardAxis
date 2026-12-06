@@ -21,7 +21,7 @@ enum SignatureClaims {
         /// Signed with an Apple-issued certificate of this team, or re-signed by Apple
         /// for the Mac App Store, whose leaf names no team but whose Team ID Apple wrote.
         case team(String)
-
+        
         /// `nil` for a Team ID that is not ten of `A–Z 0–9`, so no claimed text ever
         /// reaches the requirement language.
         var text: String? {
@@ -37,7 +37,7 @@ enum SignatureClaims {
             }
         }
     }
-
+    
     /// The requirement text that holds every requirement in `requirements`, or `nil` for
     /// none. Each clause is parenthesized, so no clause can widen another.
     static func text(of requirements: [Requirement]) -> String? {
@@ -47,7 +47,7 @@ enum SignatureClaims {
         }
         return clauses.count == 1 ? clauses[0] : clauses.map { "(\($0))" }.joined(separator: " and ")
     }
-
+    
     /// `satisfies` is called exactly once, with every requirement the claims need; an
     /// empty list asks only for a valid signature. One call is one signature check on
     /// the decision path, however many claims the code makes.
