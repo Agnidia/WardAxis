@@ -49,10 +49,12 @@ WardAxis/
 | `Core/Error/` | `AppError` |
 | `Navigation/` | `AppCoordinator`, `Route`, `RoutePresentation`, `RouteResolver` |
 | `Views/` | `RootView.swift`: root view, splash-to-main switch, tab view |
-| `Features/<Name>/` | View and view model side by side. Folders: `Decisions`, `Help`, `Home`, `Logs`, `NetworkFilter` (macOS tab, [ADR 0025](adr/0025-system-extension-lifecycle.md)), `Settings`, `Splash` |
+| `Features/<Name>/` | View and view model side by side. Folders: `Decisions`, `Help`, `Home`, `Logs`, `NetworkFilter` (macOS tab, [ADR 0025](adr/0025-system-extension-lifecycle.md)), `DNSProxy` (macOS DNS Protection tab, [ADR 0032](adr/0032-dns-proxy-lifecycle.md)), `SystemExtension` (`SystemExtensionLifecycleModel`, the lifecycle both tabs share), `Settings`, `Splash` |
 | `Services/Alert/` | `AlertManagerProtocol`, `AlertManager` (and `MockAlertManager`), `InAppAlert` |
-| `Services/SystemExtension/` | `SystemExtensionServiceProtocol`, `SystemExtensionService`, `SystemExtensionIdentifier` ([ADR 0006](adr/0006-debug-system-extension-activation.md), [ADR 0025](adr/0025-system-extension-lifecycle.md)) |
+| `Services/SystemExtension/` | `SystemExtensionServiceProtocol`, `SystemExtensionService`, `SystemExtensionIdentifier`, `SystemExtensionComponent` ([ADR 0006](adr/0006-debug-system-extension-activation.md), [ADR 0025](adr/0025-system-extension-lifecycle.md), [ADR 0032](adr/0032-dns-proxy-lifecycle.md) D1) |
+| `Services/ConfigurationCallSupport.swift` | `SerialCalls`, `OwnChangeWindow`, shared by both network configuration services |
 | `Services/FilterConfiguration/` | `FilterConfigurationServiceProtocol`, `FilterConfigurationService` (`NEFilterManager`, macOS; [ADR 0026](adr/0026-filter-configuration.md)) |
+| `Services/DNSProxyConfiguration/` | `DNSProxyConfigurationServiceProtocol`, `DNSProxyConfigurationService` (`NEDNSProxyManager`, macOS; [ADR 0032](adr/0032-dns-proxy-lifecycle.md) D2) |
 | `Services/DecisionEvents/` | `DecisionEventServiceProtocol`, `DecisionEventService` ([ADR 0024](adr/0024-decision-explanations.md)) |
 | `Mocks/` | `DemoDecisionEventSource`, `DemoFilterPolicy`, `MockConfigurationService`, `MockDecisionEventService`, `MockFilterConfigurationService`, `MockLogReaderService`, `MockSystemExtensionService`, `MockTelemetryService` |
 | `Logger/` | Log reading and viewer parts: `Models/` (`LogEntry`, `LogDateRange`), `Service/` (`LogReaderService`, `LogEntryParser`, `LogReaderError`), `UI/` (rows, filter bars, unavailable view). See the [Logger README](../Source/Shared/Logger/README.md) |
@@ -82,7 +84,7 @@ Platform-specific extensions only. Before you add code here, check whether `Sour
 
 ## `Extensions/` and `Services/`
 
-Packaging shells for the embedded components ([ADR 0005](adr/0005-extension-shells.md)). Each one refuses to work until its phase adds real logic.
+The embedded components ([ADR 0005](adr/0005-extension-shells.md)). Each one is a shell that refuses to work until its phase adds real logic. NetworkFilter (content filter, [ADR 0027](adr/0027-content-filter-provider.md)) and DNSProxy (pass-through DNS proxy, [ADR 0032](adr/0032-dns-proxy-lifecycle.md)) already have it.
 
 | Folder | Target | Kind | Platforms |
 |---|---|---|---|
@@ -109,7 +111,7 @@ Packaging shells for the embedded components ([ADR 0005](adr/0005-extension-shel
 | `WardAxisManagement` | `WardAxisManagement` (`Endpoint/`, `Feed/`, `Identity/`, `SecureStorage/`), `WardAxisManagementTestSupport` | `WardAxisManagementTests` |
 | `WardAxisManagementAPI` | `WardAxisAPIClient`, `WardAxisAPIServer`, `WardAxisAPIContract`, `WardAxisAPIFixtures`; `scripts/lint-openapi.sh` | `WardAxisAPITests` |
 
-The app target links `WardAxisTelemetry`, `WardAxisManagement`, `WardAxisPolicy` and `WardAxisFilter` (for the vendor configuration key). The `NetworkFilter` target links `WardAxisFilter`, `WardAxisPolicy`, `WardAxisCore` and `WardAxisTelemetry`. No target links `WardAxisDNS` yet; `DNSProxy` (NET-016) and `PacketTunnel` (NET-025) will. `WardAxisCoreSynthetic`, `WardAxisPolicyTestSupport`, `WardAxisManagementTestSupport` and `WardAxisAPIFixtures` are for test targets only. See [ARCHITECTURE.md](ARCHITECTURE.md#packages).
+The app target links `WardAxisTelemetry`, `WardAxisManagement`, `WardAxisPolicy` and `WardAxisFilter` (for the vendor configuration key). The `NetworkFilter` target links `WardAxisFilter`, `WardAxisPolicy`, `WardAxisCore` and `WardAxisTelemetry`. The `DNSProxy` target links `WardAxisDNS` and `WardAxisTelemetry` ([ADR 0032](adr/0032-dns-proxy-lifecycle.md)); `PacketTunnel` (NET-025) will link `WardAxisDNS` too. `WardAxisCoreSynthetic`, `WardAxisPolicyTestSupport`, `WardAxisManagementTestSupport` and `WardAxisAPIFixtures` are for test targets only. See [ARCHITECTURE.md](ARCHITECTURE.md#packages).
 
 ---
 
@@ -155,7 +157,9 @@ Edit build settings here, not in the Xcode UI.
 |---|---|
 | `Tests/UnitTests/Core/` | `AppContainer` factories; host app configuration (`Info.plist`, bundle ID); signed entitlements (macOS); embedded bundles |
 | `Tests/UnitTests/Features/Decisions/` | `DecisionEventService`, `DecisionsViewModel` |
+| `Tests/UnitTests/Features/DNSProxy/` | `DNSProxyViewModel` |
 | `Tests/UnitTests/Features/NetworkFilter/` | `NetworkFilterViewModel` |
+| `Tests/UnitTests/Features/SystemExtension/` | `SystemExtensionLifecycleModel` |
 | `Tests/UnitTests/Features/Settings/` | `SettingsViewModel` |
 | `Tests/UnitTests/Logger/` | Log parser, `LogReaderService`, `LogsViewerViewModel` |
 | `Tests/UnitTests/Navigation/` | `AppCoordinator`, `RoutePresentation`, `RouteResolver` |
@@ -187,7 +191,7 @@ Reference material. Update a doc in the same change as the behaviour it describe
 | `scripts/vm/serve-build.sh` | Runs on the development Mac (`--build` builds first): serves the Debug build and the VM scripts on the UTM shared network only ([TEST-DEVICES.md](TEST-DEVICES.md#system-extension-approval-macos-vm)) |
 | `scripts/vm/install-build.sh` | Runs in the test VM: verifies the build, removes the previous version with its extension and data, installs into `/Applications` |
 | `scripts/vm/run-checks.sh` | Runs in the test VM: guides the extension and filter configuration steps and checks each one; prints a summary |
-| `scripts/vm/check-state.sh` | Runs in the test VM: reports, and with `--extension`/`--filter` checks, the extension row and the saved filter configuration |
+| `scripts/vm/check-state.sh` | Runs in the test VM: reports, and with `--extension`/`--filter` checks, the extension row and the saved network configuration of NetworkFilter or, with `--component dns`, DNSProxy |
 | `scripts/vm/watch-cpu.sh` | Runs in the test VM: fails when the open app averages more CPU than a limit, which catches a busy loop |
 | `scripts/vm/check-logs.sh` | Runs in the test VM: prints the filter log and fails when a line holds more than a fixed error name |
 | `scripts/vm/collect-report.sh` | Runs in the test VM: writes a bug report file with the OS build, signature, extension rows, saved configurations and recent log; no UDID or private log values |

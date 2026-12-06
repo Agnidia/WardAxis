@@ -4,6 +4,8 @@
 
 Accepted on 2026-11-25 (PRE-004, #4).
 
+Amended on 2026-12-06 (NET-016, #29): the DNSProxy system extension gets `com.apple.security.network.client`, the only outbound network grant of any embedded bundle. See [D4](#d4-app-sandbox-on-every-macos-bundle) and [ADR 0032](0032-dns-proxy-lifecycle.md) D5.
+
 ## Context
 
 WardAxis uses five NetworkExtension provider types. [TN3134](https://developer.apple.com/documentation/technotes/tn3134-network-extension-provider-deployment) (revision 2025-08-19) fixes where each one can run and how it is packaged ([roadmap](../../roadmap/README.md#platform-capability-matrix)). The extension targets come with PRE-005. Their entitlements are fixed now, so PRE-005 only wires the files in.
@@ -43,6 +45,8 @@ The issue text says "every macOS target". Only the host app calls `OSSystemExten
 ### D4: App Sandbox on every macOS bundle
 
 Each macOS file sets `com.apple.security.app-sandbox` explicitly. The app also keeps `ENABLE_APP_SANDBOX = YES`. iOS and tvOS files never set the key. The provider files and the app use one file per SDK: a plist cannot expand a build setting into array items, and the sandbox key must not appear in an iOS or tvOS signature. `app.xcconfig` selects the app file with `CODE_SIGN_ENTITLEMENTS[sdk=…]` and sets no unconditional value, so an SDK without a file fails to sign.
+
+The sandbox blocks outbound sockets. Two bundles get `com.apple.security.network.client`: the app, through `ENABLE_OUTGOING_NETWORK_CONNECTIONS` in `app.xcconfig`, for the management server; and DNSProxy, in `DNSProxy.entitlements`, because the pass-through provider opens one `NWConnection` per query to the resolver the app addressed ([ADR 0032](0032-dns-proxy-lifecycle.md) D5). No bundle has `com.apple.security.network.server`. The content filter needs no grant: it decides flows and opens none. `scripts/verify-entitlements.py` (`NETWORK_CLIENT_ALLOWED`) and `EntitlementsTests` enforce both rules.
 
 ### D5: Group membership
 
