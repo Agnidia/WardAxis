@@ -16,6 +16,7 @@ Plan: [roadmap](roadmap/README.md). How the components work alone and together: 
 | SafariWebExtension | macOS, iOS | Shell: no permissions, cancels every native message | Content blocking, then prompt DLP |
 | MailExtension | macOS | Shell: no capabilities | Compose DLP |
 | Agent | macOS (login item) | Shell: exits at launch | Sandboxed agent, XPC, policy distribution |
+| Linux and Windows agents | Linux, Windows | Placeholders in `Agents/`: link the shared packages and exit with a failure ([ADR 0034](docs/adr/0034-cross-platform-readiness.md)) | Native agents after v1.0.0 ([roadmap phase 7](roadmap/07-linux-windows.md)) |
 | Management server | Docker (Linux) | Hummingbird 2 and PostgreSQL. Configuration feed over a WebSocket with mutual TLS ([Server/README.md](Server/README.md)) | Management API v1, signed policies, fleet dashboard |
 
 Shared Swift packages in `Packages/`:
@@ -30,6 +31,8 @@ Shared Swift packages in `Packages/`:
 | `WardAxisManagement` | Server endpoint, configuration feed, client identity, Keychain storage |
 | `WardAxisManagementAPI` | OpenAPI contract and generated client and server code |
 
+Every package builds and passes its tests on Linux; Core, Policy and DNS also build on Windows. `scripts/portable-check.sh` keeps them portable ([ADR 0034](docs/adr/0034-cross-platform-readiness.md)).
+
 Every shell fails closed until its phase gives it real logic ([ADR 0005](docs/adr/0005-extension-shells.md)). EndpointSecurity is a lab-only track and never ships ([ADR 0009](docs/adr/0009-endpoint-security-lab-only.md)).
 
 ## Status
@@ -41,12 +44,13 @@ Status on 2026-12-06, from the GitHub milestones. "In progress" is work on a bra
 | Phase | Release | Done | In progress | Planned | State |
 |---|---|---:|---:|---:|---|
 | 0. Preparation | v0.0.1 | 12 | 0 | 0 | Complete. The CI workflow exists and stays off until after v1.0.0 ([ADR 0007](docs/adr/0007-pull-request-ci.md)) |
-| 1. Network security | v0.1.0 | 17 | 1 | 14 | Current phase |
+| 1. Network security | v0.1.0 | 21 | 0 | 14 | Current phase |
 | 2. TLS and PKI | v0.2.0 | 0 | 0 | 23 | Planned |
 | 3. Secure IPC and EDR lab track | v0.3.0 | 0 | 0 | 31 | Planned |
 | 4. AI data protection | v0.4.0 | 0 | 0 | 29 | Planned |
 | 5. Enterprise management | v0.5.0 | 0 | 0 | 24 | Planned |
 | 6. Production engineering | v1.0.0 | 0 | 0 | 40 | Planned |
+| 7. Linux and Windows | After v1.0.0 | 0 | 0 | — | Placeholders and portable packages in place; tasks in [phase 7](roadmap/07-linux-windows.md), no tickets yet |
 
 ### Phase 1 in detail
 
@@ -55,14 +59,14 @@ Status on 2026-12-06, from the GitHub milestones. "In progress" is work on a bra
 | Policy engine | NET-007 policy models · NET-008 application identity · NET-009 domain matching · NET-010 CIDR · NET-011 transport and port · NET-012 rule resolution · NET-013 snapshots · NET-014 audit mode · NET-015 decision explanations | Done |
 | Policy engine | Refuse host wildcards over a public suffix (#220) | Planned |
 | Content filter (macOS) | NET-001 system extension lifecycle · NET-002 filter configuration · NET-003 filter provider · NET-004 provider lifecycle · NET-005 approval and recovery · NET-006 diagnostics | Done |
-| DNS (macOS) | NET-016 DNS proxy lifecycle · NET-017 DNS parsing | Done |
-| DNS (macOS) | NET-018 domain policy evaluation | In progress (`feat/30-dns-policy-evaluation`) |
+| DNS (macOS) | NET-016 DNS proxy lifecycle · NET-017 DNS parsing · NET-018 domain policy evaluation | Done |
 | DNS (macOS) | NET-019 TTL cache · NET-020 IPv4/IPv6 resolution · NET-021 upstream resolver · NET-022 timeout and retry · NET-023 DoH/DoT analysis | Planned |
 | URL filter (macOS, iOS) | NET-024 | Planned |
 | Packet tunnel (tvOS) | NET-025 DNS filter | Planned |
 | App | NET-026 consent and activation flow · network UI screens | Planned |
 | Safari | NET-027 rule compilation · NET-028 rule updates · NET-029 rule-count limits | Planned |
 | Testing | Network integration test matrix | Planned |
+| Portability | Shared packages portable to Linux and Windows, agent placeholders, Linux and Windows CI jobs | Done |
 
 ### By component
 
@@ -71,11 +75,12 @@ Status on 2026-12-06, from the GitHub milestones. "In progress" is work on a bra
 | App (macOS) | Network Filter and DNS Protection tabs: consent, activation, approval state, configuration, removal; diagnostics screen; Decisions tab with demo events | Network activity, rules and DNS screens; live decision events; enrollment |
 | App (iOS, tvOS) | Common tabs, settings, logs | URL filter and tunnel activation; tvOS protection status |
 | NetworkFilter | Flow decisions, audit mode, live policy updates, diagnostics over XPC | Verdict reporting; policy over IPC from the agent |
-| DNSProxy | Bounded pass-through, domain policy with NXDOMAIN (on branch) | Cache, resolver configuration, answer checks for CNAME chains |
+| DNSProxy | Bounded pass-through, domain policy with NXDOMAIN | Cache, resolver configuration, answer checks for CNAME chains |
 | Policy engine | Every NET-007 to NET-015 task | Public-suffix wildcard check; signed policies (Phase 5) |
 | Management server | Configuration feed with mutual TLS, health check, OpenAPI contract | Management API v1, enrollment, signed policies, dashboard |
 | TransparentProxy, URLFilter, PacketTunnel, Safari, Mail, Agent | Fail-closed shells with entitlements and privacy manifests | Phases 1 to 5 |
-| Security documentation | Threat model, 33 ADRs, privacy, recovery, test devices | STRIDE model and security tests (Phase 6) |
+| Linux and Windows agents | Fail-closed placeholders; shared packages tested on Linux | Native agents after v1.0.0 |
+| Security documentation | Threat model, 34 ADRs, privacy, recovery, test devices | STRIDE model and security tests (Phase 6) |
 
 ## License
 
