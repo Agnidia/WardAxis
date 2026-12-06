@@ -2,7 +2,7 @@
 
 [Roadmap](README.md) | [Previous](06-production-engineering.md)
 
-**Starts:** after v1.0.0 · **Estimate:** not estimated · **Release:** not scheduled
+**Starts:** after v1.0.0 · **Estimate:** not estimated · **Release:** v1.1.0 (milestone; tickets XPL-101 to XPL-305)
 
 **Platforms:** Linux · Windows
 

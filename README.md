@@ -50,7 +50,7 @@ Status on 2026-12-06, from the GitHub milestones. "In progress" is work on a bra
 | 4. AI data protection | v0.4.0 | 0 | 0 | 29 | Planned |
 | 5. Enterprise management | v0.5.0 | 0 | 0 | 24 | Planned |
 | 6. Production engineering | v1.0.0 | 0 | 0 | 40 | Planned |
-| 7. Linux and Windows | After v1.0.0 | 0 | 0 | — | Placeholders and portable packages in place; tasks in [phase 7](roadmap/07-linux-windows.md), no tickets yet |
+| 7. Linux and Windows | v1.1.0 | 0 | 0 | 16 | Planned after v1.0.0. Placeholders and portable packages in place ([phase 7](roadmap/07-linux-windows.md)) |
 
 ### Phase 1 in detail
 
