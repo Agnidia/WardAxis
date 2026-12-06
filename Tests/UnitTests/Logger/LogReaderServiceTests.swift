@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Synchronization
 import Testing
 import WardAxisTelemetry
 @testable import WardAxis
@@ -24,6 +25,8 @@ struct LogReaderServiceTests {
     private func makeService(
         fileURL: URL,
         maxStreamedEntries: Int = LogFileLimits.maximumStreamedEntries,
+        exportFolder: URL = FileManager.default.temporaryDirectory
+            .appending(path: "LogReaderServiceTests-exports-\(UUID().uuidString)", directoryHint: .isDirectory),
         now: @escaping @Sendable () -> Date = { Date() }
     ) -> LogReaderService {
         LogReaderService(
@@ -31,6 +34,7 @@ struct LogReaderServiceTests {
             parser: LogEntryParser(),
             maximumReadBytes: LogFileLimits.retainedBytes,
             maxStreamedEntries: maxStreamedEntries,
+            exportFolder: exportFolder,
             now: now
         )
     }
@@ -102,6 +106,33 @@ struct LogReaderServiceTests {
     }
     
     // MARK: - exportEntries
+    
+    @Test
+    func `A new export removes the previous one, and clearing the log removes the last`() async throws {
+        let logURL = try makeTempFile(content: "")
+        defer { try? FileManager.default.removeItem(at: logURL) }
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "LogReaderServiceTests-exports-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { LogExportFolder.removeAll(in: folder) }
+        let seconds = Mutex(1_730_217_600.0)
+        let service = makeService(fileURL: logURL, exportFolder: folder, now: {
+            seconds.withLock { value in
+                defer { value += 1 }
+                return Date(timeIntervalSince1970: value)
+            }
+        })
+        let entries = [LogEntry(id: UUID(), kind: .raw("private line"), rawLine: "private line")]
+        
+        let first = try await service.exportEntries(entries)
+        let second = try await service.exportEntries(entries)
+        
+        #expect(first != second)
+        #expect(!FileManager.default.fileExists(atPath: first.path(percentEncoded: false)))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) == [second.lastPathComponent])
+        
+        try await service.clearEntries()
+        #expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
+    }
     
     @Test
     func `exportEntries writes a file at the returned URL containing the rawLines of provided entries`() async throws {

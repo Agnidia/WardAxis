@@ -21,6 +21,7 @@ actor LogReaderService: LogReaderServiceProtocol {
     private let writer: FileLogHandler?
     private let usesLiveWriter: Bool
     private let maxStreamedEntries: Int
+    private let exportFolder: URL
     private let now: @Sendable () -> Date
     
     /// - Parameters:
@@ -28,6 +29,7 @@ actor LogReaderService: LogReaderServiceProtocol {
     ///   - parser: Pure parser. Defaults to a fresh `LogEntryParser`.
     ///   - maximumReadBytes: Maximum tail bytes read before parsing.
     ///   - maxStreamedEntries: Maximum entries returned for large files.
+    ///   - exportFolder: Where the one current export lives. Defaults to `LogExportFolder.standard`.
     ///   - now: Clock injection for filename generation in tests.
     init(
         fileURL: URL? = nil,
@@ -35,6 +37,7 @@ actor LogReaderService: LogReaderServiceProtocol {
         maximumReadBytes: Int = LogFileLimits.retainedBytes,
         writer: FileLogHandler? = nil,
         maxStreamedEntries: Int = LogFileLimits.maximumStreamedEntries,
+        exportFolder: URL = LogExportFolder.standard,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.fileURL = fileURL ?? Log.logFileUrl
@@ -43,6 +46,7 @@ actor LogReaderService: LogReaderServiceProtocol {
         self.parser = parser
         self.maximumReadBytes = max(1, min(maximumReadBytes, LogFileLimits.retainedBytes))
         self.maxStreamedEntries = max(1, min(maxStreamedEntries, LogFileLimits.maximumStreamedEntries))
+        self.exportFolder = exportFolder
         self.now = now
     }
     
@@ -71,20 +75,15 @@ actor LogReaderService: LogReaderServiceProtocol {
     }
     
     func exportEntries(_ entries: [LogEntry]) async throws -> URL {
-        let filename = Self.exportFilename(for: now())
-        let url = FileManager.default.temporaryDirectory.appending(path: filename)
-        
-        let body = entries.exportText
-        
         do {
-            try body.write(to: url, atomically: true, encoding: .utf8)
+            return try LogExportFolder.replace(in: exportFolder, with: entries.exportText, named: Self.exportFilename(for: now()))
         } catch {
             throw LogReaderError.write(error)
         }
-        return url
     }
     
     func clearEntries() async throws {
+        LogExportFolder.removeAll(in: exportFolder)
         if let writer = writer ?? (usesLiveWriter ? FileLogHandler.shared : nil) {
             do {
                 try await writer.clear()
