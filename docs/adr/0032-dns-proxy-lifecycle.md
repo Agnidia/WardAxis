@@ -4,6 +4,8 @@
 
 Accepted on 2026-12-06 (NET-016, #29).
 
+Amended on 2026-12-06 (#30): the provider decides each query against the policy and answers a blocked one locally; the consent text says so. See [ADR 0033](0033-dns-domain-policy.md).
+
 ## Context
 
 The DNSProxy system extension has been signed, embedded and entitled since PRE-005, but it was a shell. Its `startProxy` failed ([ADR 0005](0005-extension-shells.md) D2), and nothing in the app could activate it. NET-016 adds its lifecycle and removal, and its acceptance criterion is: *given the DNS proxy enabled, when a query is made, then it is proxied*. Domain policy (NET-018), the cache (NET-019), the choice of upstream resolver (NET-021), retry (NET-022) and DoH or DoT (NET-023) are separate tickets.
@@ -91,7 +93,7 @@ The sandbox blocks outbound sockets, so DNSProxy gets `com.apple.security.networ
 
 | Item | Owner |
 |---|---|
-| Domain policy and the `labels` → `FlowHost` converter | NET-018 |
+| Domain policy and the `labels` → `FlowHost` converter | NET-018, done in [ADR 0033](0033-dns-domain-policy.md) |
 | TTL cache | NET-019 |
 | A chosen upstream resolver instead of the one the app addressed | NET-021 |
 | Retry and per-resolver timeout | NET-022 |
@@ -111,8 +113,8 @@ The sandbox blocks outbound sockets, so DNSProxy gets `com.apple.security.networ
 
 - DNSProxy links `WardAxisDNS` and `WardAxisTelemetry`. `docs/PROJECT-STRUCTURE.md` lists it.
 - The VM check (`scripts/vm/run-checks.sh`) gets a DNS step: activate, approve, turn on, a lookup succeeds while the provider runs, turn off removes both.
-- Until NET-018 and NET-021, the proxy enforces no policy and trusts the resolver each app chose. THREAT-MODEL lists this as a known gap.
-- `PRIVACY.md` and the consent text describe a pass-through. NET-018 updates both when blocking starts.
+- Until NET-021, the proxy trusts the resolver each app chose. THREAT-MODEL lists this as a known gap. Domain policy is in [ADR 0033](0033-dns-domain-policy.md).
+- `PRIVACY.md` and the consent text described a pass-through. NET-018 updated both when blocking started.
 
 ## Validation
 

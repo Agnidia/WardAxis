@@ -4,6 +4,8 @@
 
 Accepted on 2026-12-05 (NET-017, #28).
 
+Amended on 2026-12-06 (#30): the DNS converter admits `_` in a label, and NET-018 decides only a query with opcode 0 and class IN. See [ADR 0033](0033-dns-domain-policy.md) D1, D2, D5.
+
 ## Context
 
 The macOS DNS proxy (NET-016) and the tvOS packet tunnel (NET-025) both read DNS messages in wire form ([roadmap 1.4](../../roadmap/01-network-security.md#14-optional-dns-security)). Domain policy (NET-018) and the TTL cache (NET-019) need the query name, the answers and their TTLs. Both providers run on every DNS query of the device, so one parser serves both. It lives in the new `WardAxisDNS` package. `WardAxisFilter` is the macOS content filter and does not suit a tvOS consumer.
@@ -83,7 +85,7 @@ A message with more than one question is refused (RFC 9619). The caller applies 
 ## Consequences
 
 - NET-016 and NET-025 link `WardAxisDNS` and map each error to their fail-closed action. TCP framing (the two-byte length prefix) stays with the provider.
-- NET-018 maps `DNSName.labels` to `FlowHost` (ADR 0017) with a converter next to `FlowHost` in `WardAxisPolicy`. `FlowHost(normalizing:)` alone is not enough: joining labels hides a dot inside a label, and raw non-ASCII bytes would take the IDNA path to a name the resolver never queries (ADR 0017 H6). The converter reads as unknown any label with `0x2E` or a byte outside letters, digits and hyphen, and the root name, before the join. Labels with `_` (SRV, DKIM, DDR) are then unknown too; NET-018 decides how host-scoped rules treat them. It also fails closed unless the opcode is 0, a question is present and its class is IN.
+- NET-018 maps `DNSName.labels` to `FlowHost` (ADR 0017) with a converter next to `FlowHost` in `WardAxisPolicy`. `FlowHost(normalizing:)` alone is not enough: joining labels hides a dot inside a label, and raw non-ASCII bytes would take the IDNA path to a name the resolver never queries (ADR 0017 H6). The converter reads as unknown any label with `0x2E` or a byte outside letters, digits, hyphen and underscore, and the root name, before the join. Labels with `_` (SRV, DKIM, DDR) are hosts for matching; policy patterns never contain `_` ([ADR 0033](0033-dns-domain-policy.md) D2). It also fails closed unless the opcode is 0, a question is present and its class is IN.
 - NET-019 reads raw TTLs. RFC 2181 §8 treats a TTL above 2³¹−1 as 0; the cache applies that rule.
 - A legitimate response with more than 1,024 records is refused. No common record set comes close.
 - The libFuzzer run is a manual step until CI runs (ADR 0007).

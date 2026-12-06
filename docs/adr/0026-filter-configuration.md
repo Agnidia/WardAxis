@@ -6,6 +6,8 @@ Accepted on 2026-12-03 (NET-002, #23). Supersedes [ADR 0025](0025-system-extensi
 
 Amended on 2026-12-04 (NET-003, #24): the configuration carries the policy document under one vendor key, and the provider now runs. See [D2](#d2-the-app-saves-one-shape-to-its-own-provider-only-t2), [D6](#d6-macos-is-the-only-store-and-the-tab-follows-it-t6) and [ADR 0027](0027-content-filter-provider.md) D2.
 
+Amended on 2026-12-06 (#30): `FilterPolicyLoader` and `FilterVendorConfiguration` moved to `WardAxisPolicy` as `ProviderPolicyLoader` and `ProviderPolicyConfiguration`, read through `ProviderPolicyDocument`; the DNS proxy shares them. See [ADR 0033](0033-dns-domain-policy.md) D6.
+
 ## Context
 
 NET-002 needs a content filter configuration that the user can turn on and off, and that persists across relaunch. Until now the app saved no network configuration (ADR 0006 D3, ADR 0025 D3).

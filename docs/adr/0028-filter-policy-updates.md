@@ -4,6 +4,8 @@
 
 Accepted on 2026-12-04 (NET-004, #25). Amends [ADR 0027](0027-content-filter-provider.md) D2: the provider now reads its policy at start and on every configuration change, not only at start.
 
+Amended on 2026-12-06 (#30): `FilterPolicyLoader` and `FilterVendorConfiguration` moved to `WardAxisPolicy` as `ProviderPolicyLoader` and `ProviderPolicyConfiguration`, read through `ProviderPolicyDocument`; the DNS proxy shares them. See [ADR 0033](0033-dns-domain-policy.md) D6.
+
 ## Context
 
 With [ADR 0027](0027-content-filter-provider.md), the provider reads `vendorConfiguration` only in `startFilter`. A saved change reaches it only when macOS restarts it. NET-004 needs: "Given a running provider, when the configuration changes, then new flows use the new policy version".
