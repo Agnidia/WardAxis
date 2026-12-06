@@ -1,0 +1,33 @@
+//
+//  DNSProxyLimits.swift
+//
+//  Created on 06.12.2026.
+//  Copyright © 2026 Agnidia. All rights reserved.
+//
+
+/// The bounds the DNS proxy enforces on what any local process can ask of it (TB10).
+///
+/// Every bound is a fixed number: a cap, not a setting. A message or a flow over a cap is
+/// dropped or closed and counted, never queued.
+public enum DNSProxyLimits {
+    /// Flows open at once, across all processes.
+    public static let maximumConcurrentFlows = 512
+    /// UDP datagrams one flow has in flight, and TCP queries one flow has unanswered.
+    public static let maximumInFlightPerFlow = 32
+    /// Exchanges in flight across all flows. One process cannot starve the others by
+    /// opening many flows that each stay under the per-flow cap.
+    public static let maximumInFlightTotal = 1024
+    /// The longest query the proxy forwards. A real query is a few hundred bytes; the
+    /// wire format would allow 65,535.
+    public static let maximumQueryLength = 4096
+    /// The only port the proxy forwards to. A DNS proxy that forwards to any port is a
+    /// relay for arbitrary datagrams.
+    public static let resolverPort: UInt16 = 53
+    /// Time from a query to its answer. Fixed: the provider has no retry or upstream choice.
+    public static let exchangeTimeout: Duration = .seconds(5)
+    /// A flow with no complete message and nothing in flight is closed after this time.
+    /// One limit for UDP and TCP.
+    public static let idleTimeout: Duration = .seconds(30)
+    /// Answers that fail the exchange check, per UDP exchange or TCP flow, before it is abandoned.
+    public static let maximumRejectedResponses = 8
+}
