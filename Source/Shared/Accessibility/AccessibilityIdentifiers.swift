@@ -79,6 +79,7 @@ enum AccessibilityID: Sendable {
         static let decisions = "screen.decisions"
         static let networkFilter = "screen.networkFilter"
         static let providerDiagnostics = "screen.providerDiagnostics"
+        static let dnsProxy = "screen.dnsProxy"
     }
     
     // MARK: - Home
@@ -117,6 +118,25 @@ enum AccessibilityID: Sendable {
         case approvalState = "networkFilter.approvalState"
         case recoverySteps = "networkFilter.recoverySteps"
         case openSettingsButton = "networkFilter.openSettingsButton"
+        
+        var id: String {
+            rawValue
+        }
+    }
+    
+    // MARK: - DNS Protection
+    
+    enum DNSProxy: String, AccessibilityProtocol, CaseIterable, Sendable {
+        case enableButton = "dnsProxy.enableButton"
+        case disableButton = "dnsProxy.disableButton"
+        case status = "dnsProxy.status"
+        case installState = "dnsProxy.installState"
+        case routingToggle = "dnsProxy.routingToggle"
+        case routingState = "dnsProxy.routingState"
+        case removeForeignButton = "dnsProxy.removeForeignButton"
+        case approvalState = "dnsProxy.approvalState"
+        case recoverySteps = "dnsProxy.recoverySteps"
+        case openSettingsButton = "dnsProxy.openSettingsButton"
         
         var id: String {
             rawValue

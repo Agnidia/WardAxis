@@ -31,6 +31,9 @@ enum Route: Hashable, Sendable {
     /// Network Filter tab content (macOS): the system extension lifecycle.
     case networkFilter
     
+    /// DNS Protection tab content (macOS): the DNS proxy lifecycle.
+    case dnsProxy
+    
     // MARK: - Push Routes
     
     /// Application settings screen.

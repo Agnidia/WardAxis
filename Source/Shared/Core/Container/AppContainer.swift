@@ -57,6 +57,12 @@ final class AppContainer {
     /// The NetworkFilter provider's own report of its state, read over XPC.
     let providerDiagnostics: any ProviderDiagnosticsServiceProtocol
     
+    /// Activates and removes the macOS DNSProxy system extension.
+    let dnsProxyExtensionService: any SystemExtensionServiceProtocol
+    
+    /// Saves and loads the macOS DNS proxy configuration.
+    let dnsProxyConfigurationService: any DNSProxyConfigurationServiceProtocol
+    
     // MARK: - Initialization
     
     private init(
@@ -68,7 +74,9 @@ final class AppContainer {
         systemExtensionService: any SystemExtensionServiceProtocol,
         filterConfigurationService: any FilterConfigurationServiceProtocol,
         decisionEvents: any DecisionEventServiceProtocol,
-        providerDiagnostics: any ProviderDiagnosticsServiceProtocol
+        providerDiagnostics: any ProviderDiagnosticsServiceProtocol,
+        dnsProxyExtensionService: any SystemExtensionServiceProtocol,
+        dnsProxyConfigurationService: any DNSProxyConfigurationServiceProtocol
     ) {
         self.alertManager = alertManager
         self.logReaderService = logReaderService
@@ -79,6 +87,8 @@ final class AppContainer {
         self.filterConfigurationService = filterConfigurationService
         self.decisionEvents = decisionEvents
         self.providerDiagnostics = providerDiagnostics
+        self.dnsProxyExtensionService = dnsProxyExtensionService
+        self.dnsProxyConfigurationService = dnsProxyConfigurationService
     }
     
     // MARK: - Factories
@@ -98,10 +108,12 @@ final class AppContainer {
             hapticFeedback: HapticFeedbackService(),
             telemetry: TelemetryService(),
             configurationService: configurationService,
-            systemExtensionService: SystemExtensionService(bundle: .main),
+            systemExtensionService: SystemExtensionService(bundle: .main, component: .networkFilter),
             filterConfigurationService: FilterConfigurationService(bundle: .main, policyDocument: filterPolicyDocument),
             decisionEvents: DecisionEventService(source: liveDecisionSource),
-            providerDiagnostics: ProviderDiagnosticsService(bundle: .main)
+            providerDiagnostics: ProviderDiagnosticsService(bundle: .main),
+            dnsProxyExtensionService: SystemExtensionService(bundle: .main, component: .dnsProxy),
+            dnsProxyConfigurationService: DNSProxyConfigurationService(bundle: .main)
         )
     }
     
@@ -151,7 +163,9 @@ final class AppContainer {
             systemExtensionService: MockSystemExtensionService(),
             filterConfigurationService: MockFilterConfigurationService(),
             decisionEvents: decisionEvents,
-            providerDiagnostics: MockProviderDiagnosticsService()
+            providerDiagnostics: MockProviderDiagnosticsService(),
+            dnsProxyExtensionService: MockSystemExtensionService(),
+            dnsProxyConfigurationService: MockDNSProxyConfigurationService()
         )
     }
 #endif
@@ -169,8 +183,9 @@ final class AppContainer {
             testing()
 #else
             // Never touches the user's files and never connects: no server URL, no
-            // cache, no identity. The system extension, filter configuration and provider
-            // diagnostics services are inert until called, and only the Network Filter tab calls them.
+            // cache, no identity. The system extension, filter and DNS proxy configuration and
+            // provider diagnostics services are inert until called, and only the Network Filter
+            // and DNS Protection tabs call them.
             live(configurationService: ConfigurationService(
                 apiConfiguration: nil,
                 identityProvider: NoClientIdentityProvider(),

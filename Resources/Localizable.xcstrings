@@ -75,6 +75,132 @@
         }
       }
     },
+    "accessibility.dnsProxy.approvalState.hint" : {
+      "comment" : "Accessibility hint for the approval state of the DNS extension",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows whether macOS allows the DNS extension"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показує, чи дозволяє macOS розширення DNS"
+          }
+        }
+      }
+    },
+    "accessibility.dnsProxy.disableButton.hint" : {
+      "comment" : "Accessibility hint for the button that turns off DNS protection",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removes the DNS configuration, then asks macOS to remove the DNS extension"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видаляє конфігурацію DNS, потім просить macOS видалити розширення DNS"
+          }
+        }
+      }
+    },
+    "accessibility.dnsProxy.enableButton.hint" : {
+      "comment" : "Accessibility hint for the button that turns on DNS protection",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asks for confirmation, then asks macOS to install the DNS extension"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запитує підтвердження, потім просить macOS встановити розширення DNS"
+          }
+        }
+      }
+    },
+    "accessibility.dnsProxy.openSettingsButton.hint" : {
+      "comment" : "Accessibility hint for the button that opens System Settings from DNS Protection",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens System Settings. You allow the extension there; macOS may ask for an administrator password"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкриває Системні параметри. Ви дозволяєте розширення там; macOS може запитати пароль адміністратора"
+          }
+        }
+      }
+    },
+    "accessibility.dnsProxy.recoverySteps.hint" : {
+      "comment" : "Accessibility hint for the DNS Protection recovery steps",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steps to follow, in order"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кроки, які треба виконати по черзі"
+          }
+        }
+      }
+    },
+    "accessibility.dnsProxy.removeForeignButton.hint" : {
+      "comment" : "Accessibility hint for the button that removes another DNS proxy configuration",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deletes the DNS proxy configuration of another app or profile from macOS"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видаляє з macOS конфігурацію DNS-проксі іншої програми або профілю"
+          }
+        }
+      }
+    },
+    "accessibility.dnsProxy.routingToggle.hint" : {
+      "comment" : "Accessibility hint for the switch that sends DNS lookups through WardAxis",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Available once macOS allows the DNS extension. Sends the DNS lookups of apps through WardAxis"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступний, коли macOS дозволить розширення DNS. Передає DNS-запити програм через WardAxis"
+          }
+        }
+      }
+    },
     "accessibility.home.help.hint" : {
       "comment" : "Accessibility hint for the Home toolbar button that opens help",
       "extractionState" : "manual",
@@ -825,6 +951,492 @@
         }
       }
     },
+    "dnsProxy.confirm.action" : {
+      "comment" : "DNS Protection: confirm button of the activation dialog",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкнути"
+          }
+        }
+      }
+    },
+    "dnsProxy.confirm.message" : {
+      "comment" : "DNS Protection: message of the confirmation before activation; the first sentences are the consent text of docs/PRIVACY.md",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis sees the domain names that apps on this Mac look up, and it passes each one on to the DNS server the app chose. It stores none of them and blocks nothing yet. macOS asks you to allow the WardAxis DNS extension in System Settings. You can turn it off here at any time."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis бачить доменні імена, які шукають програми на цьому Mac, і передає кожне з них DNS-серверу, який обрала програма. Він не зберігає жодного з них і поки що нічого не блокує. macOS попросить дозволити розширення DNS від WardAxis у Системних параметрах. Ви можете вимкнути його тут будь-коли."
+          }
+        }
+      }
+    },
+    "dnsProxy.confirm.title" : {
+      "comment" : "DNS Protection: title of the confirmation before activation",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on DNS protection?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкнути захист DNS?"
+          }
+        }
+      }
+    },
+    "dnsProxy.disable" : {
+      "comment" : "DNS Protection: button that removes the system extension",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn Off DNS Protection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнути захист DNS"
+          }
+        }
+      }
+    },
+    "dnsProxy.enable" : {
+      "comment" : "DNS Protection: button that starts activation of the system extension",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On DNS Protection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкнути захист DNS"
+          }
+        }
+      }
+    },
+    "dnsProxy.footer" : {
+      "comment" : "DNS Protection: footer under the controls",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis installs its DNS extension with your approval. DNS lookups go through it only while the switch below is on."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis встановлює своє розширення DNS лише з вашого дозволу. DNS-запити проходять через нього, лише коли перемикач нижче ввімкнено."
+          }
+        }
+      }
+    },
+    "dnsProxy.recovery.step.turnOffDNS" : {
+      "comment" : "DNS Protection recovery step: select the button that removes the extension",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select Turn Off DNS Protection."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виберіть «Вимкнути захист DNS»."
+          }
+        }
+      }
+    },
+    "dnsProxy.recovery.step.turnOn" : {
+      "comment" : "DNS Protection: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on Network Extension. In the category list, the switch is WardAxis DNS Proxy."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкніть «Мережеве розширення». У списку за категоріями це перемикач «WardAxis DNS Proxy»."
+          }
+        }
+      }
+    },
+    "dnsProxy.recovery.step.turnOnDNS" : {
+      "comment" : "DNS Protection: recovery step",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select Turn On DNS Protection."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виберіть «Увімкнути захист DNS»."
+          }
+        }
+      }
+    },
+    "dnsProxy.routing.failure.managedByProfile" : {
+      "comment" : "DNS Protection failure: a profile owns the configuration and keeps it",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A profile from your organization keeps this DNS configuration. Ask your administrator to remove it"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Профіль вашої організації зберігає цю конфігурацію DNS. Попросіть адміністратора видалити її"
+          }
+        }
+      }
+    },
+    "dnsProxy.routing.failure.reinstall" : {
+      "comment" : "DNS Protection failure: the configuration was refused as invalid",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS refused the DNS configuration. Reinstall WardAxis from the App Store"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS відхилила конфігурацію DNS. Перевстановіть WardAxis з App Store"
+          }
+        }
+      }
+    },
+    "dnsProxy.routing.failure.removeForeign" : {
+      "comment" : "DNS Protection failure: another DNS proxy configuration is saved",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another app or profile has set up a DNS proxy. Remove it here to use WardAxis"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Інша програма або профіль налаштували DNS-проксі. Видаліть його тут, щоб користуватися WardAxis"
+          }
+        }
+      }
+    },
+    "dnsProxy.routing.failure.tryAgain" : {
+      "comment" : "DNS Protection failure: the change did not apply and can be retried",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The change did not apply. Try again"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зміна не застосувалася. Спробуйте ще раз"
+          }
+        }
+      }
+    },
+    "dnsProxy.routing.failure.unknown %lld" : {
+      "comment" : "DNS Protection failure: unmapped error; the argument is the macOS error code",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The change failed (error %lld)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зміна не виконана (помилка %lld)"
+          }
+        }
+      }
+    },
+    "dnsProxy.routing.failure.unsupportedPlatform" : {
+      "comment" : "DNS Protection failure: platform without a DNS proxy",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not available on this device"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недоступно на цьому пристрої"
+          }
+        }
+      }
+    },
+    "dnsProxy.routing.footer" : {
+      "comment" : "DNS Protection: footer under the DNS lookups switch",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While this is on, macOS sends the DNS lookups of apps on this Mac through WardAxis. WardAxis passes each lookup on to the DNS server the app chose and keeps no record of it."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поки це ввімкнено, macOS передає DNS-запити програм на цьому Mac через WardAxis. WardAxis передає кожен запит DNS-серверу, який обрала програма, і не зберігає про нього жодних записів."
+          }
+        }
+      }
+    },
+    "dnsProxy.routing.removeForeign" : {
+      "comment" : "DNS Protection: button that removes a DNS proxy configuration WardAxis did not make",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the Other DNS Proxy Configuration"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити чужу конфігурацію DNS-проксі"
+          }
+        }
+      }
+    },
+    "dnsProxy.routing.section" : {
+      "comment" : "DNS Protection: header of the section with the DNS lookups switch",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS lookups"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS-запити"
+          }
+        }
+      }
+    },
+    "dnsProxy.routing.state.foreign" : {
+      "comment" : "DNS Protection configuration state: another app or profile owns the DNS proxy",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set by another app or profile"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Налаштовано іншою програмою або профілем"
+          }
+        }
+      }
+    },
+    "dnsProxy.routing.state.notConfigured" : {
+      "comment" : "DNS Protection configuration state: nothing saved",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set up"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не налаштовано"
+          }
+        }
+      }
+    },
+    "dnsProxy.routing.state.off" : {
+      "comment" : "DNS Protection configuration state: saved and off",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнено"
+          }
+        }
+      }
+    },
+    "dnsProxy.routing.state.on" : {
+      "comment" : "DNS Protection configuration state: saved and on",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкнено"
+          }
+        }
+      }
+    },
+    "dnsProxy.routing.state.title" : {
+      "comment" : "DNS Protection: label of the saved configuration state",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS lookups state"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стан DNS-запитів"
+          }
+        }
+      }
+    },
+    "dnsProxy.routing.state.unknown" : {
+      "comment" : "DNS Protection configuration state: not read or the read failed",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Невідомо"
+          }
+        }
+      }
+    },
+    "dnsProxy.routing.toggle" : {
+      "comment" : "DNS Protection: switch that sends DNS lookups through WardAxis",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send DNS lookups through WardAxis"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Передавати DNS-запити через WardAxis"
+          }
+        }
+      }
+    },
+    "dnsProxy.title" : {
+      "comment" : "DNS Protection screen title",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS Protection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Захист DNS"
+          }
+        }
+      }
+    },
+    "dnsProxy.unavailable" : {
+      "comment" : "DNS Protection: shown on a platform without system extensions",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS protection is available on Mac only."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Захист DNS доступний лише на Mac."
+          }
+        }
+      }
+    },
     "Double tap to dismiss" : {
       "comment" : "A hint that appears when a button is tapped, indicating that tapping it again will dismiss the sheet.",
       "isCommentAutoGenerated" : true,
@@ -1189,6 +1801,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Рішення"
+          }
+        }
+      }
+    },
+    "main.tab.dnsProxy" : {
+      "comment" : "DNS Protection tab label (macOS)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS Protection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Захист DNS"
           }
         }
       }

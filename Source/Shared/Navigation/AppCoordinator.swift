@@ -38,6 +38,9 @@ final class AppCoordinator {
     /// Push path of the Network Filter tab (macOS).
     var networkFilterNavigationPath = NavigationPath()
     
+    /// Push path of the DNS Protection tab (macOS).
+    var dnsProxyNavigationPath = NavigationPath()
+    
     /// Push path of the Settings tab, so a route pushed from settings lands on
     /// the stack the user sees.
     var settingsNavigationPath = NavigationPath()
@@ -75,6 +78,7 @@ final class AppCoordinator {
         case home
         case decisions
         case networkFilter
+        case dnsProxy
         case settings
         
         var title: LocalizedStringKey {
@@ -82,6 +86,7 @@ final class AppCoordinator {
             case .home: L.Main.Tab.home
             case .decisions: L.Main.Tab.decisions
             case .networkFilter: L.Main.Tab.networkFilter
+            case .dnsProxy: L.Main.Tab.dnsProxy
             case .settings: L.Main.Tab.settings
             }
         }
@@ -91,16 +96,17 @@ final class AppCoordinator {
             case .home: Symbol.home
             case .decisions: Symbol.decisions
             case .networkFilter: Symbol.networkFilter
+            case .dnsProxy: Symbol.dnsProxy
             case .settings: Symbol.settings
             }
         }
         
-        /// Only macOS has system extensions, so only macOS shows the Network Filter tab.
+        /// Only macOS has system extensions, so only macOS shows the Network Filter and DNS Protection tabs.
         var isAvailable: Bool {
             switch self {
             case .home, .decisions, .settings:
                 true
-            case .networkFilter:
+            case .networkFilter, .dnsProxy:
 #if os(macOS)
                 true
 #else
@@ -191,6 +197,7 @@ final class AppCoordinator {
         case .home: navigationPath
         case .decisions: decisionsNavigationPath
         case .networkFilter: networkFilterNavigationPath
+        case .dnsProxy: dnsProxyNavigationPath
         case .settings: settingsNavigationPath
         }
     }
@@ -200,6 +207,7 @@ final class AppCoordinator {
         case .home: change(&navigationPath)
         case .decisions: change(&decisionsNavigationPath)
         case .networkFilter: change(&networkFilterNavigationPath)
+        case .dnsProxy: change(&dnsProxyNavigationPath)
         case .settings: change(&settingsNavigationPath)
         }
     }
@@ -294,6 +302,7 @@ final class AppCoordinator {
         navigationPath = NavigationPath()
         decisionsNavigationPath = NavigationPath()
         networkFilterNavigationPath = NavigationPath()
+        dnsProxyNavigationPath = NavigationPath()
         settingsNavigationPath = NavigationPath()
         tabsWithUnsavedChanges = []
         blockedTabSwitch = nil

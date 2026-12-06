@@ -24,7 +24,7 @@ extension Route {
         switch self {
         case .settings:
             .sheet
-        case .home, .help, .logs, .decisions, .networkFilter, .providerDiagnostics:
+        case .home, .help, .logs, .decisions, .networkFilter, .dnsProxy, .providerDiagnostics:
             .push
         }
     }

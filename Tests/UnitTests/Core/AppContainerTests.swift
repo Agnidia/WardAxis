@@ -27,6 +27,24 @@ struct AppContainerTests {
         #expect(container.filterConfigurationService is MockFilterConfigurationService)
         #expect(container.decisionEvents is MockDecisionEventService)
         #expect(container.providerDiagnostics is MockProviderDiagnosticsService)
+        #expect(container.dnsProxyExtensionService is MockSystemExtensionService)
+        #expect(container.dnsProxyConfigurationService is MockDNSProxyConfigurationService)
+    }
+    
+    @Test
+    func `The DNS proxy tab never shares an extension service with the Network Filter tab`() {
+        let container = AppContainer.testing()
+        
+        #expect((container.dnsProxyExtensionService as AnyObject) !== (container.systemExtensionService as AnyObject))
+    }
+    
+    @Test
+    func `The production container wires the real DNS proxy services`() {
+        let container = AppContainer.production()
+        
+        #expect(container.dnsProxyExtensionService is SystemExtensionService)
+        #expect(container.dnsProxyConfigurationService is DNSProxyConfigurationService)
+        #expect((container.dnsProxyExtensionService as AnyObject) !== (container.systemExtensionService as AnyObject))
     }
     
     @Test

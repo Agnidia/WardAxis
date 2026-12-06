@@ -852,7 +852,7 @@ struct NetworkFilterViewModelTests {
         
         #expect(viewModel.filteringStatus == .failed(error))
         #expect(viewModel.showsRecovery == hasSteps)
-        #expect(viewModel.recoverySteps == (hasSteps ? L.NetworkFilter.recoverySteps(.filterPermissionDenied) : []))
+        #expect(viewModel.recoverySteps == (hasSteps ? L.NetworkFilter.filterPermissionDeniedSteps : []))
     }
     
     // MARK: - Failure copy
