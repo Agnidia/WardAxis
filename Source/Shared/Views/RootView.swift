@@ -108,6 +108,7 @@ struct CoordinatedMainTabView: View {
             decisionsTab
 #if os(macOS)
             networkFilterTab
+            dnsProxyTab
 #endif
         }
         .logAppearance("CoordinatedMainTabView")
@@ -157,6 +158,19 @@ struct CoordinatedMainTabView: View {
             Label(AppCoordinator.Tab.networkFilter.title, systemImage: AppCoordinator.Tab.networkFilter.systemImage)
         }
         .tag(AppCoordinator.Tab.networkFilter)
+    }
+    
+    private var dnsProxyTab: some View {
+        NavigationStack(path: $coordinator.dnsProxyNavigationPath) {
+            DNSProxyView()
+                .navigationDestination(for: Route.self) { route in
+                    resolver.view(for: route)
+                }
+        }
+        .tabItem {
+            Label(AppCoordinator.Tab.dnsProxy.title, systemImage: AppCoordinator.Tab.dnsProxy.systemImage)
+        }
+        .tag(AppCoordinator.Tab.dnsProxy)
     }
 #endif
 }

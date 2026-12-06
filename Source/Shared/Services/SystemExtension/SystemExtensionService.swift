@@ -12,15 +12,17 @@ import ServiceManagement
 import SystemExtensions
 #endif
 
-/// Submits `OSSystemExtensionRequest`s for the NetworkFilter system extension.
+/// Submits `OSSystemExtensionRequest`s for one embedded system extension.
 ///
 /// Off macOS every request fails with ``SystemExtensionError/unsupportedPlatform``.
 final class SystemExtensionService: SystemExtensionServiceProtocol {
     private let identifier: Result<String, SystemExtensionError>
+    private let component: SystemExtensionComponent
     
-    init(bundle: Bundle) {
+    init(bundle: Bundle, component: SystemExtensionComponent) {
+        self.component = component
         do throws(SystemExtensionError) {
-            identifier = try .success(SystemExtensionIdentifier.resolve(in: bundle))
+            identifier = try .success(SystemExtensionIdentifier.resolve(in: bundle, component: component))
         } catch {
             identifier = .failure(error)
         }
@@ -63,12 +65,11 @@ final class SystemExtensionService: SystemExtensionServiceProtocol {
 
 #if os(macOS)
     private static let queue = DispatchQueue(label: "SystemExtensionService.requests")
-    private static let logger = Log(category: .filter)
     
     private func submit(_ kind: Kind) -> AsyncThrowingStream<SystemExtensionEvent, any Error> {
         AsyncThrowingStream { continuation in
             guard let extensionID = resolvedIdentifier(or: continuation) else {
-                Self.logger.error("System extension request refused: invalid identifier", privacy: .public)
+                component.logger.error("System extension request refused: invalid identifier", privacy: .public)
                 return
             }
             
@@ -78,7 +79,7 @@ final class SystemExtensionService: SystemExtensionServiceProtocol {
             case .deactivate:
                 OSSystemExtensionRequest.deactivationRequest(forExtensionWithIdentifier: extensionID, queue: Self.queue)
             }
-            Self.submit(request, delegate: RequestDelegate(continuation: continuation), keptAliveBy: continuation)
+            Self.submit(request, delegate: RequestDelegate(continuation: continuation, logger: component.logger), keptAliveBy: continuation)
         }
     }
     
@@ -144,9 +145,11 @@ final class SystemExtensionService: SystemExtensionServiceProtocol {
     /// Called only on ``queue``; holds nothing but the Sendable continuation.
     private final class RequestDelegate: NSObject, OSSystemExtensionRequestDelegate, Sendable {
         private let continuation: AsyncThrowingStream<SystemExtensionEvent, any Error>.Continuation
+        private let logger: Log
         
-        init(continuation: AsyncThrowingStream<SystemExtensionEvent, any Error>.Continuation) {
+        init(continuation: AsyncThrowingStream<SystemExtensionEvent, any Error>.Continuation, logger: Log) {
             self.continuation = continuation
+            self.logger = logger
         }
         
         /// The OS offers a replacement only for the extension embedded in this signed
@@ -178,7 +181,7 @@ final class SystemExtensionService: SystemExtensionServiceProtocol {
         
         func request(_ request: OSSystemExtensionRequest, didFailWithError error: any Error) {
             let mapped = SystemExtensionService.map(error)
-            SystemExtensionService.logger.error("System extension request failed: \(mapped)", privacy: .public)
+            logger.error("System extension request failed: \(mapped)", privacy: .public)
             continuation.finish(throwing: mapped)
         }
     }

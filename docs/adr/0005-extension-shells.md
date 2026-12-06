@@ -6,6 +6,8 @@ Accepted on 2026-11-25 (PRE-005, #5).
 
 Amended on 2026-12-04 (NET-003, #24): the NetworkFilter shell is replaced by the content filter provider and no longer refuses `startFilter`. See [ADR 0027](0027-content-filter-provider.md) and [D2](#d2-shells-fail-closed-t1).
 
+Amended on 2026-12-06 (NET-016, #29): the DNSProxy shell is replaced by a pass-through DNS proxy and no longer refuses `startProxy`. See [ADR 0032](0032-dns-proxy-lifecycle.md) and [D2](#d2-shells-fail-closed-t1).
+
 ## Context
 
 PRE-005 adds the eight embedded components of [ADR 0002](0002-app-store-signing-identifiers.md) D1 as empty targets. They carry no product logic yet, but they get signed, embedded and shipped in every build. Their identifiers, groups and NE entitlements are fixed in ADR 0002 and [ADR 0004](0004-network-extension-entitlements.md). This ADR fixes the rest: how each one is packaged, what an empty shell may do, and how the Lab build leaves them out.
@@ -45,7 +47,7 @@ A shell can start only by an explicit system action: the user approves a system 
 
 | Shell | Behavior |
 |---|---|
-| NE providers | `startFilter`, `startProxy` and `startTunnel` complete with an error. The system routes no flow, query or packet to them. NetworkFilter is no longer a shell: it starts on a validated policy or the audit baseline ([ADR 0027](0027-content-filter-provider.md) D2) |
+| NE providers | `startFilter`, `startProxy` and `startTunnel` complete with an error. The system routes no flow, query or packet to them. NetworkFilter is no longer a shell: it starts on a validated policy or the audit baseline ([ADR 0027](0027-content-filter-provider.md) D2). DNSProxy is no longer a shell: it starts as a pass-through that drops every message it cannot parse ([ADR 0032](0032-dns-proxy-lifecycle.md) D5) |
 | URL filter | `start()` throws; `fetchPrefilter` returns `nil` |
 | Safari handler | Cancels every native message without reading it |
 | Mail extension | Declares no `MEExtensionCapabilities`; returns no handler |

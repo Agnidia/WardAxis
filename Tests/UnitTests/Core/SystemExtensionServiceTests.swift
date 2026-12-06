@@ -51,7 +51,7 @@ struct SystemExtensionServiceTests {
 #else
     @Test
     func `Requests fail as unsupported off macOS`() async {
-        let service = SystemExtensionService(bundle: .main)
+        let service = SystemExtensionService(bundle: .main, component: .networkFilter)
         
         await #expect(throws: SystemExtensionError.unsupportedPlatform) {
             for try await _ in service.activate() {}
@@ -77,7 +77,51 @@ struct SystemExtensionServiceTests {
     @Test
     func `A bundle without the identifier key refuses every request`() async {
         let bundle = Bundle(for: BundleToken.self)
-        let service = SystemExtensionService(bundle: bundle)
+        let service = SystemExtensionService(bundle: bundle, component: .networkFilter)
+
+#if os(macOS)
+        let expected = SystemExtensionError.invalidIdentifier
+#else
+        let expected = SystemExtensionError.unsupportedPlatform
+#endif
+        await #expect(throws: expected) {
+            for try await _ in service.activate() {}
+        }
+        await #expect(throws: expected) {
+            for try await _ in service.deactivate() {}
+        }
+        await #expect(throws: expected) {
+            try await service.installState()
+        }
+    }
+    
+    @Test
+    func `A bundle without the DNS key refuses every request for the DNS component`() async {
+        let service = SystemExtensionService(bundle: Bundle(for: BundleToken.self), component: .dnsProxy)
+
+#if os(macOS)
+        let expected = SystemExtensionError.invalidIdentifier
+#else
+        let expected = SystemExtensionError.unsupportedPlatform
+#endif
+        await #expect(throws: expected) {
+            for try await _ in service.activate() {}
+        }
+        await #expect(throws: expected) {
+            for try await _ in service.deactivate() {}
+        }
+        await #expect(throws: expected) {
+            try await service.installState()
+        }
+    }
+    
+    @Test
+    func `A host that names only the NetworkFilter extension refuses the DNS component`() async throws {
+        let host = try TemporaryBundle(info: [
+            "CFBundleIdentifier": "com.agnidia.wardaxis",
+            SystemExtensionComponent.networkFilter.infoPlistKey: "com.agnidia.wardaxis.networkfilter"
+        ])
+        let service = SystemExtensionService(bundle: host.bundle, component: .dnsProxy)
 
 #if os(macOS)
         let expected = SystemExtensionError.invalidIdentifier

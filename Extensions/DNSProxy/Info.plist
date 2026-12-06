@@ -15,6 +15,6 @@
 		</dict>
 	</dict>
 	<key>NSSystemExtensionUsageDescription</key>
-	<string>WardAxis uses this extension to filter DNS queries by your organization's policy.</string>
+	<string>WardAxis uses this extension to pass the DNS lookups of apps on this Mac to their DNS server. It stores none of them.</string>
 </dict>
 </plist>

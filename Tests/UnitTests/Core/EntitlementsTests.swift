@@ -82,6 +82,21 @@ struct EntitlementsTests {
         #expect(Self.value(for: key) == nil)
     }
     
+    /// The sandbox blocks outbound sockets. Only the DNS proxy forwards traffic, to the
+    /// resolver each app addressed (ADR 0032 D5); no embedded bundle accepts connections.
+    @Test(arguments: [(".dnsproxy", true), (".networkfilter", false)])
+    func `Only the DNS proxy system extension may open outbound connections`(suffix: String, mayConnect: Bool) throws {
+        let entitlements = try Self.systemExtensionEntitlements(suffix: suffix)
+        
+        #expect((entitlements["com.apple.security.network.client"] as? Bool ?? false) == mayConnect)
+        #expect(entitlements["com.apple.security.network.server"] == nil)
+    }
+    
+    @Test
+    func `The app accepts no inbound connections`() {
+        #expect(Self.value(for: "com.apple.security.network.server") == nil)
+    }
+    
     // MARK: - Signature access
     
     struct SigningIdentity {
@@ -99,6 +114,20 @@ struct EntitlementsTests {
     static func value(for key: String) -> Any? {
         guard let task = SecTaskCreateFromSelf(nil) else { return nil }
         return SecTaskCopyValueForEntitlement(task, key as CFString, nil)
+    }
+    
+    /// Reads the signed entitlements of an embedded system extension from its static
+    /// code signature, the values the OS enforces when it runs the extension.
+    static func systemExtensionEntitlements(suffix: String) throws -> [String: Any] {
+        let bundleID = try #require(Bundle.main.bundleIdentifier)
+        let url = Bundle.main.bundleURL
+            .appending(path: "Contents/Library/SystemExtensions/\(bundleID)\(suffix).systemextension")
+        var code: SecStaticCode?
+        try #require(SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess)
+        var information: CFDictionary?
+        try #require(try SecCodeCopySigningInformation(#require(code), SecCSFlags(rawValue: kSecCSSigningInformation), &information) == errSecSuccess)
+        let dictionary = try #require(information as? [String: Any])
+        return dictionary[kSecCodeInfoEntitlementsDict as String] as? [String: Any] ?? [:]
     }
     
     /// Derives the prefixes from the signature, never from build settings, so a

@@ -1,0 +1,340 @@
+//
+//  DNSTCPFlowRelay.swift
+//
+//  Created on 06.12.2026.
+//  Copyright © 2026 Agnidia. All rights reserved.
+//
+
+import Foundation
+import Network
+import NetworkExtension
+import Synchronization
+import WardAxisDNS
+import WardAxisTelemetry
+
+/// Relays one TCP flow to the resolver it was addressed to.
+///
+/// Trust boundary: TB10. Both directions are a length-prefixed byte stream from an
+/// untrusted peer. A flow addressed to a port other than 53 is closed before any upstream
+/// connection exists. ``DNSStreamFramer`` bounds each direction's buffer, a query over the
+/// size cap or one that fails ``DNSExchangeCheck`` is dropped, and a response is written
+/// back only when it answers a query still open on this flow. A framing error leaves no
+/// known message boundary, so it closes the flow. The open queries, and the verdict to
+/// close on a timeout, an idle flow or too many bad answers, are ``DNSOpenQueryTable``.
+///
+/// `@unchecked Sendable`: `NEAppProxyTCPFlow` is not `Sendable` in Swift, but its header
+/// documents that instances are thread safe, so one reader loop, one writer loop and
+/// `close()` may share it.
+final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
+    /// How a loop ended. Only ``clientFinished`` leaves the flow running: the client sent
+    /// its last query and the answers are still due.
+    private enum Ending {
+        case clientFinished
+        case finished
+        case framing(DNSFramingError)
+        case overCap
+        case flowFailed
+    }
+    
+    private static let logger = Log(category: .dns)
+    
+    private let flow: NEAppProxyTCPFlow
+    private let parameters: NWParameters
+    private let statistics: DNSProxyStatistics
+    private let budget: DNSExchangeBudget
+    private let tracker = DNSFlowTracker<DNSUpstreamConnection>()
+    private let table = Mutex(DNSOpenQueryTable(now: .now))
+    
+    init(flow: NEAppProxyTCPFlow, statistics: DNSProxyStatistics, budget: DNSExchangeBudget) {
+        self.flow = flow
+        self.statistics = statistics
+        self.budget = budget
+        // The flow's metadata attributes the upstream traffic to the app that asked.
+        let parameters = NWParameters.tcp
+        flow.setMetadata(on: parameters)
+        self.parameters = parameters
+    }
+    
+    func run() async {
+        await withTaskCancellationHandler {
+            await serve()
+        } onCancel: {
+            close()
+        }
+        // Every loop has ended: whatever is still open gives its reservation back.
+        budget.release(table.withLock { $0.removeAll() })
+    }
+    
+    func close() {
+        closeFlow()
+    }
+    
+    /// `true` for the one call that closed the flow, so a count is made once and never for
+    /// a failure that is only the close itself.
+    @discardableResult
+    private func closeFlow() -> Bool {
+        guard let connections = tracker.close() else { return false }
+        connections.forEach { $0.cancel() }
+        flow.closeReadWithError(nil)
+        flow.closeWriteWithError(nil)
+        return true
+    }
+    
+    private func end(counting counter: DNSProxyStatistics.Counter?) {
+        if closeFlow(), let counter {
+            statistics.count(counter)
+        }
+    }
+    
+    private func serve() async {
+        do throws(DNSExchangeRejection) {
+            try DNSQueryAdmission.destination(port: flow.remoteFlowEndpoint.dnsPort)
+        } catch {
+            reportDrop(error.logName, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+            closeFlow()
+            return
+        }
+        let connection = DNSUpstreamConnection(endpoint: flow.remoteFlowEndpoint, parameters: parameters)
+        guard tracker.register(connection) != nil else {
+            connection.cancel()
+            return
+        }
+        do {
+            try await flow.open(withLocalFlowEndpoint: nil)
+            try await withDeadline(DNSProxyLimits.exchangeTimeout) { try await connection.start() }
+        } catch {
+            end(counting: .upstreamFailures)
+            return
+        }
+        await withTaskGroup(of: Bool.self) { group in
+            group.addTask { [self] in
+                await conclude(clientToUpstream(connection))
+            }
+            group.addTask { [self] in
+                await conclude(upstreamToClient(connection))
+            }
+            group.addTask { [self] in
+                await watch()
+                return true
+            }
+            // The first loop that ends the flow cancels the others, so a read that is still
+            // pending is closed with it and cannot hang the relay.
+            for await endsFlow in group where endsFlow {
+                closeFlow()
+                group.cancelAll()
+            }
+        }
+        closeFlow()
+    }
+    
+    /// Counts how a loop ended. `true` when the flow is over.
+    private func conclude(_ ending: Ending) -> Bool {
+        switch ending {
+        case .clientFinished:
+            return false
+        case .finished:
+            end(counting: nil)
+        case .framing(let error):
+            if !tracker.isClosed {
+                reportDrop(error.logName, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+            }
+            end(counting: nil)
+        case .overCap:
+            end(counting: .flowsClosedOverCap)
+        case .flowFailed:
+            end(counting: .upstreamFailures)
+        }
+        return true
+    }
+    
+    // MARK: - Client to resolver
+    
+    private func clientToUpstream(_ connection: DNSUpstreamConnection) async -> Ending {
+        let port = flow.remoteFlowEndpoint.dnsPort
+        var framer = DNSStreamFramer()
+        while !Task.isCancelled {
+            let chunk: Data?
+            do {
+                chunk = try await readFlow()
+            } catch {
+                return .flowFailed
+            }
+            guard let chunk, !chunk.isEmpty else {
+                table.withLock { $0.noteClientFinished() }
+                return .clientFinished
+            }
+            let frames: [[UInt8]]
+            do throws(DNSFramingError) {
+                frames = try framer.push(chunk)
+            } catch {
+                return .framing(error)
+            }
+            for frame in frames {
+                // The frame boundary is intact, so a refused query drops only itself.
+                let query: DNSQueryIdentity
+                do throws(DNSExchangeRejection) {
+                    query = try DNSQueryAdmission.query(frame, destinationPort: port)
+                } catch {
+                    reportDrop(error.logName, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+                    continue
+                }
+                guard let framed = DNSStreamFramer.frame(frame) else {
+                    reportDrop("unframeable", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+                    continue
+                }
+                guard budget.reserve() else {
+                    reportDrop("overGlobalBudget", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+                    continue
+                }
+                let opened = table.withLock { table in
+                    table.noteFrame(now: .now)
+                    return table.open(query, now: .now)
+                }
+                guard opened else {
+                    budget.release()
+                    return .overCap
+                }
+                do {
+                    try await connection.send(Data(framed))
+                } catch {
+                    return .flowFailed
+                }
+            }
+        }
+        return .finished
+    }
+    
+    // MARK: - Resolver to client
+    
+    private func upstreamToClient(_ connection: DNSUpstreamConnection) async -> Ending {
+        var framer = DNSStreamFramer()
+        while !Task.isCancelled {
+            let chunk: Data?
+            do {
+                chunk = try await connection.receiveChunk()
+            } catch {
+                return .flowFailed
+            }
+            guard let chunk else { return .finished }
+            let frames: [[UInt8]]
+            do throws(DNSFramingError) {
+                frames = try framer.push(chunk)
+            } catch {
+                return .framing(error)
+            }
+            for frame in frames {
+                switch takeAnswered(by: frame) {
+                case .rejectionLimit:
+                    return .overCap
+                case .rejected:
+                    continue
+                case .answered:
+                    break
+                }
+                guard let framed = DNSStreamFramer.frame(frame) else {
+                    reportDrop("unframeable", counter: .responsesDropped, statistics: statistics, logger: Self.logger)
+                    continue
+                }
+                do {
+                    try await writeFlow(Data(framed))
+                    statistics.count(.answered)
+                } catch {
+                    return .flowFailed
+                }
+            }
+        }
+        return .finished
+    }
+    
+    private enum Answer {
+        case answered
+        case rejected
+        case rejectionLimit
+    }
+    
+    /// Parses outside the lock, then matches and removes the open query inside one lock.
+    private func takeAnswered(by response: [UInt8]) -> Answer {
+        let rejection: DNSExchangeRejection?
+        do throws(DNSExchangeRejection) {
+            let identity = try DNSExchangeCheck.responseIdentity(response)
+            rejection = table.withLock { table -> DNSExchangeRejection? in
+                do throws(DNSExchangeRejection) {
+                    try table.answer(identity)
+                    table.noteFrame(now: .now)
+                    return nil
+                } catch {
+                    return error
+                }
+            }
+        } catch {
+            table.withLock { $0.noteRejection() }
+            rejection = error
+        }
+        guard let rejection else {
+            budget.release()
+            return .answered
+        }
+        reportDrop(rejection.logName, counter: .responsesDropped, statistics: statistics, logger: Self.logger)
+        let verdict = table.withLock { $0.verdict(now: .now) }
+        return verdict == .tooManyRejections ? .rejectionLimit : .rejected
+    }
+    
+    // MARK: - Timeouts
+    
+    /// Returns when the flow should close, and counts why when a count applies.
+    private func watch() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(1))
+            guard !tracker.isClosed else { return }
+            switch table.withLock({ $0.verdict(now: .now) }) {
+            case .keepOpen:
+                continue
+            case .queryTimedOut:
+                end(counting: .timeouts)
+                return
+            case .tooManyRejections:
+                end(counting: .flowsClosedOverCap)
+                return
+            case .clientFinished, .idle:
+                end(counting: nil)
+                return
+            }
+        }
+    }
+    
+    // MARK: - Flow I/O
+    
+    /// Each wait closes the flow when its task is cancelled, so a pending read or write
+    /// cannot hang the relay.
+    private func readFlow() async throws -> Data? {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data?, any Error>) in
+                flow.readData { data, error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume(returning: data)
+                    }
+                }
+            }
+        } onCancel: {
+            close()
+        }
+    }
+    
+    private func writeFlow(_ data: Data) async throws {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                flow.write(data) { error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume()
+                    }
+                }
+            }
+        } onCancel: {
+            close()
+        }
+    }
+}

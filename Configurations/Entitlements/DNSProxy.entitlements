@@ -4,6 +4,10 @@
 <dict>
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
+	<!-- Outbound only: the pass-through forwards each query to the resolver
+	     the app addressed (ADR 0032 D5). No inbound socket (ADR 0004 D4). -->
+	<key>com.apple.security.network.client</key>
+	<true/>
 	<!-- App Store values (ADR 0004). The -systemextension variants are for
 	     Developer ID only; scripts/verify-entitlements.py rejects them. -->
 	<key>com.apple.developer.networking.networkextension</key>

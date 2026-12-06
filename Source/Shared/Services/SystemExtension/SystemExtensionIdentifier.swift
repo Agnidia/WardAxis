@@ -7,11 +7,8 @@
 
 import Foundation
 
-/// Resolves the identifier of the NetworkFilter system extension from the app's Info.plist.
+/// Resolves the identifier of an embedded system extension from the app's Info.plist.
 enum SystemExtensionIdentifier {
-    /// Info.plist key that the build fills from `NETWORK_FILTER_BUNDLE_ID`.
-    static let infoPlistKey = "WANetworkFilterBundleIdentifier"
-    
     /// Upper bound for a bundle identifier, so a corrupt value cannot grow without limit.
     static let maxLength = 255
     
@@ -42,10 +39,10 @@ enum SystemExtensionIdentifier {
         return rawValue
     }
     
-    /// Resolves the identifier from a bundle's Info.plist and bundle ID.
-    static func resolve(in bundle: Bundle) throws(SystemExtensionError) -> String {
+    /// Resolves the identifier of `component` from a bundle's Info.plist and bundle ID.
+    static func resolve(in bundle: Bundle, component: SystemExtensionComponent) throws(SystemExtensionError) -> String {
         try resolve(
-            rawValue: bundle.object(forInfoDictionaryKey: infoPlistKey) as? String,
+            rawValue: bundle.object(forInfoDictionaryKey: component.infoPlistKey) as? String,
             hostBundleID: bundle.bundleIdentifier
         )
     }

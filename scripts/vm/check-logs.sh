@@ -1,7 +1,8 @@
 #!/bin/bash
-# Prints the recent WardAxis filter log lines and fails when one exposes more than a
-# fixed error name: an OS error description, an error domain or a numeric OS code
-# (ADR 0025 D5, ADR 0026 D5). Runs inside the macOS test VM; reads only.
+# Prints the recent WardAxis filter and DNS log lines and fails when one exposes more than
+# a fixed error name: an OS error description, an error domain or a numeric OS code
+# (ADR 0025 D5, ADR 0026 D5), or, in a DNS line, a looked-up name or an address
+# (ADR 0032 D5). Runs inside the macOS test VM; reads only.
 #
 # Usage: check-logs.sh [MINUTES]
 #   MINUTES   How far back to read (default 30)
@@ -22,15 +23,15 @@ APP_ID="$(bundle_id_of "$APP")"
 valid_bundle_id "$APP_ID" || fail "unexpected bundle ID $APP_ID"
 
 lines="$(log show --last "${MINUTES}m" --info --debug --style compact \
-    --predicate "subsystem BEGINSWITH \"$APP_ID\" AND category == \"filter\"" 2>/dev/null \
+    --predicate "subsystem BEGINSWITH \"$APP_ID\" AND (category == \"filter\" OR category == \"dns\")" 2>/dev/null \
     | grep -v '^Timestamp' || true)"
 
 if [[ -z "$lines" ]]; then
-    printf 'note  no filter log lines in the last %s minutes\n' "$MINUTES"
+    printf 'note  no filter or DNS log lines in the last %s minutes\n' "$MINUTES"
     exit 0
 fi
 printf '%s\n' "$lines"
-printf '\n%s filter lines\n' "$(wc -l <<<"$lines" | tr -d ' ')"
+printf '\n%s filter and DNS lines\n' "$(wc -l <<<"$lines" | tr -d ' ')"
 
 # A failure line ends in one fixed name, such as "failed: permissionDenied".
 leaks="$(grep -E 'Error Domain=|NSLocalizedDescription|NSUnderlyingError|[Cc]ode=-?[0-9]+|failed: .*[^A-Za-z]' <<<"$lines" || true)"
@@ -39,3 +40,12 @@ if [[ -n "$leaks" ]]; then
     fail "the lines above expose more than a fixed error name"
 fi
 printf 'ok    failure lines hold fixed error names only\n'
+
+# The VM checks look up example.com; a DNS line must never carry it or any address.
+# Only the message text after the [subsystem:dns] tag: the timestamp would match the IPv6 pattern.
+dns_leaks="$(sed -n 's/^.*:dns\] //p' <<<"$lines" | grep -Ei 'example\.com|([0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-f]{1,4}(:[0-9a-f]{0,4}){2,}' || true)"
+if [[ -n "$dns_leaks" ]]; then
+    printf '\n%s\n' "$dns_leaks" >&2
+    fail "the DNS lines above expose a name or an address"
+fi
+printf 'ok    DNS lines hold no name or address\n'

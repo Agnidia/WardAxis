@@ -48,6 +48,10 @@ enum L {
                 "main.tab.networkFilter"
             }
             
+            static var dnsProxy: LocalizedStringKey {
+                "main.tab.dnsProxy"
+            }
+            
             static var settings: LocalizedStringKey {
                 "main.tab.settings"
             }
@@ -153,7 +157,7 @@ enum L {
         
         /// Ordered steps for one remedy. Each step is its own string, so a translation
         /// can reorder words inside a step but never merge or reorder the steps.
-        static func recoverySteps(_ remedy: NetworkFilterViewModel.RecoveryRemedy) -> [LocalizedStringKey] {
+        static func recoverySteps(_ remedy: SystemExtensionLifecycleModel.RecoveryRemedy) -> [LocalizedStringKey] {
             switch remedy {
             case .awaitingApproval: ["networkFilter.recovery.step.openSettings", "networkFilter.recovery.step.selectInfo", "networkFilter.recovery.step.turnOn", "networkFilter.recovery.step.adminPassword"]
             case .removalAwaitingApproval: ["networkFilter.recovery.step.adminPassword"]
@@ -166,8 +170,12 @@ enum L {
             case .removalMoveToApplications: ["networkFilter.recovery.step.quit", "networkFilter.recovery.step.moveToApplications", "networkFilter.recovery.step.openFromApplications", "networkFilter.recovery.step.turnOffFilter"]
             case .removalBlockedByPolicy: ["networkFilter.recovery.step.askAdministratorRemoval"]
             case .removalNeedsAdministrator: ["networkFilter.recovery.step.administratorApproval", "networkFilter.recovery.step.turnOffFilter"]
-            case .filterPermissionDenied: ["networkFilter.recovery.step.turnFilteringOn", "networkFilter.recovery.step.allow"]
             }
+        }
+        
+        /// What the user does after declining the macOS prompt that allows the filter configuration.
+        static var filterPermissionDeniedSteps: [LocalizedStringKey] {
+            ["networkFilter.recovery.step.turnFilteringOn", "networkFilter.recovery.step.allow"]
         }
         
         static var unavailable: LocalizedStringKey {
@@ -230,7 +238,7 @@ enum L {
             "networkFilter.status.pendingReboot"
         }
         
-        static func failure(_ reason: NetworkFilterViewModel.FailureReason) -> LocalizedStringKey {
+        static func failure(_ reason: SystemExtensionLifecycleModel.FailureReason) -> LocalizedStringKey {
             switch reason {
             case .unsupportedPlatform: "networkFilter.failure.unsupportedPlatform"
             case .moveToApplications: "networkFilter.failure.moveToApplications"
@@ -413,6 +421,111 @@ enum L {
                 case .invalidReply: "networkFilter.diagnostics.failure.invalidReply"
                 case .peerRejected: "networkFilter.diagnostics.failure.peerRejected"
                 }
+            }
+        }
+    }
+    
+    // MARK: - DNS Protection
+    
+    /// Only the strings that name the DNS proxy. The extension state, request status, approval
+    /// and most recovery wording is shared with the Network Filter tab and lives under `networkFilter`.
+    enum DNSProxy {
+        static var title: LocalizedStringKey {
+            "dnsProxy.title"
+        }
+        
+        static var footer: LocalizedStringKey {
+            "dnsProxy.footer"
+        }
+        
+        static var enable: LocalizedStringKey {
+            "dnsProxy.enable"
+        }
+        
+        static var disable: LocalizedStringKey {
+            "dnsProxy.disable"
+        }
+        
+        static var confirmTitle: LocalizedStringKey {
+            "dnsProxy.confirm.title"
+        }
+        
+        static var confirmMessage: LocalizedStringKey {
+            "dnsProxy.confirm.message"
+        }
+        
+        static var confirmAction: LocalizedStringKey {
+            "dnsProxy.confirm.action"
+        }
+        
+        static var unavailable: LocalizedStringKey {
+            "dnsProxy.unavailable"
+        }
+        
+        static var routingSection: LocalizedStringKey {
+            "dnsProxy.routing.section"
+        }
+        
+        static var routingToggle: LocalizedStringKey {
+            "dnsProxy.routing.toggle"
+        }
+        
+        static var routingFooter: LocalizedStringKey {
+            "dnsProxy.routing.footer"
+        }
+        
+        static var routingStateTitle: LocalizedStringKey {
+            "dnsProxy.routing.state.title"
+        }
+        
+        static var routingStateUnknown: LocalizedStringKey {
+            "dnsProxy.routing.state.unknown"
+        }
+        
+        static var routingStateNotConfigured: LocalizedStringKey {
+            "dnsProxy.routing.state.notConfigured"
+        }
+        
+        static var routingStateOn: LocalizedStringKey {
+            "dnsProxy.routing.state.on"
+        }
+        
+        static var routingStateOff: LocalizedStringKey {
+            "dnsProxy.routing.state.off"
+        }
+        
+        static var routingStateForeign: LocalizedStringKey {
+            "dnsProxy.routing.state.foreign"
+        }
+        
+        static var routingRemoveForeign: LocalizedStringKey {
+            "dnsProxy.routing.removeForeign"
+        }
+        
+        static func routingFailure(_ reason: DNSProxyViewModel.RoutingFailureReason) -> LocalizedStringKey {
+            switch reason {
+            case .unsupportedPlatform: "dnsProxy.routing.failure.unsupportedPlatform"
+            case .reinstall: "dnsProxy.routing.failure.reinstall"
+            case .removeForeign: "dnsProxy.routing.failure.removeForeign"
+            case .tryAgain: "dnsProxy.routing.failure.tryAgain"
+            case .managedByProfile: "dnsProxy.routing.failure.managedByProfile"
+            case .unknown(let code): "dnsProxy.routing.failure.unknown \(code)"
+            }
+        }
+        
+        /// Ordered steps for one remedy. The steps that name no component come from `networkFilter`.
+        static func recoverySteps(_ remedy: SystemExtensionLifecycleModel.RecoveryRemedy) -> [LocalizedStringKey] {
+            switch remedy {
+            case .awaitingApproval, .denied: ["networkFilter.recovery.step.openSettings", "networkFilter.recovery.step.selectInfo", "dnsProxy.recovery.step.turnOn", "networkFilter.recovery.step.adminPassword"]
+            case .removalAwaitingApproval: ["networkFilter.recovery.step.adminPassword"]
+            case .pendingRestart: ["networkFilter.recovery.step.restart", "networkFilter.recovery.step.reopen"]
+            case .moveToApplications: ["networkFilter.recovery.step.quit", "networkFilter.recovery.step.moveToApplications", "networkFilter.recovery.step.openFromApplications", "dnsProxy.recovery.step.turnOnDNS"]
+            case .reinstall: ["networkFilter.recovery.step.deleteApp", "networkFilter.recovery.step.installFromStore"]
+            case .blockedByPolicy: ["networkFilter.recovery.step.askAdministratorPolicy"]
+            case .needsAdministrator: ["networkFilter.recovery.step.administratorApproval", "dnsProxy.recovery.step.turnOnDNS"]
+            case .removalMoveToApplications: ["networkFilter.recovery.step.quit", "networkFilter.recovery.step.moveToApplications", "networkFilter.recovery.step.openFromApplications", "dnsProxy.recovery.step.turnOffDNS"]
+            case .removalBlockedByPolicy: ["networkFilter.recovery.step.askAdministratorRemoval"]
+            case .removalNeedsAdministrator: ["networkFilter.recovery.step.administratorApproval", "dnsProxy.recovery.step.turnOffDNS"]
             }
         }
     }

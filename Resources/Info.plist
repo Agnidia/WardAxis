@@ -26,5 +26,7 @@
 	</dict>
 	<key>WANetworkFilterBundleIdentifier</key>
 	<string>$(NETWORK_FILTER_BUNDLE_ID)</string>
+	<key>WADNSProxyBundleIdentifier</key>
+	<string>$(DNS_PROXY_BUNDLE_ID)</string>
 </dict>
 </plist>
