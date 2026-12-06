@@ -1,5 +1,6 @@
 # Pull request gate: build, unit tests, formatting and static analysis for
 # macOS, iOS and tvOS. Trust boundary and rationale: docs/adr/0007-pull-request-ci.md.
+# The linux and windows jobs keep the portable packages portable (ADR 0034).
 #
 # Disabled until after v1.0.0: every job runs only when the repository
 # variable CI_ENABLED is 'true'. Until then the local gate in AGENTS.md applies.
@@ -128,3 +129,36 @@ jobs:
           for package in WardAxisCore WardAxisPolicy WardAxisFilter WardAxisDNS WardAxisTelemetry WardAxisManagement WardAxisManagementAPI; do
             (cd "Packages/$package" && swift test --force-resolved-versions)
           done
+
+  linux:
+    name: Portable packages (Linux)
+    if: vars.CI_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and test
+        run: scripts/portable-check.sh
+
+  windows:
+    name: Portable packages (Windows)
+    if: vars.CI_ENABLED == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
+        with:
+          swift-version: swift-6.4.2-release
+          swift-build: 6.4.2-RELEASE
+
+      # Builds only: the Windows agent links the packages that are portable to Windows today.
+      - name: Build
+        shell: pwsh
+        run: swift build --force-resolved-versions --package-path Agents/Windows
