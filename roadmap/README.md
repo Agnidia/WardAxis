@@ -14,7 +14,7 @@ Open-source Apple-platform endpoint, network and AI data loss prevention protect
 | 5. Enterprise management | 9–10 | 45–60 | v0.5.0 | [MDM and fleet](05-enterprise-management.md) |
 | 6. Production engineering | 11–12 | 35–50 | v1.0.0 | [Production engineering](06-production-engineering.md) |
 | **Total** | | **262–363** | | |
-| 7. Linux and Windows | After v1.0.0 | Not estimated | Not scheduled | [Linux and Windows](07-linux-windows.md) |
+| 7. Linux and Windows | After v1.0.0 | Not estimated | v1.1.0 | [Linux and Windows](07-linux-windows.md) |
 
 Estimates assume part-time portfolio development. App Review, entitlement approval, provisioning, APNs credentials and integration debugging can extend the schedule. Every phase is independently releasable through TestFlight. Scope optional features behind the P0 acceptance gates.
 
