@@ -34,6 +34,56 @@ public struct FlowHost: Sendable, Hashable {
         }
     }
     
+    /// The observed host of a DNS query: the labels of the name as they sit on the wire
+    /// (ADR 0031, ADR 0033).
+    ///
+    /// Trust boundary: TB10. A DNS label is any byte string, so the labels are read before
+    /// they are joined: a dot inside a label would otherwise read as two labels, and a raw
+    /// non-ASCII byte would take the IDNA path to a name that the resolver never queries
+    /// (ADR 0017 H6). The root name, an empty or over-long label, a `0x2E` byte or a byte
+    /// outside letters, digits, hyphen and underscore is `unknown`, so a deny still applies.
+    /// The underscore of SRV, DKIM and DMARC names is admitted here only: policy patterns
+    /// stay letters, digits and hyphen, so an exact rule never matches such a name and a
+    /// wildcard rule matches it on the label boundary. A name that reads as an IP literal
+    /// is `.known(nil)`: a query for it is not a host. Case is folded as in ADR 0017 D1.
+    public static func observed(dnsLabels labels: [[UInt8]]) -> Observed<FlowHost?> {
+        guard !labels.isEmpty else {
+            return .unknown
+        }
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(SchemaLimits.maximumHostNameLength)
+        for (index, label) in labels.enumerated() {
+            guard (1...SchemaLimits.maximumHostLabelLength).contains(label.count),
+                  label.allSatisfy(isDNSLabelByte)
+            else {
+                return .unknown
+            }
+            if index > 0 {
+                bytes.append(UInt8(ascii: "."))
+            }
+            bytes.append(contentsOf: label.lazy.map { ASCII.uppercaseLetters.contains($0) ? $0 | 0x20 : $0 })
+            // Each label adds at least two bytes, so this also bounds the loop.
+            guard bytes.count <= SchemaLimits.maximumHostNameLength else {
+                return .unknown
+            }
+        }
+        let name = String(decoding: bytes, as: UTF8.self)
+        if FlowAddress(reported: name) != nil {
+            return .known(nil)
+        }
+        // The grammar of ``FieldRules/isHostName(_:)`` with `_` standing for a letter: every
+        // other rule (hyphens, the numeric last label) is the one a policy name obeys.
+        let grammarForm = String(decoding: bytes.lazy.map { $0 == UInt8(ascii: "_") ? UInt8(ascii: "a") : $0 }, as: UTF8.self)
+        guard FieldRules.isHostName(grammarForm), hasValidALabels(name) else {
+            return .unknown
+        }
+        return .known(FlowHost(canonical: name))
+    }
+    
+    private static func isDNSLabelByte(_ byte: UInt8) -> Bool {
+        ASCII.isAlphanumeric(byte) || byte == UInt8(ascii: "-") || byte == UInt8(ascii: "_")
+    }
+    
     /// Whether a policy host pattern (``WardAxisCore/FieldRules/isHostPattern(_:)``)
     /// covers this host, label-aware and byte-exact (ADR 0017 D2). The pattern
     /// must be validated: `*.com` would cover every `.com` host.

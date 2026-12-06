@@ -45,12 +45,12 @@ public final class FilterLifecycle: Sendable {
     
     /// Replaces any running state with a new decider that holds the start policy (F9).
     @discardableResult
-    public func start(vendorConfiguration: [String: Any]?) -> FilterPolicyLoader.Outcome {
+    public func start(_ document: ProviderPolicyDocument) -> ProviderPolicyLoader.Outcome {
         control.withLock { running in
             let resolver = makeResolver()
             let decider = FlowDecider(resolver: resolver)
             // Published before the swap, so no flow meets a store that was meant to hold a policy.
-            let outcome = FilterPolicyLoader.load(vendorConfiguration: vendorConfiguration, into: decider.store)
+            let outcome = ProviderPolicyLoader.load(document, into: decider.store)
             install(decider, resolver: resolver, auditBuffer: decider.auditBuffer, into: &running)
             diagnostics.recordStart(outcome, snapshot: decider.store.current)
             return outcome
@@ -59,19 +59,19 @@ public final class FilterLifecycle: Sendable {
     
     /// Applies a changed configuration; `nil` when stopped, so a late change never restarts the filter.
     @discardableResult
-    public func update(vendorConfiguration: [String: Any]?) -> FilterPolicyLoader.UpdateOutcome? {
+    public func update(_ document: ProviderPolicyDocument) -> ProviderPolicyLoader.UpdateOutcome? {
         control.withLock { running in
             guard let current = running else {
                 return nil
             }
-            let outcome = FilterPolicyLoader.update(vendorConfiguration: vendorConfiguration, into: current.decider.store)
+            let outcome = ProviderPolicyLoader.update(document, into: current.decider.store)
             switch outcome {
-            case .vendor, .unchanged, .replayRefused:
+            case .saved, .unchanged, .replayRefused:
                 break
             case .resetToBaseline, .refused:
                 let replacement = FlowDecider(resolver: current.resolver, auditBuffer: current.auditBuffer)
                 if outcome == .resetToBaseline {
-                    FilterPolicyLoader.load(vendorConfiguration: nil, into: replacement.store)
+                    ProviderPolicyLoader.load(.absent, into: replacement.store)
                 }
                 install(replacement, resolver: current.resolver, auditBuffer: current.auditBuffer, into: &running)
             }

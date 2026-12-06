@@ -22,13 +22,13 @@ public enum ProviderDiagnosticsChannel {
     /// The most bytes a reply may hold. The provider checks before it sends and the app
     /// before it decodes, so neither side relies on the other to bound the record.
     public static let maximumReplySize = 4096
-
+    
     /// The Mach service is `<team>.<host bundle ID>.networkfilter`, the macOS App Group (ADR 0002 D3).
     public static let serviceNameSuffix = "networkfilter"
-
+    
     /// Longest service name, in bytes; a bundle ID has the same bound (`FieldRules.isBundleIdentifier`).
     public static let maximumNameLength = SchemaLimits.maximumSigningIdentifierLength
-
+    
     /// The Mach service name of `hostBundleID` under `teamIdentifier`, or `nil` when either value
     /// is not in its fixed form or the name is over the length bound.
     public static func serviceName(hostBundleID: String?, teamIdentifier: String?) -> String? {
@@ -41,7 +41,7 @@ public enum ProviderDiagnosticsChannel {
         let name = "\(teamIdentifier).\(hostBundleID).\(serviceNameSuffix)"
         return name.utf8.count <= maximumNameLength ? name : nil
     }
-
+    
     /// The service name when it is exactly ``serviceName(hostBundleID:teamIdentifier:)``, else `nil`.
     ///
     /// Refuses a missing, oversize or unexpanded (`$(…)`) value, a name outside
@@ -53,7 +53,7 @@ public enum ProviderDiagnosticsChannel {
         }
         return rawValue
     }
-
+    
     /// The host app's bundle ID when `extensionBundleID` is the NetworkFilter extension's, else `nil`.
     public static func hostBundleID(ofExtension extensionBundleID: String?) -> String? {
         let suffix = ".\(serviceNameSuffix)"
@@ -63,7 +63,7 @@ public enum ProviderDiagnosticsChannel {
         let host = String(extensionBundleID.dropLast(suffix.count))
         return FieldRules.isBundleIdentifier(host) ? host : nil
     }
-
+    
     /// The code requirement for a peer that is signed with `signingIdentifier` by `teamIdentifier`.
     ///
     /// The identifier alone is chosen by whoever signs, so the team is pinned: an Apple
@@ -86,7 +86,7 @@ public enum ProviderDiagnosticsChannel {
 #endif
         return text
     }
-
+    
     /// The record of a reply, or `nil` when the reply is empty, over ``maximumReplySize``, or
     /// refused by the `SchemaCodec` decode. Every refusal reads as `nil`, so no detail of a
     /// hostile reply reaches the caller.
@@ -136,7 +136,7 @@ public protocol NetworkFilterDiagnosticsXPC {
 public final class ProviderDiagnosticsListener: NSObject, NSXPCListenerDelegate, @unchecked Sendable {
     private let service: ProviderDiagnosticsXPCService
     private let listener: NSXPCListener
-
+    
     /// `peerRequirement` must come from ``ProviderDiagnosticsChannel/requirement(signingIdentifier:teamIdentifier:)``,
     /// which Security has compiled: a connection raises on any other text.
     init(machServiceName: String, peerRequirement: String, recorder: ProviderDiagnosticsRecorder) {
@@ -146,19 +146,19 @@ public final class ProviderDiagnosticsListener: NSObject, NSXPCListenerDelegate,
         listener.setConnectionCodeSigningRequirement(peerRequirement)
         listener.delegate = self
     }
-
+    
     deinit {
         listener.invalidate()
     }
-
+    
     public func resume() {
         listener.resume()
     }
-
+    
     public func invalidate() {
         listener.invalidate()
     }
-
+    
     public func listener(_: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         connection.exportedInterface = NSXPCInterface(with: (any NetworkFilterDiagnosticsXPC).self)
         connection.exportedObject = service
@@ -189,15 +189,15 @@ public extension ProviderDiagnosticsListener {
 
 final class ProviderDiagnosticsXPCService: NSObject, NetworkFilterDiagnosticsXPC, Sendable {
     private let recorder: ProviderDiagnosticsRecorder
-
+    
     init(recorder: ProviderDiagnosticsRecorder) {
         self.recorder = recorder
     }
-
+    
     func diagnostics(reply: @escaping @Sendable (Data) -> Void) {
         reply(Self.encoded(recorder.diagnostics))
     }
-
+    
     /// Empty on a failed or oversize encode; the app reads empty data as an invalid reply.
     static func encoded(_ diagnostics: ProviderDiagnostics) -> Data {
         guard let data = try? SchemaCodec.encode(diagnostics), data.count <= ProviderDiagnosticsChannel.maximumReplySize else {

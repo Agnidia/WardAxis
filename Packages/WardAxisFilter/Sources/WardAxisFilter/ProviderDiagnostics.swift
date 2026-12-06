@@ -19,12 +19,12 @@ public struct ProviderDiagnostics: SchemaBody, Hashable {
     public static let schemaKind = SchemaKind.providerDiagnostics
     public static let supportedVersions = SchemaVersion.onlyV1
     public static let currentVersion = SchemaVersion.v1
-
+    
     public enum State: String, Sendable, Codable, Hashable {
         case running
         case stopped
     }
-
+    
     public enum PolicyKind: String, Sendable, Codable, Hashable {
         /// The audit baseline: no vendor policy was saved.
         case baseline
@@ -32,31 +32,31 @@ public struct ProviderDiagnostics: SchemaBody, Hashable {
         /// Nothing is published, so a running filter denies every flow.
         case none
     }
-
+    
     /// The policy the provider enforces. `none` means every flow is denied while it runs.
     public enum ActivePolicy: Sendable, Hashable {
         case baseline
         case vendor(revision: Int64)
         case none
     }
-
+    
     public enum ErrorKind: String, Sendable, Codable, Hashable {
         case policyNotData
         case policyInvalid
         case policyReplayRefused
         case startFailed
     }
-
+    
     public struct LastError: Sendable, Hashable, Codable {
         public let kind: ErrorKind
         public let occurredAt: Date
-
+        
         public init(kind: ErrorKind, occurredAt: Date) {
             self.kind = kind
             self.occurredAt = occurredAt
         }
     }
-
+    
     public let state: State
     public let policy: PolicyKind
     /// Present exactly when ``policy`` is `vendor`.
@@ -64,7 +64,7 @@ public struct ProviderDiagnostics: SchemaBody, Hashable {
     public let lastError: LastError?
     /// Present exactly when ``state`` is `running`.
     public let startedAt: Date?
-
+    
     /// Dates are rounded down to whole seconds, the only form ``SchemaCodec`` accepts.
     public init(state: State, policy: ActivePolicy, lastError: LastError?, startedAt: Date?) {
         self.state = state
@@ -82,7 +82,7 @@ public struct ProviderDiagnostics: SchemaBody, Hashable {
         self.lastError = lastError.map { LastError(kind: $0.kind, occurredAt: SchemaCodec.wholeSeconds($0.occurredAt)) }
         self.startedAt = startedAt.map(SchemaCodec.wholeSeconds)
     }
-
+    
     public init(from decoder: any Decoder) throws {
         try SchemaCodec.requireCodec(decoder)
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -92,7 +92,7 @@ public struct ProviderDiagnostics: SchemaBody, Hashable {
         lastError = try container.decodeIfPresent(LastError.self, forKey: .lastError)
         startedAt = try container.decodeIfPresent(Date.self, forKey: .startedAt)
     }
-
+    
     /// Refuses a combination that no recorder writes, so a forged or damaged reply never reads as healthy.
     public func validate() throws(SchemaViolation) {
         switch (policy, policyRevision) {
@@ -118,7 +118,7 @@ public struct ProviderDiagnostics: SchemaBody, Hashable {
             throw SchemaViolation(at: SchemaPath.body, CodingKeys.policy, reason: .contradictory)
         }
     }
-
+    
     /// The policy as a value; ``validate()`` guarantees the revision for `vendor`.
     public var activePolicy: ActivePolicy {
         switch policy {
@@ -136,7 +136,7 @@ public extension ProviderDiagnostics.ActivePolicy {
             self = .none
             return
         }
-        self = FilterPolicyLoader.isBaseline(snapshot) ? .baseline : .vendor(revision: snapshot.revision)
+        self = ProviderPolicyLoader.isBaseline(snapshot) ? .baseline : .vendor(revision: snapshot.revision)
     }
 }
 
@@ -153,23 +153,23 @@ public final class ProviderDiagnosticsRecorder: Sendable {
         var lastError: ProviderDiagnostics.LastError?
         var startedAt: Date?
     }
-
+    
     private let record = Mutex(Record())
     private let clock: @Sendable () -> Date
-
+    
     public init(clock: @escaping @Sendable () -> Date = { Date() }) {
         self.clock = clock
     }
-
+    
     /// A recorder that never ran reports a stopped provider.
     public var diagnostics: ProviderDiagnostics {
         record.withLock { record in
             ProviderDiagnostics(state: record.state, policy: record.policy, lastError: record.lastError, startedAt: record.startedAt)
         }
     }
-
+    
     /// `snapshot` is what the store holds after the start, so a refusal reads as `none`.
-    func recordStart(_ outcome: FilterPolicyLoader.Outcome, snapshot: PolicySnapshot?) {
+    func recordStart(_ outcome: ProviderPolicyLoader.Outcome, snapshot: PolicySnapshot?) {
         let now = clock()
         record.withLock { record in
             record.state = .running
@@ -180,10 +180,10 @@ public final class ProviderDiagnosticsRecorder: Sendable {
             }
         }
     }
-
+    
     /// Ignored while stopped: a policy on a stopped record fails `validate()`, and the
     /// app would then read every reply as invalid until the next start.
-    func recordUpdate(_ outcome: FilterPolicyLoader.UpdateOutcome, snapshot: PolicySnapshot?) {
+    func recordUpdate(_ outcome: ProviderPolicyLoader.UpdateOutcome, snapshot: PolicySnapshot?) {
         let now = clock()
         record.withLock { record in
             guard record.state == .running else { return }
@@ -193,7 +193,7 @@ public final class ProviderDiagnosticsRecorder: Sendable {
             }
         }
     }
-
+    
     /// The system refused to start the filter. The provider is stopped, and the error is kept.
     func recordStartFailure() {
         let now = clock()
@@ -202,34 +202,34 @@ public final class ProviderDiagnosticsRecorder: Sendable {
             record.lastError = ProviderDiagnostics.LastError(kind: .startFailed, occurredAt: now)
         }
     }
-
+    
     /// Keeps ``ProviderDiagnostics/lastError``: a stop does not explain an earlier failure away.
     func recordStop() {
         record.withLock { Self.stop(&$0) }
     }
-
+    
     private static func stop(_ record: inout Record) {
         record.state = .stopped
         record.policy = .none
         record.startedAt = nil
     }
-
-    private static func errorKind(of outcome: FilterPolicyLoader.Outcome) -> ProviderDiagnostics.ErrorKind? {
+    
+    private static func errorKind(of outcome: ProviderPolicyLoader.Outcome) -> ProviderDiagnostics.ErrorKind? {
         switch outcome {
-        case .vendor, .baseline, .unchanged: nil
+        case .saved, .baseline, .unchanged: nil
         case .refused(let refusal): errorKind(of: refusal)
         }
     }
-
-    private static func errorKind(of outcome: FilterPolicyLoader.UpdateOutcome) -> ProviderDiagnostics.ErrorKind? {
+    
+    private static func errorKind(of outcome: ProviderPolicyLoader.UpdateOutcome) -> ProviderDiagnostics.ErrorKind? {
         switch outcome {
-        case .vendor, .unchanged, .resetToBaseline: nil
+        case .saved, .unchanged, .resetToBaseline: nil
         case .replayRefused: .policyReplayRefused
         case .refused(let refusal): errorKind(of: refusal)
         }
     }
-
-    private static func errorKind(of refusal: FilterPolicyLoader.Refusal) -> ProviderDiagnostics.ErrorKind {
+    
+    private static func errorKind(of refusal: ProviderPolicyLoader.Refusal) -> ProviderDiagnostics.ErrorKind {
         switch refusal {
         case .notData: .policyNotData
         case .invalid: .policyInvalid

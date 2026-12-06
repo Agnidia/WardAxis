@@ -39,7 +39,7 @@ struct RefusedBody: CustomTestStringConvertible, Sendable {
     let name: String
     let body: String
     let error: SchemaError
-
+    
     var testDescription: String {
         name
     }
@@ -160,10 +160,10 @@ struct ProviderDiagnosticsTests {
     ])
     func `A record survives a round trip through SchemaCodec`(record: ProviderDiagnostics) throws {
         let data = try SchemaCodec.encode(record)
-
+        
         #expect(try SchemaCodec.decode(ProviderDiagnostics.self, from: data) == record)
     }
-
+    
     @Test(arguments: [
         ProviderDiagnostics.ErrorKind.policyNotData,
         .policyInvalid,
@@ -177,19 +177,19 @@ struct ProviderDiagnosticsTests {
             lastError: .init(kind: kind, occurredAt: startDate),
             startedAt: startDate
         )
-
+        
         #expect(try SchemaCodec.decode(ProviderDiagnostics.self, from: SchemaCodec.encode(record)) == record)
     }
-
+    
     @Test
     func `The record is written under its own schema kind and version`() throws {
         let data = try SchemaCodec.encode(ProviderDiagnostics(state: .stopped, policy: .none, lastError: nil, startedAt: nil))
         let text = String(decoding: data, as: UTF8.self)
-
+        
         #expect(text.contains(#""schema":"wardaxis.provider-diagnostics""#))
         #expect(text.contains(#""schemaVersion":1"#))
     }
-
+    
     @Test
     func `A date is rounded down to the second the codec accepts`() throws {
         let record = ProviderDiagnostics(
@@ -198,12 +198,12 @@ struct ProviderDiagnosticsTests {
             lastError: .init(kind: .policyNotData, occurredAt: Date(timeIntervalSince1970: 1_800_000_001.999)),
             startedAt: Date(timeIntervalSince1970: 1_800_000_000.75)
         )
-
+        
         #expect(record.startedAt == startDate)
         #expect(record.lastError?.occurredAt == Date(timeIntervalSince1970: 1_800_000_001))
         #expect(try SchemaCodec.decode(ProviderDiagnostics.self, from: SchemaCodec.encode(record)) == record)
     }
-
+    
     @Test
     func `The largest record stays well under the reply bound`() throws {
         let record = ProviderDiagnostics(
@@ -212,109 +212,109 @@ struct ProviderDiagnosticsTests {
             lastError: .init(kind: .policyReplayRefused, occurredAt: startDate),
             startedAt: startDate
         )
-
+        
         #expect(try SchemaCodec.encode(record).count < ProviderDiagnosticsChannel.maximumReplySize / 4)
     }
-
+    
     @Test
     func `A well-formed running record decodes`() throws {
         let data = document(body: #"{"policy":"vendor","policyRevision":9,"startedAt":"\#(startText)","state":"running"}"#)
-
+        
         let record = try SchemaCodec.decode(ProviderDiagnostics.self, from: data)
-
+        
         #expect(record.state == .running)
         #expect(record.activePolicy == .vendor(revision: 9))
         #expect(record.startedAt == startDate)
         #expect(record.lastError == nil)
     }
-
+    
     @Test
     func `The encoder refuses a combination that the decoder refuses`() {
         let stoppedWithBaseline = ProviderDiagnostics(state: .stopped, policy: .baseline, lastError: nil, startedAt: nil)
         let runningWithoutStart = ProviderDiagnostics(state: .running, policy: .baseline, lastError: nil, startedAt: nil)
         let revisionZero = ProviderDiagnostics(state: .running, policy: .vendor(revision: 0), lastError: nil, startedAt: startDate)
-
+        
         for record in [stoppedWithBaseline, runningWithoutStart, revisionZero] {
             #expect(throws: SchemaError.self) { try SchemaCodec.encode(record) }
         }
     }
-
+    
     // MARK: - Refusals
-
+    
     @Test(arguments: refusedBodies)
     func `A forged or damaged body is refused`(case refused: RefusedBody) {
         #expect(refusal(of: document(body: refused.body)) == refused.error)
     }
-
+    
     @Test
     func `Another schema kind is refused`() {
         let body = #"{"policy":"baseline","startedAt":"\#(startText)","state":"running"}"#
-
+        
         for kind in SchemaKind.allCases where kind != .providerDiagnostics {
             #expect(refusal(of: document(schema: kind.rawValue, body: body)) == .wrongKind(expected: .providerDiagnostics))
         }
         #expect(refusal(of: document(schema: "wardaxis.unknown", body: body)) == .wrongKind(expected: .providerDiagnostics))
     }
-
+    
     @Test(arguments: [0, 2, 99, -1])
     func `A schema version that this build does not read is refused`(version: Int) {
         let body = #"{"policy":"baseline","startedAt":"\#(startText)","state":"running"}"#
-
+        
         #expect(refusal(of: document(version: version, body: body)) == .unsupportedVersion(version, supported: 1...1))
     }
-
+    
     @Test
     func `An oversize document is refused before it is read`() {
         let data = Data(repeating: 0x20, count: SchemaLimits.maximumDocumentSize + 1)
-
+        
         #expect(refusal(of: data) == .outOfBounds)
     }
-
+    
     @Test
     func `A document padded past the bound is refused`() {
         let padding = String(repeating: " ", count: SchemaLimits.maximumDocumentSize)
         let valid = document(body: #"{"policy":"baseline","startedAt":"\#(startText)","state":"running"}"#)
-
+        
         #expect(refusal(of: valid + Data(padding.utf8)) == .outOfBounds)
     }
-
+    
     @Test
     func `A repeated key is refused, so the first value cannot hide the second`() {
         let data = document(body: #"{"policy":"baseline","startedAt":"\#(startText)","state":"running","state":"stopped"}"#)
-
+        
         #expect(refusal(of: data) == .duplicateField)
     }
-
+    
     @Test
     func `Nesting past the bound is refused`() {
         let depth = SchemaLimits.maximumNestingDepth + 4
         let nested = String(repeating: "[", count: depth) + String(repeating: "]", count: depth)
-
+        
         #expect(refusal(of: document(body: nested)) == .outOfBounds)
     }
-
+    
     @Test(arguments: ["", "not json", "[]", "null", "{}", #"{"schema":"wardaxis.provider-diagnostics"}"#])
     func `Empty and malformed input is refused`(text: String) {
         #expect(refusal(of: Data(text.utf8)) != nil)
     }
-
+    
     @Test
     func `A plain JSON decoder cannot skip the codec`() {
         let body = Data(#"{"policy":"baseline","startedAt":"\#(startText)","state":"running"}"#.utf8)
-
+        
         #expect(throws: DecodingError.self) {
             try JSONDecoder().decode(ProviderDiagnostics.self, from: body)
         }
     }
-
+    
     @Test
     func `A stopped record can carry the error of an earlier run`() throws {
         let data = document(
             body: #"{"lastError":{"kind":"startFailed","occurredAt":"\#(startText)"},"policy":"none","state":"stopped"}"#
         )
-
+        
         let record = try SchemaCodec.decode(ProviderDiagnostics.self, from: data)
-
+        
         #expect(record.lastError == .init(kind: .startFailed, occurredAt: startDate))
         #expect(record.startedAt == nil)
     }

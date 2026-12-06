@@ -43,11 +43,11 @@ func curlPolicy(_ mode: PolicyMode, revision: Int64 = 2) -> SecurityPolicy {
     SecurityPolicy(identifier: "test-app-deny", revision: revision, mode: mode, defaultAction: .allow, rules: [denyCurl])
 }
 
-func vendor(_ value: Any) -> [String: Any] {
-    [FilterVendorConfiguration.policyKey: value]
+func vendor(_ value: Any) -> ProviderPolicyDocument {
+    ProviderPolicyDocument(providerConfiguration: [ProviderPolicyConfiguration.policyKey: value])
 }
 
-func vendor(encoding policy: SecurityPolicy) throws -> [String: Any] {
+func vendor(encoding policy: SecurityPolicy) throws -> ProviderPolicyDocument {
     try vendor(SchemaCodec.encode(policy))
 }
 
@@ -153,7 +153,7 @@ struct FlowDeciderTests {
     @Test
     func `The audit baseline allows every flow and records nothing`() {
         let decider = decider()
-        FilterPolicyLoader.load(vendorConfiguration: nil, into: decider.store)
+        ProviderPolicyLoader.load(.absent, into: decider.store)
         
         #expect(decider.decide(observation(token: curlToken)).appliedAction == .allow)
         #expect(decider.decide(.unreadable).appliedAction == .allow)
@@ -207,7 +207,7 @@ struct FlowDeciderTests {
         
         // The provider builds a new decider on each start (ADR 0027 D2).
         let restarted = decider()
-        #expect(FilterPolicyLoader.load(vendorConfiguration: nil, into: restarted.store) == .baseline)
+        #expect(ProviderPolicyLoader.load(.absent, into: restarted.store) == .baseline)
         #expect(restarted.decide(observation(token: curlToken)).appliedAction == .allow)
     }
 }

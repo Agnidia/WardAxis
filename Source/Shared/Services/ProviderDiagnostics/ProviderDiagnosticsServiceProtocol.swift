@@ -21,7 +21,7 @@ enum ProviderDiagnosticsError: Error, Equatable, Sendable {
     case timedOut
     /// The reply was empty, oversize, or refused by the schema decode.
     case invalidReply
-
+    
     /// A fixed name per case for `.public` logs.
     var logName: String {
         switch self {

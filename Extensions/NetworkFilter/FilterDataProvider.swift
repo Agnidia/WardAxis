@@ -38,9 +38,9 @@ final class FilterDataProvider: NEFilterDataProvider {
         // Observed before the start reads the configuration, so no change falls between
         // them; an update that repeats the start policy is `unchanged`.
         configurationObservation = observe(\.filterConfiguration, options: [.new]) { [lifecycle] provider, _ in
-            Self.log(lifecycle.update(vendorConfiguration: provider.filterConfiguration.vendorConfiguration))
+            Self.log(lifecycle.update(ProviderPolicyDocument(providerConfiguration: provider.filterConfiguration.vendorConfiguration)))
         }
-        Self.log(lifecycle.start(vendorConfiguration: filterConfiguration.vendorConfiguration))
+        Self.log(lifecycle.start(ProviderPolicyDocument(providerConfiguration: filterConfiguration.vendorConfiguration)))
         do {
             try await apply(NEFilterSettings(rules: [], defaultAction: .filterData))
         } catch {
@@ -102,9 +102,9 @@ final class FilterDataProvider: NEFilterDataProvider {
         drainTimer = timer
     }
     
-    private static func log(_ outcome: FilterPolicyLoader.Outcome) {
+    private static func log(_ outcome: ProviderPolicyLoader.Outcome) {
         switch outcome {
-        case .vendor, .unchanged:
+        case .saved, .unchanged:
             logger.info("Filter policy: \(outcome.logDescription)", privacy: .private)
         case .baseline:
             logger.info("Filter policy: \(outcome.logDescription)", privacy: .public)
@@ -114,12 +114,12 @@ final class FilterDataProvider: NEFilterDataProvider {
     }
     
     /// `nil` is a change seen after a stop, and `unchanged` the same policy saved again: neither is logged.
-    private static func log(_ outcome: FilterPolicyLoader.UpdateOutcome?) {
+    private static func log(_ outcome: ProviderPolicyLoader.UpdateOutcome?) {
         guard let outcome else { return }
         switch outcome {
         case .unchanged:
             break
-        case .vendor:
+        case .saved:
             logger.info("Filter policy updated: \(outcome.logDescription)", privacy: .private)
         case .resetToBaseline:
             logger.info("Filter policy updated: \(outcome.logDescription)", privacy: .public)

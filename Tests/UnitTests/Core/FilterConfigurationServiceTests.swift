@@ -8,7 +8,6 @@
 import Foundation
 import Testing
 import WardAxisCore
-import WardAxisFilter
 import WardAxisPolicy
 @testable import WardAxis
 #if os(macOS)
@@ -32,16 +31,16 @@ struct FilterConfigurationServiceTests {
     @Test
     func `With no policy the provider gets no vendor configuration`() {
         #expect(FilterConfiguration.make(providerBundleIdentifier: Self.ownID, isEnabled: true).policyDocument == nil)
-        #expect(FilterConfigurationService.vendorConfiguration(policyDocument: nil) == nil)
+        #expect(ProviderPolicyConfiguration.dictionary(for: nil) == nil)
     }
     
     @Test
     func `A policy document is saved under the key the provider reads, and nothing else`() throws {
         let document = Data("{}".utf8)
-        let vendor = try #require(FilterConfigurationService.vendorConfiguration(policyDocument: document))
+        let vendor = try #require(ProviderPolicyConfiguration.dictionary(for: document))
         
         #expect(vendor.count == 1)
-        #expect(vendor[FilterVendorConfiguration.policyKey] as? Data == document)
+        #expect(vendor[ProviderPolicyConfiguration.policyKey] as? Data == document)
     }
     
     @Test
@@ -55,11 +54,11 @@ struct FilterConfigurationServiceTests {
         let document = try #require(DemoFilterPolicy.document(arguments: ["WardAxis", DemoFilterPolicy.launchArgument]))
         let store = PolicySnapshotStore()
         
-        let outcome = FilterPolicyLoader.load(vendorConfiguration: [FilterVendorConfiguration.policyKey: document], into: store)
+        let outcome = ProviderPolicyLoader.load(ProviderPolicyDocument(providerConfiguration: ProviderPolicyConfiguration.dictionary(for: document)), into: store)
         
-        #expect(outcome == .vendor(identifier: "demo-deny-curl", revision: 2))
+        #expect(outcome == .saved(identifier: "demo-deny-curl", revision: 3))
         #expect(store.current?.mode == .enforce)
-        #expect(DemoFilterPolicy.policy.revision > FilterPolicyLoader.baseline.revision)
+        #expect(DemoFilterPolicy.policy.revision > ProviderPolicyLoader.baseline.revision)
     }
     
     @Test

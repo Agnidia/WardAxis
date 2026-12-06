@@ -23,7 +23,7 @@ final class ProviderDiagnosticsViewModel {
         case loaded(Value)
         case unavailable(Failure)
     }
-
+    
     /// What the policy row says. `deniesEveryFlow` is only for a running provider that holds no policy.
     enum PolicyText: Equatable {
         case baseline
@@ -31,18 +31,18 @@ final class ProviderDiagnosticsViewModel {
         case deniesEveryFlow
         case notInEffect
     }
-
+    
     private(set) var installState: Reading<SystemExtensionInstallState, SystemExtensionError> = .loading
     private(set) var configuration: Reading<FilterConfigurationState, FilterConfigurationError> = .loading
     private(set) var provider: Reading<ProviderDiagnostics, ProviderDiagnosticsError> = .loading
     private(set) var isLoading = false
     /// `false` until a load completes without being cancelled, so the screen reads again when it reappears.
     private(set) var hasLoaded = false
-
+    
     private let systemExtensionService: any SystemExtensionServiceProtocol
     private let filterService: any FilterConfigurationServiceProtocol
     private let providerService: any ProviderDiagnosticsServiceProtocol
-
+    
     init(
         systemExtensionService: any SystemExtensionServiceProtocol,
         filterService: any FilterConfigurationServiceProtocol,
@@ -52,9 +52,9 @@ final class ProviderDiagnosticsViewModel {
         self.filterService = filterService
         self.providerService = providerService
     }
-
+    
     // MARK: - Loading
-
+    
     /// Reads the three sources concurrently. Each source keeps its own answer. A call while a read runs does nothing.
     func load() async {
         guard !isLoading else { return }
@@ -63,7 +63,7 @@ final class ProviderDiagnosticsViewModel {
         installState = .loading
         configuration = .loading
         provider = .loading
-
+        
         async let install: Void = readInstallState()
         async let filter: Void = readConfiguration()
         async let providerRead: Void = readProvider()
@@ -72,7 +72,7 @@ final class ProviderDiagnosticsViewModel {
         await providerRead
         hasLoaded = !Task.isCancelled
     }
-
+    
     /// Each read stores its own answer when it completes, so a fast source never waits for a slow one.
     /// A cancelled read stores nothing: its failure says the screen left, not that the source is unavailable.
     private func readInstallState() async {
@@ -83,7 +83,7 @@ final class ProviderDiagnosticsViewModel {
             installState = reading
         }
     }
-
+    
     private func readConfiguration() async {
         let reading = await Self.reading { () async throws(FilterConfigurationError) -> FilterConfigurationState in
             try await self.filterService.load()
@@ -92,7 +92,7 @@ final class ProviderDiagnosticsViewModel {
             configuration = reading
         }
     }
-
+    
     private func readProvider() async {
         let reading = await Self.reading { () async throws(ProviderDiagnosticsError) -> ProviderDiagnostics in
             try await self.providerService.fetch()
@@ -101,7 +101,7 @@ final class ProviderDiagnosticsViewModel {
             provider = reading
         }
     }
-
+    
     /// One source's answer. A failure is kept as its typed reason and never leaves the source empty.
     private static func reading<Value: Equatable & Sendable, Failure: Error & Equatable & Sendable>(
         _ operation: () async throws(Failure) -> Value
@@ -112,9 +112,9 @@ final class ProviderDiagnosticsViewModel {
             return .unavailable(error)
         }
     }
-
+    
     // MARK: - Install state
-
+    
     var installStateText: LocalizedStringKey {
         switch installState {
         case .loading: L.NetworkFilter.Diagnostics.loading
@@ -122,9 +122,9 @@ final class ProviderDiagnosticsViewModel {
         case .loaded(let state): NetworkFilterStateText.install(state)
         }
     }
-
+    
     // MARK: - Filter configuration
-
+    
     var configurationText: LocalizedStringKey {
         switch configuration {
         case .loading: L.NetworkFilter.Diagnostics.loading
@@ -132,15 +132,15 @@ final class ProviderDiagnosticsViewModel {
         case .loaded(let state): NetworkFilterStateText.filtering(state)
         }
     }
-
+    
     /// Why the configuration could not be read; `nil` when it was read or is being read.
     var configurationFailureText: LocalizedStringKey? {
         guard case .unavailable(let error) = configuration else { return nil }
         return L.NetworkFilter.filteringFailure(NetworkFilterViewModel.FilteringFailureReason(error))
     }
-
+    
     // MARK: - Provider
-
+    
     /// Only a record that passed the decode reads as running or stopped.
     var providerStateText: LocalizedStringKey {
         switch provider {
@@ -153,7 +153,7 @@ final class ProviderDiagnosticsViewModel {
             }
         }
     }
-
+    
     /// The policy a running provider enforces. A stopped one enforces nothing, so no policy is claimed.
     var policy: PolicyText? {
         guard case .loaded(let record) = provider else { return nil }
@@ -164,7 +164,7 @@ final class ProviderDiagnosticsViewModel {
         case .none: .deniesEveryFlow
         }
     }
-
+    
     var policyText: LocalizedStringKey {
         switch policy {
         case nil:
@@ -178,17 +178,17 @@ final class ProviderDiagnosticsViewModel {
         case .notInEffect: L.NetworkFilter.Diagnostics.policyNotInEffect
         }
     }
-
+    
     /// A running provider with no policy denies every flow; the screen marks it as a problem.
     var deniesEveryFlow: Bool {
         policy == .deniesEveryFlow
     }
-
+    
     var startedAt: Date? {
         guard case .loaded(let record) = provider else { return nil }
         return record.startedAt
     }
-
+    
     var lastErrorText: LocalizedStringKey {
         switch provider {
         case .loading: L.NetworkFilter.Diagnostics.loading
@@ -197,12 +197,12 @@ final class ProviderDiagnosticsViewModel {
             record.lastError.map { L.NetworkFilter.Diagnostics.providerError($0.kind) } ?? L.NetworkFilter.Diagnostics.noError
         }
     }
-
+    
     var lastErrorDate: Date? {
         guard case .loaded(let record) = provider else { return nil }
         return record.lastError?.occurredAt
     }
-
+    
     /// Why the provider's report could not be read; `nil` when it was read or is being read.
     var providerFailureText: LocalizedStringKey? {
         guard case .unavailable(let error) = provider else { return nil }
