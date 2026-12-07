@@ -39,13 +39,11 @@ public actor SecureItemVault<Value: SecurePayload> {
         return true
     }
     
-    /// Reads the stored value once at launch.
-    ///
-    /// An item that can never be decoded is deleted and reads as no item. While
-    /// the erase-pending marker is set, the item was already erased and
-    /// reads as no item without a load.
-    /// - Throws: ``SecureItemStoreError/osStatus(_:)`` or ``SecureItemStoreError/unavailable``
-    ///   when the OS refused the read; the item, if any, stays for a later attempt.
+    /// Reads the stored value once at launch. An item that can never be decoded is deleted and reads as
+    /// no item. While the erase-pending marker is set, the item was already erased and reads as no item
+    /// without a load.
+    /// - Throws: ``SecureItemStoreError/osStatus(_:)`` or ``SecureItemStoreError/unavailable`` when the OS
+    ///   refused the read; the item stays for a later attempt.
     public func restore() throws(SecureItemStoreError) -> Value? {
         guard !erasePending, !marker.isSet else {
             return nil

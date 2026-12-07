@@ -53,13 +53,10 @@ public struct PolicyDecision: Sendable, Hashable {
     static let noActivePolicy = PolicyDecision(action: .deny, reason: .noActivePolicy, ruleIdentifier: nil)
 }
 
-/// How narrow a rule is, independent of any flow, so two rules always resolve
-/// the same way (ADR 0021 D2). A greater value is more specific.
+/// How narrow a rule is, independent of any flow (ADR 0021 D2). A greater value is more specific.
 ///
-/// An absent criterion takes the broadest value of its component, and an entry
-/// that bypassed validation or an empty list the broadest value a present one
-/// can have. Every rule therefore has a value in every component, and the
-/// order is total: a partial order would let the scan order pick the winner (R6).
+/// An absent criterion takes the broadest value of its component, as does an entry that bypassed
+/// validation. Every rule then has a value in every component, so the order is total (R6).
 struct RuleSpecificity: Sendable, Hashable, Comparable {
     /// Named criteria that narrow the match; a bundle identifier counts as one
     /// more. A criterion at the broadest value of its component counts as none,
@@ -151,14 +148,11 @@ struct RuleSpecificity: Sendable, Hashable, Comparable {
 }
 
 extension PolicyRule {
-    /// Whether every criterion of this rule lets it apply to `flow`. The
-    /// criteria are joined with `MatchResult.and`, so a known contradiction in
-    /// one field decides over an unknown field in another (ADR 0020 D4), and the
-    /// joined result fails closed by action once (ADR 0016 D3).
+    /// Whether every criterion of this rule lets it apply to `flow`. Criteria join with
+    /// `MatchResult.and`, so a known contradiction decides over an unknown field (ADR 0020 D4).
     ///
-    /// A priority outside ``PolicyLimits/priorityRange`` bypassed validation and
-    /// could outrank every valid rule, so such a rule applies only as a `deny`
-    /// (ADR 0021 D3, R3).
+    /// A priority outside ``PolicyLimits/priorityRange`` bypassed validation: it applies only as a
+    /// `deny` (ADR 0021 D3).
     func application(to flow: PolicyFlow) -> DecisionReason? {
         guard PolicyLimits.priorityRange.contains(priority) || action == .deny else {
             return nil
@@ -202,14 +196,10 @@ extension PolicyRule {
 }
 
 extension SecurityPolicy {
-    /// The decision for one flow (ADR 0021). Array order carries no meaning:
-    /// every permutation of ``rules`` gives the same decision (R1).
+    /// The decision for one flow (ADR 0021). Array order carries no meaning (R1).
     ///
-    /// One pass over at most ``PolicyLimits/maximumRuleCount`` rules with no
-    /// allocation; specificity is computed once per rule, when the policy is
-    /// built (R5). A policy over the limit bypassed validation and is denied
-    /// without a scan. Audit rules are included and ``mode`` is not read, so this is
-    /// the recorded decision only; internal, so nothing enforces it (ADR 0023 D1).
+    /// One pass with no allocation; specificity is computed once per rule (R5). Audit rules count here,
+    /// so this is the recorded decision only (ADR 0023 D1). A policy over the limit is denied unscanned.
     func resolve(_ flow: PolicyFlow) -> PolicyDecision {
         // Validation refuses such a policy, so it is not a valid one and counts as no active
         // policy. No explanation is built here: a verdict comes only from a compiled snapshot.

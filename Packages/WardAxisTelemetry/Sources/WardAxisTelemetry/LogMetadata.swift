@@ -14,7 +14,6 @@ public struct LogMetadata: Sendable {
     public let category: Log.Category
     /// Auto-captured at initialization.
     public let timestamp: Date
-    /// Optional key-value metadata for additional context.
     public let info: InfoType?
     
     public init(category: Log.Category, info: InfoType? = nil) {

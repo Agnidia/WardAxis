@@ -10,11 +10,9 @@ import WardAxisTelemetry
 
 /// A ``ConfigurationCacheProtocol`` kept as one JSON file.
 ///
-/// The file holds the schema version, the configuration version and the values;
-/// the type has no field that could carry a token. It is written atomically
-/// with the `completeUntilFirstUserAuthentication` class, so a prewarmed launch
-/// before the user opens the app can still read it, and its directory is
-/// excluded from backup because the server can always resend it.
+/// The file holds the schema and configuration versions and the values, and no token field. It is
+/// written with `completeUntilFirstUserAuthentication`, so a prewarmed launch can read it. The
+/// directory is excluded from backup: the server can always resend it.
 public struct FileConfigurationCache: ConfigurationCacheProtocol {
     static let directoryName = "Configuration"
     static let fileName = "configuration.json"

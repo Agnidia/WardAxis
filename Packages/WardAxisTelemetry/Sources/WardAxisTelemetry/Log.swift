@@ -11,14 +11,10 @@ import Synchronization
 import os
 #endif
 
-/// `Log` is a utility structure that provides structured logging functionalities
-/// to facilitate easy debugging and error tracking in various components of the application.
+/// Structured logging over the unified logging system, or standard error off Apple platforms (ADR 0034).
 ///
-/// It leverages Apple's unified logging system to categorize and filter logs efficiently,
-/// and standard error on platforms without it (ADR 0034).
-/// All instances share the process-wide `FileLogHandler.shared` writer (see ADR-FileLogHandler-001
-/// in `Source/Shared/Logger/README.md`) so file-descriptor leaks and write-ordering bugs are
-/// avoided by construction.
+/// Every instance writes through the process-wide `FileLogHandler.shared` (ADR-FileLogHandler-001),
+/// so file descriptors are not leaked and writes keep their order.
 public struct Log: Sendable {
     private static let _configurationLock = Mutex(Configuration.preset(detectEnvironment()))
     
@@ -81,7 +77,6 @@ public struct Log: Sendable {
     /// The console for this category: the unified log on Apple platforms, standard error elsewhere.
     private let console: ConsoleSink
     
-    /// The specific category for which this `Log` instance is configured.
     private let category: Category
     private let configuration: Configuration
     
@@ -91,19 +86,14 @@ public struct Log: Sendable {
     
     private static let _dateFormatterCache = Mutex<[Configuration.DateDisplayStyle: DateFormatter]>([:])
     
-    /// Initializes a new `Log` instance configured for a specific logging category.
-    ///
-    /// Creates a logger that outputs to the console (see `ConsoleSink`) and optionally
-    /// to a file via the shared `FileLogHandler`. All `Log` instances share a single
-    /// file handler to avoid leaking file descriptors.
+    /// Creates a logger for one category. Output goes to the console and, when enabled, to the shared file handler.
     ///
     /// - Parameters:
-    ///   - category: The logging category for filtering and organization.
-    ///   - configuration: Logging configuration (defaults to current global config).
-    ///   - components: Optional URL components for network context metadata.
+    ///   - category: The category used for filtering.
+    ///   - configuration: Defaults to the global configuration.
+    ///   - components: Optional URL components for network metadata.
     ///
-    /// - Note: This initializer is non-throwing. File logging uses a shared singleton
-    ///         handler; if it failed to initialize, logging gracefully degrades to console-only.
+    /// Never throws; a failed file handler leaves console-only logging.
     public init(
         category: Category,
         configuration: Configuration = Log.configuration,
@@ -171,11 +161,7 @@ extension Log: LogProtocol {
         performLog(message: message, level: .info, privacy: privacy)
     }
     
-    /// Logs a warning message if logging is enabled for the category of the `Log` instance.
-    ///
-    /// Warning messages indicate potential issues or unexpected situations that aren't
-    /// necessarily errors but should be investigated. Use this for deprecated APIs,
-    /// recoverable errors, or performance concerns.
+    /// Logs a warning for a recoverable issue, such as a deprecated API or a slow path.
     ///
     /// - Parameters:
     ///   - message: The warning message to be logged.

@@ -9,11 +9,9 @@ import Foundation
 
 /// The only way to read or write a schema document.
 ///
-/// Decoding fails closed, in this order: byte, depth and duplicate-key checks, envelope kind,
-/// envelope version, typed shape, unknown fields, then ``SchemaBody/validate()``.
-/// The version is checked before the body is decoded, so a newer document is
-/// refused as ``SchemaError/unsupportedVersion(_:supported:)`` and never read
-/// with the rules of an older one.
+/// Decoding fails closed, in this order: bounds and duplicate-key scan, envelope kind, envelope
+/// version, typed shape, unknown fields, then ``SchemaBody/validate()``. The version is checked
+/// before the body decodes, so a newer document is refused, never read with older rules.
 public enum SchemaCodec {
     public static func decode<Body: SchemaBody>(_: Body.Type, from data: Data) throws(SchemaError) -> Body {
         switch BoundedJSON.scan(data, maximumSize: SchemaLimits.maximumDocumentSize, maximumDepth: SchemaLimits.maximumNestingDepth) {
@@ -74,14 +72,8 @@ public enum SchemaCodec {
         return data
     }
     
-    /// Refuses a body decode that did not start in ``SchemaCodec``, so a plain
-    /// `JSONDecoder` cannot skip the bounds, version, field and rule checks.
-    ///
-    /// Every ``SchemaBody`` calls it first in `init(from:)`, in any package. It is
-    /// public so that bodies outside this module can call it; the marker it checks
-    /// stays private, so no caller can forge it.
-    /// `date` cut to the whole second below it: the wire carries whole-second
-    /// ISO 8601 times, so a fraction would not survive an encode and decode.
+    /// `date` cut to the whole second: the wire carries whole seconds, so a fraction would
+    /// not survive a round trip.
     public static func wholeSeconds(_ date: Date) -> Date {
         Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down))
     }
@@ -91,6 +83,9 @@ public enum SchemaCodec {
         wholeSeconds(date) == date
     }
     
+    /// Refuses a body decode that did not start in ``SchemaCodec``, so a plain `JSONDecoder`
+    /// cannot skip the bounds, version, field and rule checks. Every ``SchemaBody`` calls it first
+    /// in `init(from:)`. The marker stays private, so no caller can forge it.
     public static func requireCodec(_ decoder: any Decoder) throws {
         guard decoder.userInfo[codecKey] is CodecMarker else {
             throw DecodingError.dataCorrupted(DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Decode through SchemaCodec"))

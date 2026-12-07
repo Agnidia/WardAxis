@@ -8,12 +8,10 @@
 import Foundation
 import WardAxisCore
 
-/// Where this package keeps its local files: `<base>/<bundle identifier>/<name>`.
+/// Where this package keeps local files: `<base>/<bundle identifier>/<name>`.
 ///
-/// Without App Sandbox, `base` is shared by every app of the user. The bundle
-/// folder keeps one app's files from being read, replaced or deleted by
-/// another's, so an identifier that is missing or could leave `base` gets no
-/// directory at all rather than a shared fallback.
+/// Without App Sandbox, `base` is shared by every app of the user. The bundle folder keeps one app's
+/// files apart, so an identifier that is missing or could leave `base` gets no directory, not a fallback.
 enum AppStorageLocation {
     /// Application Support, or Caches on tvOS. tvOS gives an app no persistent
     /// local storage outside Caches, and the system may purge it while the app

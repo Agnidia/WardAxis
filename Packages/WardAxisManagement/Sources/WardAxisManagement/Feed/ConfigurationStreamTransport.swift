@@ -12,10 +12,9 @@ import FoundationNetworking
 
 /// Opens one configuration feed connection.
 ///
-/// The returned stream yields ``ConfigurationStreamEvent/opened`` at most once,
-/// then ordered frames. Overflow terminates the stream; a final close event may not fit.
-/// When the consumer stops iterating (its task is cancelled or it drops the
-/// stream), the transport closes the connection with a normal closure.
+/// The stream yields ``ConfigurationStreamEvent/opened`` at most once, then ordered frames. Overflow ends
+/// it, and a final close event may not fit. When the consumer stops iterating, the transport closes the
+/// connection with a normal closure.
 public protocol ConfigurationStreamTransport: Sendable {
     /// Opens `request`, answering a client-certificate challenge with `identity` only.
     func open(_ request: URLRequest, identity: ClientIdentity) -> AsyncStream<ConfigurationStreamEvent>
@@ -35,7 +34,6 @@ public enum ConfigurationStreamEvent: Sendable, Equatable {
 
 /// Why a connection ended, in the terms the close routing needs.
 public enum ConfigurationStreamClose: Sendable, Equatable {
-    /// The WebSocket closed with this close code.
     case closeCode(Int)
     
     /// The server answered the upgrade with this HTTP status instead of `101`.

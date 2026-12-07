@@ -34,18 +34,11 @@ public struct FlowHost: Sendable, Hashable {
         }
     }
     
-    /// The observed host of a DNS query: the labels of the name as they sit on the wire
-    /// (ADR 0031, ADR 0033).
+    /// The observed host of a DNS query, labels read as they sit on the wire (ADR 0031, ADR 0033).
     ///
-    /// Trust boundary: TB10. A DNS label is any byte string, so the labels are read before
-    /// they are joined: a dot inside a label would otherwise read as two labels, and a raw
-    /// non-ASCII byte would take the IDNA path to a name that the resolver never queries
-    /// (ADR 0017 H6). The root name, an empty or over-long label, a `0x2E` byte or a byte
-    /// outside letters, digits, hyphen and underscore is `unknown`, so a deny still applies.
-    /// The underscore of SRV, DKIM and DMARC names is admitted here only: policy patterns
-    /// stay letters, digits and hyphen, so an exact rule never matches such a name and a
-    /// wildcard rule matches it on the label boundary. A name that reads as an IP literal
-    /// is `.known(nil)`: a query for it is not a host. Case is folded as in ADR 0017 D1.
+    /// Trust boundary: TB10. Labels are read before joining, so a dot or a raw non-ASCII byte cannot
+    /// change the name (ADR 0017 H6). An empty or over-long label, a byte outside letters, digits,
+    /// hyphen and underscore, or the root name is `unknown`. Underscore is admitted only here.
     public static func observed(dnsLabels labels: [[UInt8]]) -> Observed<FlowHost?> {
         guard !labels.isEmpty else {
             return .unknown
@@ -286,12 +279,9 @@ public extension PolicyMatch {
 }
 
 extension PolicyRule {
-    /// Whether the host criterion lets this rule apply to a flow.
-    /// One criterion only, for tests; enforcement calls ``PolicyRule/application(to:)`` (ADR 0021 D1).
-    ///
-    /// An unknown or malformed host fails closed by action, as an unknown
-    /// identity does (ADR 0016 D3): a `deny` rule applies and an `allow` rule
-    /// does not. A disabled rule never applies.
+    /// Whether the host criterion lets this rule apply to a flow. One criterion only, for tests;
+    /// enforcement calls ``PolicyRule/application(to:)`` (ADR 0021 D1). An unknown or malformed host
+    /// fails closed by action (ADR 0016 D3): a `deny` rule applies, an `allow` rule does not.
     func hostApplies(to host: Observed<FlowHost?>) -> Bool {
         applies(match.evaluateHost(host))
     }

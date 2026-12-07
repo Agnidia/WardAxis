@@ -14,10 +14,8 @@ import Security
 
 /// The read-only channel between the app and the NetworkFilter system extension (TB2).
 ///
-/// The extension runs as root and serves one XPC method over its Mach service. Each side
-/// accepts a peer only when its code satisfies a requirement built here from the bundle
-/// IDs and the team of its own signature, so no identifier is written into the build
-/// twice and no peer is trusted by name alone.
+/// Each side accepts a peer only when its code satisfies a requirement built from the bundle IDs and
+/// team of its own signature, so no identifier is written twice and no peer is trusted by name alone.
 public enum ProviderDiagnosticsChannel {
     /// The most bytes a reply may hold. The provider checks before it sends and the app
     /// before it decodes, so neither side relies on the other to bound the record.
@@ -64,13 +62,11 @@ public enum ProviderDiagnosticsChannel {
         return FieldRules.isBundleIdentifier(host) ? host : nil
     }
     
-    /// The code requirement for a peer that is signed with `signingIdentifier` by `teamIdentifier`.
+    /// The code requirement for a peer signed with `signingIdentifier` by `teamIdentifier`.
     ///
-    /// The identifier alone is chosen by whoever signs, so the team is pinned: an Apple
-    /// certificate leaf of this team, or the Mac App Store leaf, which Apple issues only
-    /// for an app of the unique identifier (see ``SignatureClaims``). `nil` when either
-    /// value is not in its fixed form, or when Security does not compile the text. A caller
-    /// that passes the result to a connection therefore never raises on a bad requirement.
+    /// The identifier alone is chosen by the signer, so the team is pinned, through an Apple-issued leaf
+    /// of this team or the Mac App Store leaf (``SignatureClaims``). `nil` for a value outside its fixed
+    /// form or text Security cannot compile, so a caller never raises on a bad requirement.
     public static func requirement(signingIdentifier: String, teamIdentifier: String) -> String? {
         guard FieldRules.isBundleIdentifier(signingIdentifier),
               let team = SignatureClaims.Requirement.team(teamIdentifier).text
@@ -128,11 +124,9 @@ public protocol NetworkFilterDiagnosticsXPC {
 
 /// Serves ``NetworkFilterDiagnosticsXPC`` in the extension, to the host app only.
 ///
-/// Trust boundary: TB2. The system checks the requirement before the delegate runs, so
-/// a process that fails it never reaches the exported object. The listener is created
-/// once per process and never invalidated: the system checks the Mach service in once,
-/// and the process keeps it for its life (ADR 0030 D2). ``invalidate()`` runs only in `deinit`.
-/// The listener is never mutated after `init`, and `NSXPCListener` is safe to resume and invalidate from any thread.
+/// Trust boundary: TB2. The system checks the requirement before the delegate runs, so a failing peer
+/// never reaches the exported object. The listener is created once per process and invalidated only
+/// in `deinit` (ADR 0030 D2). `NSXPCListener` is safe to resume and invalidate from any thread.
 public final class ProviderDiagnosticsListener: NSObject, NSXPCListenerDelegate, @unchecked Sendable {
     private let service: ProviderDiagnosticsXPCService
     private let listener: NSXPCListener

@@ -7,12 +7,9 @@
 
 import Foundation
 
-/// Byte ranges and folds for byte-level checks on untrusted text.
-///
-/// Every check here works on UTF-8 bytes and touches ASCII only, so no locale
-/// or Unicode case mapping can turn a non-ASCII character into one that a
-/// grammar accepts. ``FieldRules``, ``BoundedJSON`` and the policy matchers all
-/// read their ranges from here, so one grammar cannot drift from another.
+/// Byte-level checks on untrusted text. Only ASCII is touched, so no locale or Unicode case
+/// mapping can make a non-ASCII byte look like an accepted one. ``FieldRules``,
+/// ``BoundedJSON`` and the policy matchers share these ranges, so grammars cannot drift.
 public enum ASCII {
     public static let digits = UInt8(ascii: "0")...UInt8(ascii: "9")
     public static let lowercaseLetters = UInt8(ascii: "a")...UInt8(ascii: "z")

@@ -9,10 +9,9 @@ import Foundation
 
 /// One configuration value: any JSON value.
 ///
-/// Decoding tries `Bool`, then an integer, then a floating-point number, the
-/// same order as the generated client's `OpenAPIValueContainer`, so a value
-/// keeps its kind when it passes through both. A number with no fractional
-/// part, such as `1.0`, therefore becomes ``integer(_:)``.
+/// Decoding tries `Bool`, then integer, then floating point, as the generated `OpenAPIValueContainer`
+/// does, so a value keeps its kind through both. A number with no fraction, such as `1.0`, becomes
+/// ``integer(_:)``.
 public enum ConfigurationValue: Sendable, Hashable, Codable {
     case null
     case bool(Bool)

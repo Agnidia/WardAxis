@@ -142,10 +142,9 @@ public extension ProviderDiagnostics.ActivePolicy {
 
 /// Keeps the provider's record in memory, behind a lock of its own.
 ///
-/// Trust boundary: TB2 for what it feeds, TB10 for where it runs. It is never taken
-/// by ``FilterLifecycle/decide(_:)``, so a diagnostics read never delays a flow. The
-/// record is lost when the extension restarts; the last error of an earlier run
-/// does not survive it.
+/// Trust boundary: TB2 for what it feeds, TB10 for where it runs. ``FilterLifecycle/decide(_:)`` never
+/// takes this lock, so a read never delays a flow. The record, including the last error, is lost on
+/// extension restart.
 public final class ProviderDiagnosticsRecorder: Sendable {
     private struct Record {
         var state = ProviderDiagnostics.State.stopped
