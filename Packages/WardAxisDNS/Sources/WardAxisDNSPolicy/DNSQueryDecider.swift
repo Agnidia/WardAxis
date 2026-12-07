@@ -92,9 +92,7 @@ public final class DNSQueryDecider: Sendable {
     /// Decides every CNAME target of the answer section for the same application, so an
     /// allowed name cannot resolve through an alias to a denied one (ADR 0035 D5). The first
     /// block wins. DNAME needs no case of its own: a resolver also sends the CNAME it
-    /// synthesizes, and for an A or AAAA question the exchange check
-    /// (``DNSExchangeCheck``) refuses an answer whose records do not sit on the alias chain,
-    /// so a DNAME that rewrites the name without that CNAME cannot reach this decision.
+    /// synthesizes, and for A or AAAA the exchange check refuses an answer without it.
     ///
     /// The CNAME records are counted first. More than ``DNSProxyLimits/maximumAliases``
     /// block with no rule pass and no audit record, because a real chain is a handful of

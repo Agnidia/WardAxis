@@ -5,8 +5,8 @@
 //  Copyright © 2026 Agnidia. All rights reserved.
 //
 
-/// The answers a DNS proxy builds itself: NXDOMAIN for a query that policy denies (ADR 0033),
-/// and SERVFAIL for a query whose resolver answer did not fit its question.
+/// The answers a DNS proxy builds itself: NXDOMAIN for a policy block (ADR 0033), SERVFAIL
+/// for a resolver answer that does not fit its question.
 ///
 /// Trust boundary: TB10. The bytes go back to the process that asked, so the encoder
 /// builds them from the parsed query and never copies a raw byte of it: the question is
@@ -39,10 +39,8 @@ public enum DNSBlockedResponse {
         build(answering: admitted, code: nameErrorCode, extendedError: true)
     }
     
-    /// SERVFAIL for a query whose resolver answer was refused (``DNSExchangeRejection/unexpectedAnswer``).
-    /// The same bytes as ``nxdomain(answering:)`` except RCODE 2 and no Extended DNS Error:
-    /// the failure is the resolver's, not a policy block, so a client must not read it as one
-    /// and may try another resolver. An OPT record still echoes the query's DO bit.
+    /// As ``nxdomain(answering:)`` but RCODE 2 and no Extended DNS Error: the resolver failed,
+    /// not policy, so the client may try another resolver. OPT still echoes the DO bit.
     public static func servfail(answering admitted: DNSAdmittedQuery) -> [UInt8] {
         build(answering: admitted, code: serverFailureCode, extendedError: false)
     }

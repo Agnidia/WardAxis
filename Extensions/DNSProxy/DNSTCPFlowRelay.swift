@@ -24,10 +24,10 @@ import WardAxisTelemetry
 /// connection exists. ``DNSStreamFramer`` bounds each direction's buffer, a query over the
 /// size cap or one that fails ``DNSExchangeCheck`` is dropped, and a response is written
 /// back only when it answers a query still open on this flow. A framing error leaves no
-/// known message boundary, so it closes the flow. An answer that matches an open query but
-/// does not fit its question (the answer-shape check) is final on a stream, so that query alone gets
-/// a SERVFAIL and the flow goes on. The open queries, and the verdict to
-/// close on a timeout, an idle flow or too many bad answers, are ``DNSOpenQueryTable``.
+/// known message boundary, so it closes the flow. A matched answer that does not fit its
+/// question is final on a stream: that query alone gets SERVFAIL. The open queries, and the
+/// verdict to close on a timeout, an idle flow or too many bad answers, are
+/// ``DNSOpenQueryTable``.
 ///
 /// `@unchecked Sendable`: `NEAppProxyTCPFlow` is not `Sendable` in Swift, but its header
 /// documents that instances are thread safe, so one reader loop, one writer loop and
@@ -44,7 +44,8 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     }
     
     /// What the answer path needs again once the resolver replies: the query to build an
-    /// NXDOMAIN or SERVFAIL for, where its answer is cached, and the policy the question was decided on.
+    /// NXDOMAIN or SERVFAIL for, where its answer is cached, and the policy the question was
+    /// decided on.
     private struct OpenQuery: Sendable {
         let admitted: DNSAdmittedQuery
         let key: DNSCacheKey<DNSResolver>?
@@ -272,10 +273,8 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
         return nil
     }
     
-    /// Tells the client its query failed, through the one write gate. The resolver's answer
-    /// matched the query but did not fit the question: nothing of it is stored, forwarded or
-    /// alias-checked, and the rest of the flow goes on. Returns the ending when the flow
-    /// failed; `nil` when the reply is done.
+    /// SERVFAIL through the one write gate; nothing of the unfit answer is stored or
+    /// forwarded. Returns the ending when the flow failed, `nil` when the reply is done.
     private func writeServerFailure(for open: OpenQuery) async -> Ending? {
         guard let framed = DNSStreamFramer.frame(DNSBlockedResponse.servfail(answering: open.admitted)) else {
             reportDrop("unframeable", counter: .responsesDropped, statistics: statistics, logger: Self.logger)
@@ -361,8 +360,7 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             budget.release()
             return .answered(open, checked)
         case .success(.unfit(let open)):
-            // The query is closed, so it gives its reservation back like an answered one.
-            // Not a rejection: the flow's limit counts answers that matched nothing.
+            // Closed like an answered query; the rejection limit counts only non-matches.
             budget.release()
             reportDrop(DNSExchangeRejection.unexpectedAnswer.logName, counter: .responsesDropped, statistics: statistics, logger: Self.logger)
             return .unfit(open)
