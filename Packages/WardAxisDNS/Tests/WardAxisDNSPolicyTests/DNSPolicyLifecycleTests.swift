@@ -51,6 +51,14 @@ private func newerSchemaDocument() throws -> Data {
     return Data(newer.utf8)
 }
 
+private let configured = DNSResolverEndpoint(address: "1.1.1.1", port: 53)
+private let secondary = DNSResolverEndpoint(address: "9.9.9.9", port: 53)
+private let replacement = DNSResolverEndpoint(address: "2620:fe::fe", port: 5353)
+
+private func resolving(via resolvers: [DNSResolverEndpoint]?, denying host: String = "blocked.wardaxis.test", revision: Int64 = 2) -> SecurityPolicy {
+    policy([denyHost(host)], revision: revision, dnsResolvers: resolvers)
+}
+
 private let oversizeDocument = Data(repeating: 0x20, count: SchemaLimits.maximumDocumentSize + 1)
 
 enum RefusedConfiguration: CaseIterable, Sendable {
@@ -572,5 +580,187 @@ struct DNSPolicyLifecycleTests {
         }
         
         #expect(missing == 0)
+    }
+    
+    // MARK: - Upstream resolver (ADR 0036 D1)
+    
+    @Test
+    func `A decision configures the first resolver, the rest being reserved for failover`() throws {
+        let lifecycle = lifecycle()
+        try lifecycle.start(configuration(resolving(via: [configured, secondary])))
+        
+        #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .configured(configured))
+    }
+    
+    @Test
+    func `A decision configures a resolver whatever the application and whatever the verdict`() throws {
+        let denyCurl = rule(.deny, match: PolicyMatch(application: curlMatcher), identifier: "deny-curl")
+        let lifecycle = lifecycle()
+        try lifecycle.start(configuration(policy([denyCurl], dnsResolvers: [configured])))
+        
+        let curl = try #require(lifecycle.decision(for: curlApplication))
+        let safari = try #require(lifecycle.decision(for: safariApplication))
+        
+        #expect(try curl.decide(query(otherName)).isBlock)
+        #expect(try safari.decide(query(otherName)).isForward)
+        #expect(curl.upstreamChoice == .configured(configured))
+        #expect(safari.upstreamChoice == .configured(configured))
+    }
+    
+    @Test
+    func `The audit baseline and a policy without resolvers keep the addressed resolver`() throws {
+        let baseline = lifecycle()
+        baseline.start(.absent)
+        let plain = lifecycle()
+        try plain.start(configuration(enforcing(denying: "blocked.wardaxis.test")))
+        
+        #expect(try #require(baseline.decision(for: .unknown)).upstreamChoice == .addressed)
+        #expect(try #require(plain.decision(for: .unknown)).upstreamChoice == .addressed)
+    }
+    
+    @Test
+    func `A lifecycle that starts denying all contacts no resolver`() throws {
+        let lifecycle = lifecycle()
+        lifecycle.startDenyingAll()
+        
+        let decision = try #require(lifecycle.decision(for: .unknown))
+        
+        #expect(decision.upstreamChoice == .none)
+        #expect(try decision.decide(query(otherName)).isBlock)
+    }
+    
+    @Test(arguments: RefusedConfiguration.allCases)
+    func `A refused document contacts no resolver, so a blocked query has nowhere to go`(refused: RefusedConfiguration) throws {
+        let lifecycle = lifecycle()
+        lifecycle.start(refused.configuration)
+        
+        let decision = try #require(lifecycle.decision(for: .unknown))
+        
+        #expect(decision.upstreamChoice == .none)
+        #expect(try decision.decide(query(otherName)).isBlock)
+    }
+    
+    @Test
+    func `A policy with a refused resolver contacts none and blocks every query`() throws {
+        let json = try #require(String(data: SchemaCodec.encode(resolving(via: [configured])), encoding: .utf8))
+        let tampered = json.replacingOccurrences(of: "\"address\":\"1.1.1.1\"", with: "\"address\":\"resolver.example.com\"")
+        try #require(tampered != json)
+        let lifecycle = lifecycle()
+        
+        guard case .refused(.invalid) = lifecycle.start(configuration(Data(tampered.utf8))) else {
+            Issue.record("Expected a refused document")
+            return
+        }
+        
+        let decision = try #require(lifecycle.decision(for: .unknown))
+        #expect(decision.upstreamChoice == .none)
+        #expect(try decision.decide(query(otherName)).isBlock)
+    }
+    
+    @Test
+    func `An update with a newer revision changes the resolver for the next decision only`() throws {
+        let lifecycle = lifecycle()
+        try lifecycle.start(configuration(resolving(via: [configured], denying: "blocked.wardaxis.test", revision: 2)))
+        let before = try #require(lifecycle.decision(for: .unknown))
+        
+        let outcome = try lifecycle.update(configuration(resolving(via: [replacement], denying: "other.wardaxis.test", revision: 3)))
+        
+        #expect(outcome == .saved(identifier: "dns-test", revision: 3))
+        let after = try #require(lifecycle.decision(for: .unknown))
+        #expect(after.upstreamChoice == .configured(replacement))
+        // One query, one revision: the old decision decides by the old rules and sends to the old resolver.
+        #expect(before.upstreamChoice == .configured(configured))
+        #expect(before.isCurrent)
+        #expect(try before.decide(query(blockedName)).isBlock)
+        #expect(try before.decide(query(["other", "wardaxis", "test"])).isForward)
+        #expect(try after.decide(query(blockedName)).isForward)
+        #expect(try after.decide(query(["other", "wardaxis", "test"])).isBlock)
+    }
+    
+    @Test
+    func `An update can add and remove the resolver`() throws {
+        let lifecycle = lifecycle()
+        try lifecycle.start(configuration(resolving(via: nil, revision: 2)))
+        #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .addressed)
+        
+        try lifecycle.update(configuration(resolving(via: [configured], revision: 3)))
+        #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .configured(configured))
+        
+        try lifecycle.update(configuration(resolving(via: nil, revision: 4)))
+        #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .addressed)
+    }
+    
+    @Test
+    func `The same revision with another resolver changes nothing`() throws {
+        let lifecycle = lifecycle()
+        try lifecycle.start(configuration(resolving(via: [configured], revision: 5)))
+        
+        let outcome = try lifecycle.update(configuration(resolving(via: [replacement], revision: 5)))
+        
+        #expect(outcome == .unchanged)
+        #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .configured(configured))
+    }
+    
+    @Test
+    func `A replayed older revision cannot move the resolver back`() throws {
+        let lifecycle = lifecycle()
+        try lifecycle.start(configuration(resolving(via: [configured], revision: 5)))
+        
+        let outcome = try lifecycle.update(configuration(resolving(via: [replacement], revision: 4)))
+        
+        #expect(outcome == .replayRefused(activeRevision: 5, offeredRevision: 4))
+        #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .configured(configured))
+    }
+    
+    @Test
+    func `A refused update takes the resolver away from new decisions and leaves the old decision stale`() throws {
+        let lifecycle = lifecycle()
+        try lifecycle.start(configuration(resolving(via: [configured])))
+        let before = try #require(lifecycle.decision(for: .unknown))
+        
+        lifecycle.update(configuration(Data("not json".utf8)))
+        
+        let after = try #require(lifecycle.decision(for: .unknown))
+        #expect(after.upstreamChoice == .none)
+        #expect(try after.decide(query(otherName)).isBlock)
+        #expect(before.upstreamChoice == .configured(configured))
+        #expect(!before.isCurrent)
+    }
+    
+    @Test
+    func `A removed document resets to a baseline that keeps the addressed resolver`() throws {
+        let lifecycle = lifecycle()
+        try lifecycle.start(configuration(resolving(via: [configured])))
+        let before = try #require(lifecycle.decision(for: .unknown))
+        
+        #expect(lifecycle.update(.absent) == .resetToBaseline)
+        
+        #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .addressed)
+        #expect(before.upstreamChoice == .configured(configured))
+        #expect(!before.isCurrent)
+    }
+    
+    @Test
+    func `A stop leaves no decision, and a decision taken before it keeps its resolver but is no longer current`() throws {
+        let lifecycle = lifecycle()
+        try lifecycle.start(configuration(resolving(via: [configured])))
+        let before = try #require(lifecycle.decision(for: .unknown))
+        
+        lifecycle.stop()
+        
+        #expect(lifecycle.decision(for: .unknown) == nil)
+        #expect(before.upstreamChoice == .configured(configured))
+        #expect(!before.isCurrent)
+    }
+    
+    @Test
+    func `An audit policy applies no resolver, since it never changes traffic`() throws {
+        let lifecycle = lifecycle()
+        try lifecycle.start(configuration(policy([denyHost("blocked.wardaxis.test")], mode: .audit, dnsResolvers: [configured])))
+        
+        let decision = try #require(lifecycle.decision(for: .unknown))
+        
+        #expect(decision.upstreamChoice == .addressed)
+        #expect(try decision.decide(query(blockedName)).isForward)
     }
 }

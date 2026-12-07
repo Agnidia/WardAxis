@@ -20,10 +20,11 @@ public enum DNSProxyLimits {
     /// The longest query the proxy forwards. A real query is a few hundred bytes; the
     /// wire format would allow 65,535.
     public static let maximumQueryLength = 4096
-    /// The only port the proxy forwards to. A DNS proxy that forwards to any port is a
-    /// relay for arbitrary datagrams.
+    /// The only port the proxy accepts queries for from an app. A DNS proxy that takes any
+    /// port is a relay for arbitrary datagrams. A resolver that the policy names may use another
+    /// port: that address comes from the validated policy, never from the app.
     public static let resolverPort: UInt16 = 53
-    /// Time from a query to its answer. Fixed: the provider has no retry or upstream choice.
+    /// Time from a query to its answer. Fixed: the provider has no retry and no failover.
     public static let exchangeTimeout: Duration = .seconds(5)
     /// A flow with no complete message and nothing in flight is closed after this time.
     /// One limit for UDP and TCP.

@@ -48,9 +48,10 @@ func policy(
     _ rules: [PolicyRule],
     mode: PolicyMode = .enforce,
     defaultAction: PolicyAction = .allow,
-    revision: Int64 = 2
+    revision: Int64 = 2,
+    dnsResolvers: [DNSResolverEndpoint]? = nil
 ) -> SecurityPolicy {
-    SecurityPolicy(identifier: "dns-test", revision: revision, mode: mode, defaultAction: defaultAction, rules: rules)
+    SecurityPolicy(identifier: "dns-test", revision: revision, mode: mode, defaultAction: defaultAction, rules: rules, dnsResolvers: dnsResolvers)
 }
 
 func decider(_ policy: SecurityPolicy) throws -> DNSQueryDecider {
