@@ -7,16 +7,8 @@
 
 import SwiftUI
 
-/// A view modifier that overlays a randomly colored semi-transparent background on a view in debug builds.
-///
-/// This is useful for visually debugging view layouts by showing the bounds of each view with a distinct color.
-/// The background color is randomly generated each time the view is rendered, making it easy to distinguish
-/// between different views in the hierarchy.
+/// Overlays a random semi-transparent colour, to show each view's bounds in debug builds.
 struct ViewDebugBackground: ViewModifier {        
-    /// Applies the modifier to the given content, overlaying a random semi-transparent background color in debug builds.
-    ///
-    /// - Parameter content: The view content to modify.
-    /// - Returns: The modified view with a debug background in debug builds.
     func body(content: Content) -> some View {
         content
 #if DEBUG

@@ -7,14 +7,8 @@
 
 import SwiftUI
 
-/// In-app Logs viewer.
-///
-/// Read-only view of the persisted log file (`Library/Logs/<bundleID>/log.log`)
-/// with multi-select level filtering, date-range filtering, and ShareLink
-/// export of the currently filtered entries. Hosted by the Settings flow.
-///
-/// Phase 1 platform scope: full UI on iOS + macOS; placeholder
-/// (`LogsUnavailableView`) on tvOS / watchOS / visionOS.
+/// In-app Logs viewer for the persisted log file: level and date filters, and export of the
+/// filtered entries. Other platforms show `LogsUnavailableView` instead.
 struct LogsViewerView: View {
     @Environment(\.appContainer) private var container
     

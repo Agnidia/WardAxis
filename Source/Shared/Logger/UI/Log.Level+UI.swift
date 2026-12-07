@@ -59,7 +59,6 @@ extension Log.Level {
         }
     }
     
-    /// Localised title for the filter chip.
     var filterTitleKey: LocalizedStringKey {
         switch primary {
         case .error: L.Settings.Logs.levelError
@@ -69,7 +68,6 @@ extension Log.Level {
         }
     }
     
-    /// Accessibility identifier for the filter chip.
     var filterAccessibility: any AccessibilityProtocol {
         switch primary {
         case .error: AccessibilityID.Logs.filterError

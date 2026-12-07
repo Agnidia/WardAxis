@@ -9,17 +9,8 @@ import Foundation
 
 // MARK: - Alert Manager
 
-/// Manages in-app alert presentation with auto-dismiss functionality.
-///
-/// Alerts are displayed with slide-from-top animation and can be:
-/// - Auto-dismissed after a timeout (configurable per alert type)
-/// - Manually dismissed by tapping
-///
-/// Usage:
-/// ```swift
-/// let manager = AlertManager()
-/// manager.show(.banner(message: "Success!", type: .success))
-/// ```
+/// In-app alert presentation. Alerts slide in from the top and dismiss after a timeout set per
+/// type, or on tap.
 @MainActor @Observable
 final class AlertManager: AlertManagerProtocol {
     // MARK: - Properties

@@ -8,13 +8,8 @@
 import Foundation
 import WardAxisTelemetry
 
-/// In-memory analytics service that captures every event for tests.
-///
-/// `nonisolated` `track(_:)` matches the protocol shape; concurrent
-/// access is serialised through an `NSLock` so the type is `Sendable`
-/// without requiring callers to hop to a specific actor. The
-/// `recorded` accessor takes the same lock so test assertions see a
-/// consistent snapshot.
+/// In-memory analytics service that records every event for tests. An `NSLock` makes it
+/// `Sendable`, so callers need not hop to an actor. `recorded` reads a consistent snapshot.
 final class MockTelemetryService: TelemetryServiceProtocol, @unchecked Sendable {
     private let lock = NSLock()
     private var _recorded: [TelemetryEvent] = []

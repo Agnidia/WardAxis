@@ -9,12 +9,7 @@ import SwiftUI
 
 // MARK: - Row View
 
-/// A menu/list row with optional leading and trailing content.
-///
-/// Features:
-/// - Localized text label in the center
-/// - Optional leading and trailing `@ViewBuilder` slots
-/// - Configurable background color and tap action
+/// A menu or list row with an optional leading and trailing slot around a centred label.
 struct RowView<LeadingContent: View, TrailingContent: View>: View {
     let label: LocalizedStringKey
     let backgroundColor: Color

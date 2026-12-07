@@ -62,14 +62,10 @@ enum DNSProxyConfigurationError: Error, Equatable, Sendable {
     }
 }
 
-/// Saves, loads and removes the DNS proxy configuration of the macOS app.
+/// Saves, loads and removes the DNS proxy configuration. Main actor: `NEDNSProxyManager` is not `Sendable`.
 ///
-/// Trust boundary: TB2, the host app and the macOS network preferences. An enabled
-/// configuration makes macOS send every DNS query of the Mac to the DNSProxy
-/// extension, so only a user-confirmed call enables it. macOS stores the
-/// configuration; the app keeps no copy, so a relaunch reads it with ``load()``.
-///
-/// Main actor: `NEDNSProxyManager` is a shared, non-`Sendable` object.
+/// Trust boundary: TB2. An enabled configuration sends every DNS query of the Mac to the provider, so
+/// only a user-confirmed call enables it. macOS stores the configuration; the app keeps no copy.
 @MainActor
 protocol DNSProxyConfigurationServiceProtocol: Sendable {
     /// Reads the saved configuration. Read-only.

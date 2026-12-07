@@ -19,7 +19,7 @@ final class ProviderDiagnosticsService: ProviderDiagnosticsServiceProtocol {
     /// How long a read waits for the extension before it reports it as unavailable.
     static let defaultTimeout: Duration = .seconds(2)
     
-    /// `NSXPCConnectionCodeSigningRequirementFailure` in `NSCocoaErrorDomain`. Foundation exports no Swift constant for it.
+    /// The requirement-failure code in `NSCocoaErrorDomain`. Foundation has no Swift constant for it.
     private static let codeSigningRequirementFailure = 4102
     
     private let bundle: Bundle
@@ -66,7 +66,7 @@ final class ProviderDiagnosticsService: ProviderDiagnosticsServiceProtocol {
     
     private static let logger = Log(category: .filter)
     
-    /// Everything comes from the bundle and the app's own signature; nothing is written into the build twice.
+    /// Derived from the bundle and the app's own signature, so nothing is configured twice.
     private static func endpoint(in bundle: Bundle) throws(ProviderDiagnosticsError) -> Endpoint {
         guard let team = ProviderDiagnosticsChannel.ownTeamIdentifier(),
               let serviceName = ProviderDiagnosticsChannel.serviceName(hostBundleID: bundle.bundleIdentifier, teamIdentifier: team),
@@ -78,7 +78,7 @@ final class ProviderDiagnosticsService: ProviderDiagnosticsServiceProtocol {
         return Endpoint(serviceName: serviceName, extensionRequirement: requirement)
     }
     
-    /// Maps the error handler's error. Only the requirement failure has its own text; every other error reads as not running.
+    /// Maps the handler's error. Only a requirement failure is distinct; others mean not running.
     private static func failure(for error: any Error) -> ProviderDiagnosticsError {
         let nsError = error as NSError
         guard nsError.domain == NSCocoaErrorDomain, nsError.code == codeSigningRequirementFailure else {
@@ -88,17 +88,16 @@ final class ProviderDiagnosticsService: ProviderDiagnosticsServiceProtocol {
         return .peerRejected
     }
     
-    /// The connection is created for this one read and always invalidated, so no connection outlives it.
+    /// One connection per read, always invalidated, so none outlives the read.
     private static func exchange(with endpoint: Endpoint, timeout: Duration) async throws(ProviderDiagnosticsError) -> Data {
         let gate = ReplyGate()
         let connection = NSXPCConnection(machServiceName: endpoint.serviceName, options: [])
         connection.remoteObjectInterface = NSXPCInterface(with: (any NetworkFilterDiagnosticsXPC).self)
-        // Set before `resume()`: a peer that fails the requirement is never messaged.
+        // Set before `resume()`, so a peer that fails the requirement is never messaged.
         connection.setCodeSigningRequirement(endpoint.extensionRequirement)
-        // No invalidation or interruption handler finishes the read. NSXPC calls the proxy's
-        // error handler for every message still waiting when the connection ends, with the
-        // cause; an invalidation handler could run first and hide `peerRejected` as
-        // `notRunning`. The timeout still bounds a read that gets neither.
+        // No invalidation handler ends the read. NSXPC reports each pending message to the error
+        // handler with its cause, and an earlier invalidation would hide `peerRejected`. The
+        // timeout bounds a read that gets neither.
         connection.resume()
         defer { connection.invalidate() }
         

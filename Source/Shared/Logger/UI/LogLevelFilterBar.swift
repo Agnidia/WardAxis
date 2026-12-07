@@ -10,12 +10,8 @@ import WardAxisTelemetry
 
 /// Multi-select chip bar for the four single-bit `Log.Level` values.
 ///
-/// Enforces the "at least one selected" invariant at the UI layer by disabling
-/// the chip when its tap would empty the set (delegating the actual no-op to
-/// the view model — see `LogsViewerViewModel.toggle(_:)` and `canDeselect(_:)`).
-///
-/// Per-level title and accessibility metadata is sourced from `Log.Level`
-/// (see `Log.Level+UI.swift`).
+/// Multi-select chip bar for the four single-bit `Log.Level` values. A chip is disabled when its tap
+/// would empty the selection; the view model enforces the same rule. Titles come from `Log.Level+UI.swift`.
 struct LogLevelFilterBar: View {
     let levels: [Log.Level]
     let isSelected: (Log.Level) -> Bool

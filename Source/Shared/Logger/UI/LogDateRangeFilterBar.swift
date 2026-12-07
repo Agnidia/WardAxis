@@ -9,12 +9,8 @@ import SwiftUI
 
 /// Single-select chip bar for the `LogDateRange` filter.
 ///
-/// Exactly one chip is active at all times — the view model's `select(_:)`
-/// no-ops when the active chip is re-tapped, so no `.disabled` modifier is
-/// needed (re-tap is non-destructive).
-///
-/// Per-range title and accessibility metadata is sourced from
-/// `LogDateRange` (see `LogDateRange+UI.swift`).
+/// Single-select chip bar for `LogDateRange`. One chip is always active: re-tapping the active chip
+/// is a no-op, so no `.disabled` modifier is needed. Titles come from `LogDateRange+UI.swift`.
 struct LogDateRangeFilterBar: View {
     let ranges: [LogDateRange]
     let isSelected: (LogDateRange) -> Bool

@@ -9,21 +9,8 @@ import SwiftUI
 import WardAxisManagement
 import WardAxisTelemetry
 
-/// Root view that hosts the app coordinator and manages navigation.
-///
-/// RootView is the entry point for the app's view hierarchy. It:
-/// - Hosts the AppCoordinator for centralized navigation
-/// - Manages app phase transitions (splash → main)
-/// - Handles deep links via onOpenURL
-/// - Provides NavigationStack with route-based destinations
-///
-/// Example:
-/// ```swift
-/// @State private var coordinator = AppCoordinator()
-///
-/// RootView(coordinator: coordinator)
-///     .modelContainer(for: Item.self)
-/// ```
+/// Hosts the app coordinator and the root navigation: splash-to-main phases, deep links, and
+/// the route-based `NavigationStack`.
 @MainActor
 struct RootView: View {
     // MARK: - Properties

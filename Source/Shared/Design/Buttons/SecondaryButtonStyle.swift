@@ -9,14 +9,7 @@ import SwiftUI
 
 // MARK: - Secondary Button Style
 
-/// Outlined secondary action button with border.
-/// Supports base, loading, complete, pressed, and disabled states.
-///
-/// Usage:
-/// ```swift
-/// Button("Cancel") {}
-///     .buttonStyle(.secondary(state: .base))
-/// ```
+/// Outlined secondary action button. Supports base, loading, complete, pressed and disabled states.
 struct SecondaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     
@@ -93,7 +86,6 @@ struct SecondaryButtonStyle: ButtonStyle {
 // MARK: - Button Style Extensions
 
 extension ButtonStyle where Self == SecondaryButtonStyle {
-    /// Secondary button style with state
     static func secondary(state: ButtonState = .base, isFullWidth: Bool = false, backgroundType: ButtonBackgroundType = .blurred) -> SecondaryButtonStyle {
         SecondaryButtonStyle(state: state, isFullWidth: isFullWidth, backgroundType: backgroundType)
     }

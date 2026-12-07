@@ -16,18 +16,8 @@ import UIKit
 import AppKit
 #endif
 
-/// Single row in the Logs viewer list.
-///
-/// Layout:
-/// `[Level chip] [HH:mm:ss.SSS] [category emoji] message`
-///
-/// `.raw` entries render as full-width monospaced text with a subtle
-/// "raw" badge so unparseable lines remain inspectable.
-///
-/// Tapping the row toggles between truncated (2-line) and expanded
-/// (full text) presentation of long messages. Long-pressing copies
-/// `entry.rawLine` to the system pasteboard with a brief visual flash
-/// (background tint + centred copy glyph that fades in/out).
+/// One row in the Logs viewer. A tap toggles between two lines and the full text. A long press
+/// copies `entry.rawLine` to the pasteboard and flashes the row.
 struct LogRowView: View {
     private enum Constants {
         static let longPressDuration: Double = 0.4

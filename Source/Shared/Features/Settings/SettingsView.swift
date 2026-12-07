@@ -8,16 +8,8 @@
 import SwiftUI
 import WardAxisTelemetry
 
-/// Settings form showcasing dismissible sheet pattern.
-///
-/// Demonstrates:
-/// - `L.Settings.*` localized strings
-/// - `L.Common.done` for toolbar action
-/// - Hosted by the presenter's `NavigationStack` (`RootView` wraps every sheet
-///   route in one); a second stack here would nest and rebuild the view each frame
-///
-/// Diagnostics section exposes a navigation entry into the in-app log
-/// viewer, which owns the share and clear actions.
+/// Settings sheet. The presenter's `NavigationStack` hosts it, since `RootView` wraps every sheet
+/// route in one. A second stack here would nest and rebuild the view on each frame.
 @MainActor
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss

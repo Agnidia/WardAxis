@@ -9,14 +9,8 @@ import SwiftUI
 
 // MARK: - Primary Button Style
 
-/// Full-width primary action button with filled background.
-/// Supports base, loading, complete, pressed, and disabled states.
-///
-/// Usage:
-/// ```swift
-/// Button("Continue") {}
-///     .buttonStyle(.main(state: .base, isFullWidth: true))
-/// ```
+/// Full-width primary action button with a filled background. Supports base, loading,
+/// complete, pressed and disabled states.
 struct MainButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     
@@ -86,7 +80,6 @@ struct MainButtonStyle: ButtonStyle {
 // MARK: - Button Style Extensions
 
 extension ButtonStyle where Self == MainButtonStyle {
-    /// Primary button style with state
     static func main(state: ButtonState = .base, isFullWidth: Bool = false) -> MainButtonStyle {
         MainButtonStyle(state: state, isFullWidth: isFullWidth)
     }

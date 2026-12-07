@@ -8,19 +8,7 @@
 import SwiftUI
 import WardAxisTelemetry
 
-/// Animated welcome screen showcasing localized strings and reduce motion support.
-///
-/// Demonstrates:
-/// - `L.Splash.*` localized strings
-/// - `reduceMotionAnimation()` for accessibility
-/// - Topology design tokens for spacing and sizing
-///
-/// Example:
-/// ```swift
-/// SplashView {
-///     coordinator.completeSplash()
-/// }
-/// ```
+/// Animated welcome screen with reduce motion support.
 @MainActor
 struct SplashView: View {
     /// Closure called when splash animation completes.

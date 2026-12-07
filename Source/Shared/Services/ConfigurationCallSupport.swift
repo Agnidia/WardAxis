@@ -36,14 +36,10 @@ final class SerialCalls {
     }
 }
 
-/// Tells a change notification the app caused from one made elsewhere.
-///
-/// `NEFilterConfigurationDidChange` and `NEDNSProxyConfigurationDidChange` carry no sender, and the app's own load and
-/// save post it too. A read on every notification would then cause the next one, and
-/// the tab would read the preferences without end. A notification that arrives while
-/// an own call runs, or within ``quietPeriod`` after it, is dropped. A change made
-/// elsewhere in that window is missed only until the next notification; every own
-/// write already reads the configuration back.
+/// Tells a change the app caused from one made elsewhere. The configuration notifications carry no
+/// sender, and the app's own load and save post them too. A read per notification would cause the
+/// next one, so a notification during an own call, or within ``quietPeriod`` after it, is dropped.
+/// A change in that window is picked up at the next notification; every own write reads back.
 struct OwnChangeWindow {
     static let quietPeriod: Duration = .seconds(1)
     

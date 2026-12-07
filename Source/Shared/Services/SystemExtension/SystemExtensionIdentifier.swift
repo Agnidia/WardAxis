@@ -12,14 +12,10 @@ enum SystemExtensionIdentifier {
     /// Upper bound for a bundle identifier, so a corrupt value cannot grow without limit.
     static let maxLength = 255
     
-    /// Returns the identifier when it names a direct child of the host app's bundle ID.
-    ///
-    /// Fails closed (ADR 0006 D2): the OS activates only extensions embedded in the
-    /// calling app, but the app still rejects any value outside its own namespace.
-    /// The check catches a build-setting error before the OS sees it. Rejected:
-    /// a missing, empty, oversize or unexpanded (`$(…)`) value; another prefix; a
-    /// sibling such as `<host>evil.x`; nested segments; and characters outside
-    /// `[A-Za-z0-9-]`.
+    /// Returns the identifier when it names a direct child of the host app's bundle ID. Fails closed
+    /// (ADR 0006 D2): the OS activates only extensions embedded in the calling app, and the app rejects
+    /// any other value. Rejected: a missing, empty, oversize or unexpanded (`$(…)`) value; another
+    /// prefix; a sibling such as `<host>evil.x`; nested segments; characters outside `[A-Za-z0-9-]`.
     static func resolve(rawValue: String?, hostBundleID: String?) throws(SystemExtensionError) -> String {
         guard let rawValue, let hostBundleID, !hostBundleID.isEmpty,
               rawValue.utf8.count <= maxLength

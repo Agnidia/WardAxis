@@ -8,12 +8,8 @@
 import Foundation
 import WardAxisTelemetry
 
-/// `actor` implementation of `LogReaderServiceProtocol`.
-///
-/// Concurrency rationale:
-/// - Holds long-lived configuration (`fileURL`, `parser`, thresholds).
-/// - Serialises concurrent `loadEntries` callers automatically.
-/// - File I/O runs on the actor's executor — never the main actor.
+/// `actor` implementation of `LogReaderServiceProtocol`. The actor serialises `loadEntries`,
+/// and file I/O runs off the main actor.
 actor LogReaderService: LogReaderServiceProtocol {
     private let fileURL: URL
     private let parser: LogEntryParser
@@ -93,9 +89,8 @@ actor LogReaderService: LogReaderServiceProtocol {
             return
         }
         
-        // Fallback path — the shared writer is unavailable (no bundle id).
-        // Atomic replace is acceptable here precisely because there is no
-        // long-lived handle to orphan.
+        // Fallback without a bundle id, so no shared writer exists. An atomic replace is safe
+        // because no long-lived handle can be orphaned.
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
         do {
             try Data().write(to: fileURL, options: .atomic)

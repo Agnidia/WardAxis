@@ -55,21 +55,12 @@ struct ShimmerEffectModifier<MaskShape: Shape>: ViewModifier {
 // MARK: - View Extension
 
 extension View {
-    /// Applies an animated shimmer gradient overlay.
-    /// - Parameters:
-    ///   - colors: Gradient colors for the shimmer effect
-    ///   - isEnabled: Controls whether shimmer is visible
-    ///   - isAnimated: Controls whether shimmer animates (default: true)
+    /// Applies an animated shimmer overlay. `isEnabled` shows it; `isAnimated` controls motion.
     func shimmerEffect(colors: [Color], isEnabled: Bool, isAnimated: Bool = true) -> some View {
         modifier(ShimmerEffectModifier<Rectangle>(colors: colors, isEnabled: isEnabled, isAnimated: isAnimated, maskShape: nil))
     }
     
-    /// Applies an animated shimmer gradient overlay with a mask shape.
-    /// - Parameters:
-    ///   - colors: Gradient colors for the shimmer effect
-    ///   - isEnabled: Controls whether shimmer is visible
-    ///   - isAnimated: Controls whether shimmer animates (default: true)
-    ///   - mask: Shape to mask the shimmer effect (e.g., stroke for border-only effect)
+    /// Shimmer overlay clipped to `mask`, for example a stroke for a border-only effect.
     func shimmerEffect(colors: [Color], isEnabled: Bool, isAnimated: Bool = true, mask: some Shape) -> some View {
         modifier(ShimmerEffectModifier(colors: colors, isEnabled: isEnabled, isAnimated: isAnimated, maskShape: mask))
     }

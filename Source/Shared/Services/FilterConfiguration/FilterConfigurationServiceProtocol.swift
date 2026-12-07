@@ -81,14 +81,10 @@ enum FilterConfigurationError: Error, Equatable, Sendable {
     }
 }
 
-/// Saves, loads and removes the content filter configuration of the macOS app.
+/// Saves, loads and removes the content filter configuration. Main actor: `NEFilterManager` is not `Sendable`.
 ///
-/// Trust boundary: TB2, the host app and the macOS network preferences. An enabled
-/// configuration makes macOS send every socket flow of the Mac to the NetworkFilter
-/// extension, so only a user-confirmed call enables it (ADR 0026). macOS stores the
-/// configuration; the app keeps no copy, so a relaunch reads it with ``load()``.
-///
-/// Main actor: `NEFilterManager` is a shared, non-`Sendable` object.
+/// Trust boundary: TB2. An enabled configuration sends every socket flow of the Mac to the provider, so
+/// only a user-confirmed call enables it (ADR 0026). macOS stores the configuration; the app keeps no copy.
 @MainActor
 protocol FilterConfigurationServiceProtocol: Sendable {
     /// Reads the saved configuration. Read-only.

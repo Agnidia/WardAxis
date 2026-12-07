@@ -9,17 +9,7 @@ import SwiftUI
 
 // MARK: - Accent Alert
 
-/// Full-width alert displayed at the top of the screen.
-///
-/// Two visual styles:
-/// - **Accent**: Dark navy background for neutral/loading states
-/// - **Alert**: Orange background for warnings/errors
-///
-/// Usage:
-/// ```swift
-/// AccentAlert(message: "Loading...", style: .accent, isLoading: true)
-/// AccentAlert(message: "Connection lost", style: .alert)
-/// ```
+/// Full-width alert at the top of the screen. Its style sets the colour.
 struct AccentAlert: View {
     // MARK: - Style
     

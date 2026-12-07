@@ -11,39 +11,26 @@ import UIKit
 import WardAxisTelemetry
 #endif
 
-/// Direction cues for haptic feedback.
 enum HapticDirection: Sendable {
     case left
     case right
     case center
 }
 
-/// Protocol for haptic feedback during accessibility flows.
-///
-/// Haptic feedback provides non-visual cues for VoiceOver users,
-/// especially useful for real-time guidance during face scanning.
+/// Non-visual haptic cues for accessibility flows, such as guidance during face scanning.
 @MainActor
 protocol HapticFeedbackServiceProtocol: Sendable {
-    /// Plays a success feedback pattern.
     func playSuccess()
     
-    /// Plays an error feedback pattern.
     func playError()
     
-    /// Plays a warning feedback pattern.
     func playWarning()
     
-    /// Plays a progress feedback with variable intensity.
-    ///
-    /// - Parameter intensity: Progress intensity from 0.0 to 1.0.
+    /// - Parameter intensity: From 0.0 to 1.0.
     func playProgress(intensity: Float)
     
-    /// Plays a directional cue for face scan guidance.
-    ///
-    /// - Parameter direction: The direction to indicate.
     func playDirectionCue(direction: HapticDirection)
     
-    /// Plays a selection feedback for interactive elements.
     func playSelection()
 }
 

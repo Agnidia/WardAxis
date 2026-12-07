@@ -9,25 +9,16 @@ import Foundation
 import SwiftUI
 import WardAxisTelemetry
 
-/// View model for `SettingsView`. Subsumes the previous `LogActionsModel`
-/// (per analyzing-0.md ad4): owns the diagnostic share / clear log
-/// affordances plus the cleared / share-error alert state that used to
-/// live as ad-hoc `@State` on the view body.
+/// View model for `SettingsView`: the diagnostic share and clear log actions, and their alert state.
 ///
-/// `@MainActor` because the alert-state mutations and the
-/// `LogReaderServiceProtocol` `await` call sites all run from view
-/// callbacks already pinned to the main actor. The underlying log reader
-/// service is itself an actor (`LogReaderService`); concurrent share /
-/// clear calls serialise naturally — no extra locking required here.
+/// `@MainActor` because the alert state and the `await` call sites run on the main actor. The
+/// log reader actor serialises concurrent share and clear calls.
 @Observable @MainActor
 final class SettingsViewModel {
     // MARK: - Public state
     
-    /// `true` when at least one entry exists in the on-disk log file.
-    /// Refreshed by `refreshHasEntries()` on view appear and after a
-    /// successful `clearAll()`. Errors from the underlying service are
-    /// swallowed and treated as "no entries" so the dependent UI surfaces
-    /// stay disabled rather than spuriously enabled.
+    /// `true` when the log file has at least one entry. A read error counts as no entries, so
+    /// dependent controls stay disabled.
     private(set) var hasEntries: Bool = false
     
     /// `true` while `prepareShareURL()` or `clearAll()` is in flight.
@@ -81,13 +72,8 @@ final class SettingsViewModel {
         hasEntries = !entries.isEmpty
     }
     
-    /// Loads bounded recent entries from disk and exports them to a temp file,
-    /// then publishes the URL via `preparedShareURL`. On failure,
-    /// populates `shareError` with a localised message.
-    ///
-    /// Implementation note: the export path is
-    /// `FileManager.default.temporaryDirectory` / `wardaxis-logs-*.txt`,
-    /// which is writable on iOS and macOS without any extra entitlement.
+    /// Exports recent entries to a temporary file and publishes it as `preparedShareURL`. On
+    /// failure sets `shareError`. The temporary directory needs no extra entitlement.
     func prepareShareURL() async {
         isBusy = true
         defer { isBusy = false }

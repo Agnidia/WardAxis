@@ -9,13 +9,7 @@ import SwiftUI
 
 // MARK: - Alert Presenter View Modifier
 
-/// View modifier that presents in-app alerts with slide-from-top animation.
-///
-/// Usage:
-/// ```swift
-/// ContentView()
-///     .alertPresenter(alertManager: container.alertManager)
-/// ```
+/// Presents in-app alerts with a slide-from-top animation.
 struct AlertPresenterModifier: ViewModifier {
     @State var alertManager: any AlertManagerProtocol
     
@@ -62,13 +56,7 @@ struct AlertPresenterModifier: ViewModifier {
 // MARK: - View Extension
 
 extension View {
-    /// Presents in-app alerts from the given alert manager.
-    ///
-    /// Alerts slide in from the top with spring animation and can be
-    /// dismissed by tapping or automatically after a timeout.
-    ///
-    /// - Parameter alertManager: The alert manager to observe
-    /// - Returns: A view that presents alerts
+    /// Presents alerts from `alertManager`. An alert is dismissed by a tap or after a timeout.
     func alertPresenter(alertManager: AlertManager) -> some View {
         modifier(AlertPresenterModifier(alertManager: alertManager))
     }

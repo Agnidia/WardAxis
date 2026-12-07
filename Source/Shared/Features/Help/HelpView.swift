@@ -8,12 +8,7 @@
 import SwiftUI
 import WardAxisTelemetry
 
-/// Help and FAQ view showcasing expandable content.
-///
-/// Demonstrates:
-/// - `L.Help.*` localized strings
-/// - DisclosureGroup for FAQ items
-/// - Accessibility for expandable content
+/// Help and FAQ with expandable items, built on a `DisclosureGroup`.
 @MainActor
 struct HelpView: View {
     @State private var expandedFAQ: String?

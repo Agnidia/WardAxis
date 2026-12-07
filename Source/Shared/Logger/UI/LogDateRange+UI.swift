@@ -11,7 +11,6 @@ import WardAxisTelemetry
 /// UI-facing accessors for `LogDateRange` consumed by the Logs viewer
 /// (`LogDateRangeFilterBar`). Mirrors the structure of `Log.Level+UI`.
 extension LogDateRange {
-    /// Localised title for the filter chip.
     var filterTitleKey: LocalizedStringKey {
         switch self {
         case .tenMinutes: L.Settings.Logs.DateRange.tenMinutes
@@ -22,7 +21,6 @@ extension LogDateRange {
         }
     }
     
-    /// Accessibility identifier for the filter chip.
     var filterAccessibility: any AccessibilityProtocol {
         switch self {
         case .tenMinutes: AccessibilityID.Logs.filterDateRange10min
