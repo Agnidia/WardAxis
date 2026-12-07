@@ -5,7 +5,8 @@
 //  Copyright © 2026 Agnidia. All rights reserved.
 //
 
-/// The answer a DNS proxy gives for a query that policy denies (ADR 0033).
+/// The answers a DNS proxy builds itself: NXDOMAIN for a query that policy denies (ADR 0033),
+/// and SERVFAIL for a query whose resolver answer did not fit its question.
 ///
 /// Trust boundary: TB10. The bytes go back to the process that asked, so the encoder
 /// builds them from the parsed query and never copies a raw byte of it: the question is
@@ -17,6 +18,8 @@
 public enum DNSBlockedResponse {
     /// RCODE 3, "Non-Existent Domain".
     static let nameErrorCode: UInt16 = 3
+    /// RCODE 2, "Server Failure".
+    static let serverFailureCode: UInt16 = 2
     /// The UDP payload size the proxy states in an OPT record. 1232 is the size that avoids
     /// IP fragmentation on a path with the IPv6 minimum MTU (DNS Flag Day 2020).
     public static let advertisedUDPPayloadSize: UInt16 = 1232
@@ -33,13 +36,25 @@ public enum DNSBlockedResponse {
     /// An admitted query is already a standard query with one question, so there is no case
     /// left in which it cannot be answered.
     public static func nxdomain(answering admitted: DNSAdmittedQuery) -> [UInt8] {
+        build(answering: admitted, code: nameErrorCode, extendedError: true)
+    }
+    
+    /// SERVFAIL for a query whose resolver answer was refused (``DNSExchangeRejection/unexpectedAnswer``).
+    /// The same bytes as ``nxdomain(answering:)`` except RCODE 2 and no Extended DNS Error:
+    /// the failure is the resolver's, not a policy block, so a client must not read it as one
+    /// and may try another resolver. An OPT record still echoes the query's DO bit.
+    public static func servfail(answering admitted: DNSAdmittedQuery) -> [UInt8] {
+        build(answering: admitted, code: serverFailureCode, extendedError: false)
+    }
+    
+    private static func build(answering admitted: DNSAdmittedQuery, code: UInt16, extendedError: Bool) -> [UInt8] {
         let query = admitted.message
         let question = admitted.identity.question
         let flags: UInt16 = 0x8000
             | (query.header.recursionDesired ? 0x0100 : 0)
             | (query.header.checkingDisabled ? 0x0010 : 0)
             | 0x0080
-            | nameErrorCode
+            | code
         let optPresent = query.opt != nil
         var wire: [UInt8] = []
         wire.reserveCapacity(DNSLimits.headerLength + DNSLimits.maximumNameLength + 4 + 17)
@@ -57,12 +72,12 @@ public enum DNSBlockedResponse {
         append(question.type.rawValue, to: &wire)
         append(question.recordClass.rawValue, to: &wire)
         if let opt = query.opt {
-            appendOPT(dnssecOK: opt.ttl & 0x8000 != 0, to: &wire)
+            appendOPT(dnssecOK: opt.ttl & 0x8000 != 0, extendedError: extendedError, to: &wire)
         }
         return wire
     }
     
-    private static func appendOPT(dnssecOK: Bool, to wire: inout [UInt8]) {
+    private static func appendOPT(dnssecOK: Bool, extendedError: Bool, to wire: inout [UInt8]) {
         wire.append(0)
         append(DNSRecordType.opt.rawValue, to: &wire)
         append(advertisedUDPPayloadSize, to: &wire)
@@ -70,6 +85,10 @@ public enum DNSBlockedResponse {
         wire.append(0)
         wire.append(0)
         append(dnssecOK ? 0x8000 : 0, to: &wire)
+        guard extendedError else {
+            append(0, to: &wire)
+            return
+        }
         // One option: code, length 2, info code.
         append(6, to: &wire)
         append(extendedErrorOptionCode, to: &wire)

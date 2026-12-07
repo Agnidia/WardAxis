@@ -22,7 +22,9 @@ public struct DNSRecordType: RawRepresentable, Hashable, Sendable {
     public static let txt = DNSRecordType(rawValue: 16)
     public static let aaaa = DNSRecordType(rawValue: 28)
     public static let srv = DNSRecordType(rawValue: 33)
+    public static let dname = DNSRecordType(rawValue: 39)
     public static let opt = DNSRecordType(rawValue: 41)
+    public static let rrsig = DNSRecordType(rawValue: 46)
     public static let https = DNSRecordType(rawValue: 65)
     public static let any = DNSRecordType(rawValue: 255)
 }

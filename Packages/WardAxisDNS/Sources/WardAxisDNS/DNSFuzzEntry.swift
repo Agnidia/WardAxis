@@ -18,7 +18,15 @@ public enum DNSFuzzEntry {
         return parse([UInt8](data))
     }
     
+    /// A message that parses also goes through the response checks against its own question,
+    /// so the answer-shape walk (``DNSAnswerShape``) meets the same hostile bytes as the parser.
+    /// Only the parse result is returned; the checks must not trap, and nothing else shows.
     public static func parse(_ bytes: [UInt8]) -> Result<DNSMessage, DNSParseError> {
-        Result { () throws(DNSParseError) in try DNSMessage(wire: bytes) }
+        let result = Result { () throws(DNSParseError) in try DNSMessage(wire: bytes) }
+        if case .success(let message) = result, let question = message.question {
+            _ = try? DNSExchangeCheck.responseIdentity(bytes)
+            _ = try? DNSExchangeCheck.response(bytes, to: DNSQueryIdentity(id: message.header.id, question: question))
+        }
+        return result
     }
 }

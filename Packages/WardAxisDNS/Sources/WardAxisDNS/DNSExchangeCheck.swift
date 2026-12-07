@@ -21,6 +21,10 @@ public enum DNSExchangeRejection: Error, Sendable, Equatable {
     case idMismatch
     /// The response repeats another question than its query asked.
     case questionMismatch
+    /// An A or AAAA response holds an answer record that is not of the question's class, or
+    /// is neither of the asked type nor an alias, DNAME or signature on the question's alias
+    /// chain, or holds more than ``DNSProxyLimits/maximumAliases`` DNAME records.
+    case unexpectedAnswer
     /// A query is longer than ``DNSProxyLimits/maximumQueryLength``.
     case queryTooLarge
     /// A query is addressed to a port other than ``DNSProxyLimits/resolverPort``.
@@ -40,6 +44,7 @@ public enum DNSExchangeRejection: Error, Sendable, Equatable {
         case .noQuestion: "noQuestion"
         case .idMismatch: "idMismatch"
         case .questionMismatch: "questionMismatch"
+        case .unexpectedAnswer: "unexpectedAnswer"
         case .queryTooLarge: "queryTooLarge"
         case .destinationNotDNS: "destinationNotDNS"
         case .unsupportedOpcode: "unsupportedOpcode"
@@ -65,8 +70,8 @@ public struct DNSAdmittedQuery: Sendable, Equatable {
     public let identity: DNSQueryIdentity
 }
 
-/// A response that answers a query: same ID, same question, and bytes that parse to
-/// exactly this message. Only ``DNSExchangeCheck/response(_:to:)`` and
+/// A response that answers a query: same ID, same question, an answer section that fits an
+/// A or AAAA question, and bytes that parse to exactly this message. Only ``DNSExchangeCheck/response(_:to:)`` and
 /// ``DNSOpenQueryTable/answer(_:)`` make one, so the cache, which keeps the bytes and
 /// reads the message, can never be handed a pair that disagrees.
 public struct DNSCheckedResponse: Sendable, Equatable {
@@ -126,8 +131,22 @@ public struct DNSResponseIdentity: Sendable, Equatable {
         message.question
     }
     
-    /// The index of the query this response answers, the first that matches.
+    /// The index of the query this response answers, the first that matches: the ID, then
+    /// the question, then the shape of an A or AAAA answer (``DNSAnswerShape``). The shape
+    /// comes last, so a spoofed message with a wrong ID or question is refused as that and
+    /// the check runs once per response, not once per candidate. A match requires a
+    /// byte-identical question, so the shape checked against the response's own question is
+    /// the shape checked against the query.
     public func match(among queries: [DNSQueryIdentity]) throws(DNSExchangeRejection) -> Int {
+        let index = try matchQuestion(among: queries)
+        try DNSAnswerShape.validate(message)
+        return index
+    }
+    
+    /// The index of the query with this ID and question, the first that matches. A
+    /// stream's table uses it to tell a response that answers nothing from one that
+    /// answers a query with an answer that does not fit.
+    func matchQuestion(among queries: [DNSQueryIdentity]) throws(DNSExchangeRejection) -> Int {
         let sameID = queries.indices.filter { queries[$0].id == id }
         guard !sameID.isEmpty else {
             throw .idMismatch
@@ -148,7 +167,9 @@ public struct DNSResponseIdentity: Sendable, Equatable {
 /// from the path to a resolver, so both are hostile. A message that does not parse
 /// is dropped, and so is a response that is not the answer to the query the proxy
 /// sent. The ID and the question must both match, so a spoofed or replayed
-/// datagram that carries only a guessed ID is dropped.
+/// datagram that carries only a guessed ID is dropped. The answer section of an A or AAAA
+/// response must also fit the question (``DNSAnswerShape``): it holds the asked type,
+/// the aliases on its chain and the DNAME and signatures that cover it, nothing else.
 public enum DNSExchangeCheck {
     /// Accepts a query, strictly: it parses, is not a response, holds exactly one question,
     /// is a standard query (opcode 0) and has class IN. Policy has no rule for NOTIFY, UPDATE
@@ -172,7 +193,9 @@ public enum DNSExchangeCheck {
         return DNSAdmittedQuery(message: message, identity: DNSQueryIdentity(id: message.header.id, question: question))
     }
     
-    /// Accepts a response only when it answers `query`: same ID, same question.
+    /// Accepts a response only when it answers `query`: same ID, same question, and for
+    /// an A or AAAA question an answer section that fits it. A wrong ID or question is
+    /// refused as that, before the answers are read.
     ///
     /// The question must match byte for byte. A resolver echoes the question as
     /// sent (RFC 1035 §4.1.1), and a client that randomizes the case of a name
@@ -192,6 +215,8 @@ public enum DNSExchangeCheck {
     }
     
     /// Parses a response into its identity, or refuses a message that is not a response.
+    /// The shape of an A or AAAA answer is not checked here: a message with a wrong ID or
+    /// question is not an answer to anything, and it must be refused as that, whatever it holds.
     public static func responseIdentity(_ wire: [UInt8]) throws(DNSExchangeRejection) -> DNSResponseIdentity {
         let message = try parse(wire)
         guard message.header.isResponse else {

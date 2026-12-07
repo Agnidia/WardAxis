@@ -340,3 +340,121 @@ struct DNSBlockedResponseTests {
         #expect(try answer(to: wire) == answer(to: wire))
     }
 }
+
+private func failure(to wire: [UInt8]) throws -> [UInt8] {
+    try DNSBlockedResponse.servfail(answering: admitted(wire))
+}
+
+/// The OPT record of a SERVFAIL: the same fixed part as the blocked answer, and RDLENGTH 0.
+private func expectedBareOPT(flags: UInt16) -> [UInt8] {
+    [0x00, 0x00, 0x29, 0x04, 0xD0, 0x00, 0x00, UInt8(flags >> 8), UInt8(flags & 0xFF), 0x00, 0x00]
+}
+
+/// TB10: SERVFAIL answers a query whose resolver answer was refused. It is built from the
+/// parsed query like the blocked answer, and says nothing that would read as a policy block.
+@Suite("DNS server failure response")
+struct DNSServerFailureResponseTests {
+    @Test
+    func `A plain query gets exactly the header with RCODE 2, the question and nothing else`() throws {
+        let wire = try failure(to: queryWire())
+        
+        #expect(wire == Wire.header(id: queryID, flags: 0x8182, qd: 1) + Wire.question(askedName, type: .a))
+    }
+    
+    @Test(arguments: [(UInt16(0x0100), UInt16(0x8182)), (0x0000, 0x8082), (0x0110, 0x8192), (0x0010, 0x8092)])
+    func `RD and CD are copied from the query, and QR and RA are set`(queryFlags: UInt16, answerFlags: UInt16) throws {
+        let wire = try failure(to: queryWire(flags: queryFlags))
+        
+        #expect(Array(wire[2..<4]) == Wire.be16(answerFlags))
+    }
+    
+    @Test
+    func `No other flag of the query is copied`() throws {
+        let wire = try failure(to: queryWire(flags: 0x0100 | 0x0400 | 0x0200 | 0x0080 | 0x0040 | 0x0020))
+        
+        #expect(Array(wire[2..<4]) == Wire.be16(0x8182))
+    }
+    
+    @Test
+    func `A query with OPT and no DO bit gets an OPT record with no option`() throws {
+        let wire = try failure(to: queryWire(withOPT: true, optTTL: 0))
+        
+        let expected = Wire.header(id: queryID, flags: 0x8182, qd: 1, ar: 1) + Wire.question(askedName, type: .a) + expectedBareOPT(flags: 0)
+        #expect(wire == expected)
+    }
+    
+    @Test
+    func `A query with OPT and the DO bit gets the DO bit back`() throws {
+        let wire = try failure(to: queryWire(flags: 0x0110, withOPT: true, optTTL: 0x8000))
+        
+        let expected = Wire.header(id: queryID, flags: 0x8192, qd: 1, ar: 1) + Wire.question(askedName, type: .a) + expectedBareOPT(flags: 0x8000)
+        #expect(wire == expected)
+    }
+    
+    @Test(arguments: [false, true])
+    func `No Extended DNS Error is carried, so it cannot read as a policy block`(dnssecOK: Bool) throws {
+        let response = try DNSMessage(wire: failure(to: queryWire(withOPT: true, optTTL: dnssecOK ? 0x8000 : 0)))
+        let opt = try #require(response.opt)
+        
+        #expect(opt.recordClass.rawValue == 1232)
+        #expect(opt.ttl == (dnssecOK ? 0x8000 : 0))
+        #expect(opt.data == .opaque([]))
+        #expect(response.header.responseCode == 2)
+    }
+    
+    @Test
+    func `It differs from the blocked answer in the response code and the Extended DNS Error only`() throws {
+        let query = try admitted(queryWire(withOPT: true, optTTL: 0x8000))
+        let blocked = DNSBlockedResponse.nxdomain(answering: query)
+        let failed = DNSBlockedResponse.servfail(answering: query)
+        
+        #expect(blocked.count == failed.count + 6)
+        #expect(Array(blocked[0..<3]) == Array(failed[0..<3]))
+        #expect(blocked[3] & 0xF0 == failed[3] & 0xF0)
+        #expect(Array(blocked[4..<(failed.count - 2)]) == Array(failed[4..<(failed.count - 2)]))
+    }
+    
+    @Test(arguments: [false, true])
+    func `The answer passes the exchange check against the original query identity`(withOPT: Bool) throws {
+        let wire = queryWire(withOPT: withOPT, optTTL: 0x8000)
+        let identity = try DNSExchangeCheck.query(wire).identity
+        
+        let checked = try DNSExchangeCheck.response(failure(to: wire), to: identity)
+        #expect(checked.message.header.responseCode == 2)
+        #expect(try DNSExchangeCheck.response(failure(to: wire), among: [identity]) == 0)
+    }
+    
+    @Test
+    func `The question keeps the case the client sent`() throws {
+        let wire = try failure(to: queryWire())
+        
+        #expect(Array(wire[12...]) == Wire.question(askedName, type: .a))
+    }
+    
+    @Test(arguments: [DNSRecordType.a, .aaaa])
+    func `It answers the type that was asked`(type: DNSRecordType) throws {
+        let query = try admitted(queryWire(type: type))
+        let response = try DNSMessage(wire: DNSBlockedResponse.servfail(answering: query))
+        
+        #expect(response.question == query.message.question)
+        #expect(response.answers.isEmpty && response.authorities.isEmpty)
+    }
+    
+    @Test
+    func `The longest name with OPT stays within the fixed bound`() throws {
+        let name = Wire.name(Wire.fillerLabels(wireLength: DNSLimits.maximumNameLength))
+        let wire = try failure(to: queryWire(name: name, withOPT: true))
+        
+        #expect(wire.count == DNSLimits.headerLength + DNSLimits.maximumNameLength + 4 + 11)
+    }
+    
+    @Test
+    func `The framed answer round-trips through the stream framer`() throws {
+        let query = queryWire(withOPT: true, optTTL: 0x8000)
+        let message = try failure(to: query)
+        let framed = try #require(DNSStreamFramer.frame(message))
+        var framer = DNSStreamFramer()
+        
+        #expect(try framer.push(framed) == [message])
+    }
+}
