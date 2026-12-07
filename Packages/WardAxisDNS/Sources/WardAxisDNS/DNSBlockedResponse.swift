@@ -8,13 +8,10 @@
 /// The answers a DNS proxy builds itself: NXDOMAIN for a policy block (ADR 0033), SERVFAIL
 /// for a resolver answer that does not fit its question.
 ///
-/// Trust boundary: TB10. The bytes go back to the process that asked, so the encoder
-/// builds them from the parsed query and never copies a raw byte of it: the question is
-/// re-emitted uncompressed from its labels, the flags are set one by one, and the size
-/// is bounded by the question name (at most 255 bytes) plus fixed parts.
-///
-/// The answer is NXDOMAIN with no SOA record, so no resolver in front of the client keeps
-/// a negative cache entry for the name (RFC 2308 caches only with an SOA).
+/// Trust boundary: TB10. The bytes go back to the process that asked, so they are built from
+/// the parsed query, never copied: the question is re-emitted from its labels and the size is
+/// bounded by the 255-byte name. The NXDOMAIN carries no SOA, so no resolver caches the
+/// negative answer (RFC 2308).
 public enum DNSBlockedResponse {
     /// RCODE 3, "Non-Existent Domain".
     static let nameErrorCode: UInt16 = 3
@@ -27,14 +24,8 @@ public enum DNSBlockedResponse {
     static let extendedErrorOptionCode: UInt16 = 15
     static let blockedInfoCode: UInt16 = 15
     
-    /// The ID, the RD and CD flags and the question are the query's; QR and RA are set, AA and
-    /// AD are not. CD is copied because a validating client sets it and reads it back
-    /// (RFC 4035 §3.2.2). When the query carries an OPT record, the answer carries one too,
-    /// with the DO bit of the query and an Extended DNS Error "Blocked" (15) with no text, so
-    /// a client can tell a policy block from a name that does not exist.
-    ///
-    /// An admitted query is already a standard query with one question, so there is no case
-    /// left in which it cannot be answered.
+    /// Echoes the ID, RD and CD and the question. With an OPT in the query, adds an OPT with the
+    /// DO bit and Extended DNS Error 15, so a client can tell a policy block from a missing name.
     public static func nxdomain(answering admitted: DNSAdmittedQuery) -> [UInt8] {
         build(answering: admitted, code: nameErrorCode, extendedError: true)
     }

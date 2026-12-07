@@ -22,12 +22,9 @@ final class DNSProxyStatistics: Sendable {
         case answered
         /// An answer served from the cache. It counts as `answered` too.
         case cacheHits
-        /// An answer from a resolver that the cache kept.
         case cacheStores
-        /// An answer that policy denied because of a CNAME target, and the proxy replaced with
-        /// NXDOMAIN. It counts as `blocked` too.
+        /// An answer that a CNAME target made policy deny, replaced with NXDOMAIN. Also `blocked`.
         case aliasesBlocked
-        /// A query that policy denied and the proxy answered with NXDOMAIN itself.
         case blocked
         case queriesDropped
         case responsesDropped
@@ -36,7 +33,6 @@ final class DNSProxyStatistics: Sendable {
         /// A read of the saved configuration after a change notification or a retry. A count that
         /// keeps rising with no change made by the app is a notification loop.
         case reloads
-        /// A reload that could not read the configuration.
         case reloadFailures
         /// A read that the provider repeated because the configuration could not be read at start.
         case reloadRetries

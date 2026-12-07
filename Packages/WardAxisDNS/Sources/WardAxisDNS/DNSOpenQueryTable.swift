@@ -5,17 +5,11 @@
 //  Copyright © 2026 Agnidia. All rights reserved.
 //
 
-/// The queries one TCP flow has sent and not yet seen answered, with the clock and the
-/// counters that decide when the flow must close.
+/// The queries one TCP flow has sent and not yet answered, and the counters that decide when
+/// the flow must close. Every call takes `now`, and the relay holds the table under one lock.
+/// A response is matched and removed in one call, so two answers cannot take one query.
 ///
-/// A value type with no clock of its own: every call takes `now`, so a test sets the time
-/// and the relay keeps the table under one lock. A response is matched and removed in one
-/// call, so two answers cannot take the same query.
-///
-/// `Context` is what the relay needs again when the answer arrives (for example the cache
-/// key and the admitted query), kept with the entry so the answer path never looks it up
-/// by name. It lives and dies with the entry: one per open query, so the per-flow cap
-/// bounds it.
+/// `Context` is what the answer path needs back, kept with its entry. The per-flow cap bounds it.
 public struct DNSOpenQueryTable<Context: Sendable>: Sendable {
     /// Why a flow must close, or that it need not.
     public enum Verdict: Sendable, Equatable {

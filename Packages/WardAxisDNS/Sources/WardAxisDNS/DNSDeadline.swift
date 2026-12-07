@@ -14,11 +14,9 @@ public struct DNSDeadlineExpired: Error, Sendable, Equatable {
 
 /// Runs `operation` and gives up after `duration`, even when the operation never finishes.
 ///
-/// A structured task group waits for its children, so a body that ignores cancellation
-/// (a callback that never fires) would hold the deadline open for ever. Here the caller
-/// resumes as soon as the first of the operation, the timer, or the caller's own
-/// cancellation settles it. The operation is cancelled and left to end on its own: it
-/// must hold no resource that only its normal completion frees.
+/// Not a task group: a group waits for children that ignore cancellation, so the caller resumes
+/// as soon as the operation, the timer or its own cancellation settles. The operation is left
+/// to end on its own, so it must hold no resource that only its normal completion frees.
 public func withDeadline<Value: Sendable>(
     _ duration: Duration,
     _ operation: @escaping @Sendable () async throws -> Value

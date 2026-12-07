@@ -27,11 +27,9 @@ extension NWEndpoint {
 
 /// An `NWConnection` to the resolver a flow was addressed to, as async calls.
 ///
-/// A flow's `close()` may run at any moment, including before the connection starts. The
-/// phase makes that safe: a connection is cancelled only once it is started, and one that
-/// is cancelled before it starts is never started. Every wait ends when its task is
-/// cancelled, because the cancellation handler cancels the connection, and a caller also
-/// bounds the total time with ``withDeadline(_:_:)``.
+/// `close()` may run before the connection starts. A connection cancelled before it starts is
+/// never started. Every wait ends when its task is cancelled, and callers bound the total
+/// time with ``withDeadline(_:_:)``.
 final class DNSUpstreamConnection: Sendable {
     private enum Phase {
         case idle

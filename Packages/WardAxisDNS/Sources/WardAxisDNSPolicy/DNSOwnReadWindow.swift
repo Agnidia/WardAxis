@@ -5,15 +5,12 @@
 //  Copyright © 2026 Agnidia. All rights reserved.
 //
 
-/// Tells a change notification the provider caused from one made elsewhere.
+/// Tells the provider's own configuration reads apart from changes made elsewhere.
 ///
-/// `NEDNSProxyConfigurationDidChange` carries no sender, and the provider's own
-/// `loadFromPreferences` can post it (ADR 0026). A reload on every notification would then
-/// cause the next one, without end. A notification that arrives while an own read runs, or
-/// within ``quietPeriod`` after it, is not acted on.
-///
-/// The trade-off is the one the app's own windows make: a change saved by the app inside
-/// that window is seen only at the next notification or the next start.
+/// The notification carries no sender, and the provider's own `loadFromPreferences` can post
+/// it (ADR 0026). Reacting to it would loop forever, so a notification during an own read, or
+/// within ``quietPeriod`` after it, is ignored. A change saved by the app in that window is
+/// seen at the next notification or start.
 public struct DNSOwnReadWindow: Sendable {
     public static let quietPeriod: Duration = .seconds(1)
     

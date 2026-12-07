@@ -15,20 +15,15 @@ import WardAxisTelemetry
 
 /// One start of the provider, and the one task that owns it (ADR 0033 D6, D7).
 ///
-/// Trust boundary: TB4, the saved configuration. The task subscribes to change
-/// notifications, reads the configuration, and only then installs the policy and opens the
-/// flows, so no change falls between the read and the first update, and no flow meets a
-/// provider whose policy is not in place. ``stop()`` cancels the task and waits for it,
-/// so a stop that arrives during the start read leaves nothing running: the policy is not
-/// installed, no flow opens, no timer arms.
+/// Trust boundary: TB4, the saved configuration. The task subscribes to change notifications
+/// before it reads, so no change falls between the read and the first update. It installs
+/// the policy before any flow opens. ``stop()`` cancels and awaits the task, so nothing
+/// installs after a stop.
 ///
-/// Fail closed: a configuration that cannot be read at start denies every query. The task
-/// then reads again after 1, 2, 4, 8, 16 and then every 30 seconds (``DNSReloadBackoff``)
-/// and starts normally on the first success. A read that fails on a change leaves the
-/// policy in force, which was already validated.
+/// Fail closed: an unreadable configuration at start denies every query. The task retries on
+/// the ``DNSReloadBackoff`` schedule. A failed read on a change keeps the policy in force.
 ///
-/// The log carries fixed strings; the policy outcomes are `.private` when they hold an
-/// issuer-chosen identifier.
+/// Policy outcomes are logged `.private` when they hold an issuer-chosen identifier.
 final class DNSProxySession: Sendable {
     private static let logger = Log(category: .dns)
     
@@ -175,7 +170,7 @@ final class DNSProxySession: Sendable {
         }
     }
     
-    /// `nil` is a change seen after a stop, and `unchanged` the same policy saved again: neither is logged.
+    /// `nil` (a change after a stop) and `unchanged` (the same policy saved again) are not logged.
     private static func log(_ outcome: ProviderPolicyLoader.UpdateOutcome?) {
         guard let outcome else { return }
         switch outcome {

@@ -8,23 +8,17 @@
 import WardAxisDNS
 import WardAxisPolicy
 
-/// One query's policy: the decider active when the query arrived, the policy snapshot it held
-/// then, and the application that sent it, resolved once.
+/// One query's policy: the decider, its snapshot and the sending application, fixed on arrival.
 ///
-/// The question and the aliases of its answer are decided on that one snapshot, so a policy
-/// update between the two cannot make a query pass on one revision and its answer on another
-/// (ADR 0035 D5). The snapshot is immutable; the store keeps publishing into the same decider.
-///
-/// A decider that is replaced while an answer is pending (a refused or reset policy, or a
-/// stop) is the proxy denying everything, and the answer must not outlive that: ``isCurrent``
-/// goes `false`, and the caller fails closed.
+/// The question and its answer's aliases are decided on that one snapshot, so a policy update
+/// between them cannot split the decision across revisions (ADR 0035 D5). If the decider is
+/// replaced meanwhile, ``isCurrent`` turns `false` and the caller fails closed.
 public struct DNSQueryDecision: Sendable {
     private let decider: DNSQueryDecider
     private let snapshot: PolicySnapshot?
     private let current: @Sendable () -> Bool
     public let application: FlowApplication
     
-    /// A decision that stays current for as long as the caller holds it.
     public init(decider: DNSQueryDecider, application: FlowApplication) {
         self.init(decider: decider, application: application, isCurrent: { true })
     }

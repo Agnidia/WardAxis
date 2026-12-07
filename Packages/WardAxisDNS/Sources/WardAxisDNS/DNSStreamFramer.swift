@@ -24,21 +24,15 @@ public enum DNSFramingError: Error, Sendable, Equatable, CaseIterable {
     }
 }
 
-/// Cuts a DNS-over-TCP byte stream into messages: each is a two-byte big-endian
-/// length, then that many bytes (RFC 1035 §4.2.2).
+/// Cuts a DNS-over-TCP byte stream into messages: a two-byte big-endian length, then that many
+/// bytes (RFC 1035 §4.2.2).
 ///
-/// Trust boundary TB10: the bytes come from any local process or from the path
-/// to a resolver, and arrive in chunks of any size. The framer handles a message
-/// split across chunks and several messages in one chunk. It copies a message
-/// byte by byte as the bytes arrive and never grows a buffer past one message,
-/// so memory stays below `DNSLimits.maximumMessageLength` plus the prefix, whatever
-/// the chunk size or the order of the chunks. It does not parse a message; the
-/// caller checks each frame with ``DNSExchangeCheck``.
+/// Trust boundary TB10: chunks of any size arrive from a local process or the resolver path.
+/// The buffer never grows past one message plus the prefix, whatever the chunking. The framer
+/// does not parse; the caller checks each frame with ``DNSExchangeCheck``.
 ///
-/// Fail closed: after one error the stream has no known message boundary, so the
-/// framer refuses every later chunk and the caller must close the connection.
+/// Fail closed: after one error no message boundary is known, so every later chunk is refused.
 public struct DNSStreamFramer: Sendable {
-    /// The length prefix: two bytes.
     public static let prefixLength = 2
     
     private var prefix: [UInt8] = []

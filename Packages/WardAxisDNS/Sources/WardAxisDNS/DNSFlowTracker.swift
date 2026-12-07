@@ -7,12 +7,8 @@
 
 import Synchronization
 
-/// The bookkeeping of one flow: close once, the upstream resources that must not outlive
-/// it, the exchanges in flight, and when it last saw traffic.
-///
-/// Every operation is one lock, so a resource registered after `close()` is refused and
-/// can never outlive the flow. The tracker holds no I/O: the relay cancels what `close()`
-/// returns.
+/// One flow's bookkeeping. Each operation takes one lock, so a resource registered after
+/// `close()` is refused and never outlives the flow. The relay cancels what `close()` returns.
 public final class DNSFlowTracker<Resource: Sendable>: Sendable {
     private struct State {
         var isClosed = false

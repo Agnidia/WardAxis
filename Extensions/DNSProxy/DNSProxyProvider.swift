@@ -17,23 +17,15 @@ import WardAxisTelemetry
 /// A DNS proxy that enforces the domain policy: each query goes to the resolver it was
 /// addressed to, unless the policy denies its name (ADR 0033).
 ///
-/// Trust boundary: TB10, every DNS query on the Mac once the proxy runs. Every message is
-/// parsed with `WardAxisDNS`, and one that does not parse, or a response that does not answer
-/// its query, is dropped. A query that parses is decided by ``DNSPolicyLifecycle`` on the
-/// name, as the system reports it, and the process that sent it; a denied one is answered
-/// with NXDOMAIN and never leaves the Mac. The provider chooses no upstream. It keeps resolver
-/// answers in memory only, bounded in count, size and age, and drops them at stop (ADR 0035).
-/// Fail closed: a flow that is not UDP or TCP, and a flow over the cap, is accepted and then
-/// closed. Returning `false` would hand the decision back to the system, so the provider
-/// closes the flow itself. A configuration that cannot be read, and a document that is
-/// refused, deny every query.
+/// Trust boundary: TB10, every DNS query on the Mac. A message that does not parse, or a
+/// response that does not answer its query, is dropped. A denied query is answered with
+/// NXDOMAIN and never leaves the Mac. The provider chooses no upstream and keeps resolver
+/// answers in memory only, bounded and cleared at stop (ADR 0035). Fail closed: a flow that
+/// is neither UDP nor TCP, or one over the cap, is closed here, because `false` would hand it
+/// back to the system. An unreadable or refused configuration denies every query.
 ///
-/// The policy comes from the saved configuration at start and on every change of it, or the
-/// audit baseline when none is saved (ADR 0033 D6). Each provider object owns its own policy
-/// lifecycle, identity cache and start task, so nothing outlives a stop (ADR 0030 D2).
-///
-/// The log carries counters and the fixed name of a drop reason only: never a domain
-/// name, an address, or a byte of a message.
+/// The policy follows the saved configuration, or the audit baseline when none is saved
+/// (ADR 0033 D6). Logs carry counters and fixed reason names only, never a name or address.
 final class DNSProxyProvider: NEDNSProxyProvider {
     private static let logger = Log(category: .dns)
     
