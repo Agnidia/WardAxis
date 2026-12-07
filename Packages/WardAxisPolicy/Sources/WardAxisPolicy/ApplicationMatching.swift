@@ -163,12 +163,10 @@ public extension ApplicationMatcher {
 }
 
 extension PolicyRule {
-    /// Whether the application criterion lets this rule apply to `flow`.
-    /// One criterion only, for tests; enforcement calls ``PolicyRule/application(to:)`` (ADR 0021 D1).
+    /// Whether the application criterion lets this rule apply to `flow`. One criterion only, for
+    /// tests; enforcement calls ``PolicyRule/application(to:)`` (ADR 0021 D1).
     ///
-    /// Unknown identity fails closed by action (ADR 0016 D3): a `deny` rule
-    /// applies and an `allow` rule does not. Hiding or losing the identity
-    /// therefore never escapes a deny and never earns an allow. A disabled rule never applies.
+    /// Unknown identity fails closed by action (ADR 0016 D3): a `deny` rule applies, an `allow` rule does not.
     func applicationApplies(to flow: FlowApplication) -> Bool {
         // A rule without the criterion matches every application.
         applies(match.application?.evaluate(flow) ?? .match)

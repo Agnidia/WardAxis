@@ -8,24 +8,15 @@
 import Foundation
 import WardAxisTelemetry
 
-/// A single entry parsed from the persisted application log file.
+/// One line of the persisted application log file.
 ///
-/// Two flavours exist:
-/// - `.parsed(Parsed)` — structured fields recovered from the canonical
-///   `[ts] [category] [level] message [| info]` format produced by
-///   `Log.formatFileEntry`.
-/// - `.raw(String)` — line that did not match the expected grammar; the
-///   original text is preserved verbatim so diagnostics tooling never drops
-///   information silently.
-///
-/// `LogEntry` is `Sendable` and crosses the actor boundary from
-/// `LogReaderService` (off-main) to `LogsViewerViewModel` (`@MainActor`).
+/// `.parsed` holds the fields of a canonical `[ts] [category] [level] message [| info]` line.
+/// `.raw` keeps any other line verbatim, so no diagnostic is lost silently.
 struct LogEntry: Sendable, Identifiable, Hashable {
     /// Stable identity for `List` / `ForEach`. Generated once per parse —
     /// IDs are not stable across reloads of the same file.
     let id: UUID
     
-    /// Either a parsed structured entry or a verbatim raw line.
     let kind: Kind
     
     /// Always the original line text, preserved for export fidelity.

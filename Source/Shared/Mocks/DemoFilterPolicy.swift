@@ -20,8 +20,7 @@ enum DemoFilterPolicy {
     /// A name under the reserved `.test` TLD (RFC 6761), so no real name is blocked.
     static let blockedHost = "blocked.wardaxis.test"
     
-    /// Revision 3, so it replaces the provider's audit baseline (ADR 0027 D2) and the
-    /// revision-2 document that an earlier build saved.
+    /// Revision 3 replaces the audit baseline (ADR 0027 D2) and any earlier revision.
     static let policy = SecurityPolicy(
         identifier: "demo-deny-curl",
         revision: 3,

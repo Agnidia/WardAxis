@@ -15,14 +15,12 @@ import WardAxisPolicy
 /// Reads the policy the app saved in its own DNS proxy configuration, as a typed
 /// ``ProviderPolicyDocument``, so the untyped configuration dictionary never leaves this scope.
 ///
-/// Trust boundary: TB2. `NEDNSProxyProvider` has no `protocolConfiguration` as the content
-/// filter has `filterConfiguration`, so the provider loads the manager for its own
-/// configuration. The document still passes the bounded `SchemaCodec` decode and snapshot
-/// validation in ``ProviderPolicyLoader``; this type adds no trust to it.
+/// Trust boundary: TB2. The provider loads its own manager, since `NEDNSProxyProvider` has no
+/// `protocolConfiguration`. The document still passes the bounded decode and validation in
+/// ``ProviderPolicyLoader``; this type adds no trust.
 ///
-/// Its own `loadFromPreferences` can post `NEDNSProxyConfigurationDidChange` (ADR 0033 D6),
-/// so every read runs inside a ``DNSOwnReadWindow``, and a notification the window covers
-/// is not acted on. One reader belongs to one provider instance.
+/// `loadFromPreferences` can post `NEDNSProxyConfigurationDidChange` (ADR 0033 D6), so every
+/// read runs inside a ``DNSOwnReadWindow``. One reader belongs to one provider instance.
 final class DNSPolicyConfigurationReader: Sendable {
     /// Bounds the read, so a preferences call that never returns cannot hold `startProxy`
     /// open; a read past it counts as unreadable and fails closed.

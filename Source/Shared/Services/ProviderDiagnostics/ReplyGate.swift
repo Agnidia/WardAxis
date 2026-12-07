@@ -22,9 +22,8 @@ final class ReplyGate: Sendable {
     
     private let state = Mutex(State.idle)
     
-    /// Waits for the first ``finish(_:)``. Cancelling the awaiting task finishes the read as `timedOut`,
-    /// so a cancelled read never waits for a peer that will not answer. The caller checks
-    /// `Task.isCancelled` to tell it from a real timeout.
+    /// Waits for the first ``finish(_:)``. A cancelled task finishes as `timedOut` and never waits
+    /// for a peer that will not answer. The caller checks `Task.isCancelled` to tell it apart.
     func reply() async -> Reply {
         await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in

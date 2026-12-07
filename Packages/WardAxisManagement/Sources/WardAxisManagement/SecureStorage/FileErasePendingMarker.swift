@@ -7,12 +7,10 @@
 
 import Foundation
 
-/// An ``ErasePendingMarkerProtocol`` kept as one empty file: the flag is set
-/// while the file exists.
+/// An ``ErasePendingMarkerProtocol`` kept as one empty file, set while the file exists.
 ///
-/// Every `isSet` read is a fresh `stat`, with no cache. A file name is not
-/// under the data-protection content key, so a launch before first unlock or a
-/// prewarmed launch reads the true state.
+/// Every `isSet` read is a fresh `stat`. The file name is outside the data-protection content key, so a
+/// launch before first unlock reads the true state.
 public struct FileErasePendingMarker: ErasePendingMarkerProtocol {
     static let fileName = "erase-pending"
     static let directoryName = "Vault"
@@ -37,17 +35,11 @@ public struct FileErasePendingMarker: ErasePendingMarkerProtocol {
         live(in: AppStorageLocation.liveBase, bundleIdentifier: Bundle.main.bundleIdentifier)
     }
     
-    /// The marker under `base`, in a folder named by `bundleIdentifier`.
+    /// The marker under `base`, in a folder named by `bundleIdentifier`, which keeps apps apart.
     ///
-    /// Without App Sandbox, `base` is shared by every app of the user. The bundle
-    /// folder stops another app's marker from erasing this app's item, and
-    /// stops this app's resume from clearing the other app's marker.
-    ///
-    /// - Returns: A ``VolatileErasePendingMarker`` when `bundleIdentifier` is
-    ///   missing or cannot be one path component. A fixed fallback folder would
-    ///   bring the shared path back. `KeychainTokenStore.live(bundle:)` reads the
-    ///   same identifier and falls back to ``UnavailableTokenStore``, so no item
-    ///   outlives the process and a persisted marker would guard nothing.
+    /// - Returns: A ``VolatileErasePendingMarker`` when `bundleIdentifier` is unusable. A fixed fallback
+    ///   folder would share the path, and the matching store then holds no item to guard
+    ///   (``UnavailableItemStore``).
     public static func live(in base: URL, bundleIdentifier: String?) -> any ErasePendingMarkerProtocol {
         guard let directory = directory(in: base, bundleIdentifier: bundleIdentifier) else {
             return VolatileErasePendingMarker()
@@ -80,22 +72,10 @@ public struct FileErasePendingMarker: ErasePendingMarkerProtocol {
         }
     }
     
-    /// The throwing form of `set()`.
+    /// The throwing form of `set()`. New files and directory entries are flushed before the caller
+    /// deletes the Keychain item, so a power loss during the delete still leaves the marker.
     ///
-    /// The caller deletes the Keychain item next, so the file and every
-    /// directory entry on its path that this call creates are flushed to storage
-    /// first: a power loss during the delete still leaves the marker for the next
-    /// launch.
-    ///
-    /// The class is `completeUntilFirstUserAuthentication`, the same as the
-    /// Keychain item's `AfterFirstUnlock`. The file is empty, so the class guards
-    /// no content; it is set explicitly so that a stricter default-data-protection
-    /// entitlement cannot make the file unwritable while the item stays readable.
-    ///
-    /// The file stays in backups on purpose. A `ThisDeviceOnly` item can come back
-    /// with a restore to the same device, and the marker must come back with it.
-    /// On another device the item is absent, the resume delete finds nothing, and
-    /// the marker clears.
+    /// The file stays in backups: a restored `ThisDeviceOnly` item needs the marker back with it.
     func createFile() throws {
         let created = Self.missingDirectories(upTo: directory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

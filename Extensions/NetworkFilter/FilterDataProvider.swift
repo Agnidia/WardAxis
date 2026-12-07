@@ -15,11 +15,9 @@ import WardAxisTelemetry
 
 /// The content filter: decides every new socket flow of the Mac (ADR 0027).
 ///
-/// Trust boundary: TB10. `handleNewFlow` runs synchronously for every flow, so it
-/// only reads the flow, makes one ``FilterLifecycle`` call and returns: no IPC, no
-/// policy read from storage, no log line with a flow field. The policy comes from
-/// the saved configuration at start and on every change of it, or the audit
-/// baseline (ADR 0027 D2, ADR 0028).
+/// Trust boundary: TB10. `handleNewFlow` runs synchronously for every flow, so it does one
+/// ``FilterLifecycle`` call and nothing else: no IPC, no storage read, no flow field logged.
+/// The policy follows the saved configuration, or the audit baseline (ADR 0027 D2, ADR 0028).
 final class FilterDataProvider: NEFilterDataProvider {
     private static let logger = Log(category: .filter)
     private static let drainInterval: DispatchTimeInterval = .seconds(10)
@@ -73,7 +71,7 @@ final class FilterDataProvider: NEFilterDataProvider {
         }
     }
     
-    /// Called once from `main.swift`, before the system creates a provider. A later call changes nothing.
+    /// Called once from `main.swift`, before the system creates a provider. Later calls do nothing.
     static func inject(diagnostics: ProviderDiagnosticsRecorder) {
         injectedDiagnostics.withLock { slot in
             guard slot == nil else { return }
@@ -113,7 +111,7 @@ final class FilterDataProvider: NEFilterDataProvider {
         }
     }
     
-    /// `nil` is a change seen after a stop, and `unchanged` the same policy saved again: neither is logged.
+    /// `nil` (a change after a stop) and `unchanged` (the same policy saved again) are not logged.
     private static func log(_ outcome: ProviderPolicyLoader.UpdateOutcome?) {
         guard let outcome else { return }
         switch outcome {

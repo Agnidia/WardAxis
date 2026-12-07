@@ -10,10 +10,9 @@ import PostgresNIO
 
 /// ``ConfigChangeNotifier`` on PostgreSQL `LISTEN config_changes`.
 ///
-/// Holds one pool connection while it listens. Any end of the notification sequence
-/// counts as a disconnect: it listens again after a backoff, and each successful LISTEN
-/// yields a wake-up, so the relay catches up on what committed in between. LISTEN does
-/// not work through a transaction-pooling proxy such as PgBouncer in transaction mode.
+/// Holds one pool connection while it listens. Any end of the notification sequence is a
+/// disconnect: it listens again after a backoff, and each LISTEN yields a wake-up so the
+/// relay catches up. LISTEN does not work through a transaction-mode pooler such as PgBouncer.
 package struct PostgresConfigChangeNotifier: ConfigChangeNotifier {
     /// The channel migration 0002's trigger notifies.
     package static let channel: String = "config_changes"

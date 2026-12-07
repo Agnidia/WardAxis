@@ -8,7 +8,6 @@
 /// Why a message is not part of a valid exchange. Every case is safe to log: it
 /// names the rule, never a name, an address or a byte from the message.
 public enum DNSExchangeRejection: Error, Sendable, Equatable {
-    /// The parser refused the message.
     case malformed(DNSParseError)
     /// A query has the response flag set.
     case notAQuery
@@ -17,9 +16,7 @@ public enum DNSExchangeRejection: Error, Sendable, Equatable {
     /// A message has no question: a query without one asks nothing, and a
     /// response without one cannot be tied to its query.
     case noQuestion
-    /// The response carries another ID than its query.
     case idMismatch
-    /// The response repeats another question than its query asked.
     case questionMismatch
     /// An A or AAAA answer holds a record that does not fit its question (``DNSAnswerShape``).
     case unexpectedAnswer
@@ -57,20 +54,16 @@ public struct DNSQueryIdentity: Sendable, Equatable {
     public let question: DNSQuestion
 }
 
-/// A query that passed every admission rule, with the one parse the proxy works from.
-///
-/// Only ``DNSExchangeCheck/query(_:)`` makes one, so a holder knows the message is a
-/// standard query (opcode 0) of class IN with exactly one question, and that ``identity``
-/// comes from that same parse: the name policy decides on and the name a response must
-/// repeat cannot disagree.
+/// A query that passed every admission rule. Only ``DNSExchangeCheck/query(_:)`` makes one,
+/// so ``identity`` and the policy decision come from the same parse and cannot disagree.
 public struct DNSAdmittedQuery: Sendable, Equatable {
     public let message: DNSMessage
     public let identity: DNSQueryIdentity
 }
 
 /// A response that answers a query: same ID, same question, answers that fit an A or AAAA
-/// question, and bytes that parse to exactly this message. Only ``DNSExchangeCheck/response(_:to:)`` and
-/// ``DNSOpenQueryTable/answer(_:)`` make one, so the cache, which keeps the bytes and
+/// question, and bytes that parse to exactly this message. Only ``DNSExchangeCheck/response(_:to:)``
+/// and ``DNSOpenQueryTable/answer(_:)`` make one, so the cache, which keeps the bytes and
 /// reads the message, can never be handed a pair that disagrees.
 public struct DNSCheckedResponse: Sendable, Equatable {
     public let wire: [UInt8]
@@ -113,10 +106,8 @@ extension [UInt8] {
 
 /// What a response says about itself: its ID and its question, parsed once.
 ///
-/// A stream that holds many open queries parses a response here, outside any lock, and
-/// then matches the identity against the open queries under the lock. The parse and the
-/// bytes stay with the identity, so a match yields a ``DNSCheckedResponse`` without
-/// parsing again.
+/// Parsed outside any lock, then matched under the lock. The parse stays with the identity,
+/// so a match yields a ``DNSCheckedResponse`` without parsing again.
 public struct DNSResponseIdentity: Sendable, Equatable {
     let wire: [UInt8]
     let message: DNSMessage
@@ -155,12 +146,8 @@ public struct DNSResponseIdentity: Sendable, Equatable {
 
 /// The rules a DNS proxy applies to both ends of an exchange.
 ///
-/// Trust boundary TB10: a query comes from any local process and a response comes
-/// from the path to a resolver, so both are hostile. A message that does not parse
-/// is dropped, and so is a response that is not the answer to the query the proxy
-/// sent. The ID and the question must both match, so a spoofed or replayed
-/// datagram that carries only a guessed ID is dropped. An A or AAAA answer must also fit
-/// its question (``DNSAnswerShape``).
+/// Trust boundary TB10: both ends are hostile. A response must match its query's ID and
+/// question, so a guessed ID alone cannot inject an answer. See ``DNSAnswerShape``.
 public enum DNSExchangeCheck {
     /// Accepts a query, strictly: it parses, is not a response, holds exactly one question,
     /// is a standard query (opcode 0) and has class IN. Policy has no rule for NOTIFY, UPDATE
@@ -185,11 +172,8 @@ public enum DNSExchangeCheck {
     }
     
     /// Accepts a response only when it answers `query`: same ID, same question, and for an
-    /// A or AAAA question, answers that fit it.
-    ///
-    /// The question must match byte for byte. A resolver echoes the question as
-    /// sent (RFC 1035 §4.1.1), and a client that randomizes the case of a name
-    /// (DNS 0x20) relies on that echo.
+    /// A or AAAA question, answers that fit it. The question matches byte for byte, since a
+    /// DNS 0x20 client relies on the resolver echoing the case it sent (RFC 1035 §4.1.1).
     @discardableResult
     public static func response(_ wire: [UInt8], to query: DNSQueryIdentity) throws(DNSExchangeRejection) -> DNSCheckedResponse {
         let identity = try responseIdentity(wire)

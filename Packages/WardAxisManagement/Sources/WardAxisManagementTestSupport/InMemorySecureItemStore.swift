@@ -41,7 +41,6 @@ public final class InMemorySecureItemStore<Value: SecurePayload>: SecureItemStor
         state = Mutex(State(value: value, loadError: loadError, saveError: saveError, deleteError: deleteError))
     }
     
-    /// The stored value right now.
     public var value: Value? {
         state.withLock { $0.value }
     }

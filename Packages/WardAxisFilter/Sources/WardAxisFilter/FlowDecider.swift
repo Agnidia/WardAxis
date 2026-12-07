@@ -10,10 +10,9 @@ import WardAxisPolicy
 
 /// The one decision call of a content filter provider (ADR 0027 D1).
 ///
-/// Trust boundary: TB10. ``decide(_:)`` runs in the provider's synchronous flow
-/// callback: one identity lookup (cached per process), one snapshot read and one
-/// rule pass. It does no IPC and reads no policy from storage. Audit-only verdicts
-/// go to ``auditBuffer``, which a caller drains off this path (ADR 0024 D4).
+/// Trust boundary: TB10. ``decide(_:)`` runs in the provider's synchronous flow callback: one cached
+/// identity lookup, one snapshot read and one rule pass, with no IPC or storage read. Audit-only
+/// verdicts go to ``auditBuffer`` (ADR 0024 D4).
 public final class FlowDecider: Sendable {
     /// Empty, so every flow is denied, until a policy is published. Use one decider per
     /// filter start, and publish into its store before the filter receives flows.

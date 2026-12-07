@@ -35,11 +35,10 @@ enum ProviderDiagnosticsError: Error, Equatable, Sendable {
     }
 }
 
-/// Reads the NetworkFilter provider's own report of its state.
+/// Reads the NetworkFilter provider's own state report, read-only.
 ///
-/// Trust boundary: TB2, the app and the root system extension. The call is read-only: it
-/// sends no command and no data, and it trusts a reply only from a peer that satisfies the
-/// extension's code-signing requirement and only after the bounded `SchemaCodec` decode.
+/// Trust boundary: TB2. A reply is trusted only from a peer that meets the extension's code-signing
+/// requirement, and only after the bounded `SchemaCodec` decode.
 protocol ProviderDiagnosticsServiceProtocol: Sendable {
     /// Fails closed: any failure is an error, never a default record that reads as running.
     func fetch() async throws(ProviderDiagnosticsError) -> ProviderDiagnostics

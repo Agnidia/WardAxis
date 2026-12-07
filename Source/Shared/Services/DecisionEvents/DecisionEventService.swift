@@ -9,15 +9,11 @@ import Foundation
 import WardAxisCore
 import WardAxisTelemetry
 
-/// Reads flow decisions from an event source, keeps only the ones that validate, and
-/// logs each explanation. No provider delivers events yet, so the Release build has no source.
+/// Reads flow decisions from an event source and logs each explanation. Release has no source.
 ///
-/// A source hands out each event once, so the service keeps a window of the
-/// ``SchemaLimits/maximumBatchSize`` most recently read decisions across reads: a refresh
-/// adds to the list instead of replacing it, and the memory it holds stays bounded.
-///
-/// The window is ordered by arrival, within a batch too, never by `occurredAt`: the source
-/// sets that time, so ordering by it would let a future-dated event take the top of the list.
+/// The service keeps the ``SchemaLimits/maximumBatchSize`` newest decisions across reads, in
+/// arrival order. `occurredAt` is set by the source, so it never orders the window: a
+/// future-dated event must not take the top.
 actor DecisionEventService: DecisionEventServiceProtocol {
     private static let logger = Log(category: .policy)
     

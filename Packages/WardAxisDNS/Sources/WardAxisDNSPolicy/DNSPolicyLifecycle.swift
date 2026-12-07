@@ -12,14 +12,9 @@ import WardAxisPolicy
 
 /// The start, update and stop path of a DNS proxy provider (ADR 0033 D6).
 ///
-/// Trust boundary: TB10 for ``decide(_:application:)``, TB4 for the configuration that the
-/// other calls take. It mirrors ``FilterLifecycle``: control calls run one at a time and
-/// decode outside the lock that ``decide(_:application:)`` takes, so a query never waits
-/// for a document. A refused or removed policy swaps in a new decider, as a store never
-/// drops its snapshot.
-///
-/// One instance serves one provider session: the provider creates its own, so no state
-/// outlives a stop (ADR 0030 D2 allows a shared slot for process-lifetime objects only).
+/// Trust boundary: TB10 for ``decide(_:application:)``, TB4 for the configuration. Control
+/// calls decode outside the query lock, so a query never waits for a document. One instance
+/// serves one session, so no state outlives a stop (ADR 0030 D2).
 public final class DNSPolicyLifecycle: Sendable {
     private struct Running: Sendable {
         let decider: DNSQueryDecider
@@ -57,7 +52,7 @@ public final class DNSPolicyLifecycle: Sendable {
         }
     }
     
-    /// Applies a changed configuration; `nil` when stopped, so a late change never restarts the provider.
+    /// Applies a changed configuration. `nil` when stopped, so a late change cannot restart it.
     @discardableResult
     public func update(_ document: ProviderPolicyDocument) -> ProviderPolicyLoader.UpdateOutcome? {
         control.withLock { running in

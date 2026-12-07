@@ -8,32 +8,9 @@
 import SwiftUI
 import WardAxisTelemetry
 
-/// A view extension to print debug information during development.
-///
-/// This extension provides a static method for printing SwiftUI state change
-/// diagnostics to the console in debug mode. It utilizes SwiftUI's internal
-/// `_printChanges()` function, available only in `DEBUG` builds, to display
-/// updates to a view.
-///
-/// - Note: This method has no effect in release builds.
-///
-/// Example usage:
-/// ```swift
-/// struct ContentView: View {
-///     var body: some View {
-///         Self.printDebugInfo()
-///         Text("Hello, Debug!")
-///     }
-/// }
-/// ```
-///
-/// - Availability:
-///   - This method is intended for debugging purposes only.
+/// Prints SwiftUI state-change diagnostics in `DEBUG` builds. It has no effect in release builds.
 extension View {
-    /// Prints diagnostic information about state changes in a SwiftUI view during development.
-    ///
-    /// - Note: This function is available only when the `DEBUG` flag is active.
-    ///         It has no runtime effect in production builds.
+    /// Prints the state changes of the view. Available only in `DEBUG` builds.
     @ViewBuilder
     static func printDebugInfo() -> some View {
 #if DEBUG

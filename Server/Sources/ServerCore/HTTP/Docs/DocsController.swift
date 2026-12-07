@@ -8,12 +8,10 @@
 import HTTPTypes
 import Hummingbird
 
-/// Serves the API reference: `GET /v1/docs` (a Redoc page), `GET /v1/openapi.yaml` (the
-/// contract) and the Redoc script, all hand-written routes outside the contract.
+/// Serves the API reference: `GET /v1/docs` (a Redoc page), `GET /v1/openapi.yaml` and the
+/// Redoc script, all hand-written routes outside the contract.
 ///
-/// The composition root registers this controller only in development with the docs flag
-/// on, so otherwise each path gets the router's own not-found response. Every docs path
-/// literal lives in this file; each is relative to the group the routes register on.
+/// Every docs path literal lives here, relative to the group the routes register on.
 package struct DocsController: Sendable {
     package static let pagePath: String = "/docs"
     package static let documentPath: String = "/openapi.yaml"
@@ -45,12 +43,11 @@ package struct DocsController: Sendable {
     package static let documentContentType: String = "application/yaml"
     package static let scriptContentType: String = "text/javascript; charset=utf-8"
     
-    /// No inline script and no URL with an origin: the CSP forbids the first, and the page
-    /// must load nothing from another origin. System fonts only, so no font link.
+    /// No inline script and no foreign origin: the CSP forbids the first, and the page must
+    /// load nothing from another origin.
     ///
-    /// - Parameter basePath: The group's prefix. The URLs are root-relative, not relative
-    ///   to the page, so they still resolve when a client requests the page with a
-    ///   trailing slash.
+    /// - Parameter basePath: The group's prefix. URLs are root-relative, so they resolve even
+    ///   when the page is requested with a trailing slash.
     package static func page(basePath: String) -> String {
         """
         <!DOCTYPE html>

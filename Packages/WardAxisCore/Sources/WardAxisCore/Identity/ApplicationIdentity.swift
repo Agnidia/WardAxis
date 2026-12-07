@@ -59,12 +59,8 @@ public struct ApplicationIdentity: SchemaBody, Hashable {
     }
 }
 
-/// A policy's reference to one application.
-///
-/// A signing identifier alone is chosen by the developer, so any team can
-/// claim any identifier. A matcher therefore pins the Team ID, or names an
-/// Apple platform binary. `WardAxisPolicy` evaluates a matcher against a flow
-/// (ADR 0016).
+/// A policy's reference to one application. A signing identifier alone is chosen by the
+/// developer, so the matcher pins the Team ID or names an Apple platform binary (ADR 0016).
 public struct ApplicationMatcher: Sendable, Hashable, Codable {
     public let signingIdentifier: String
     public let teamIdentifier: String?

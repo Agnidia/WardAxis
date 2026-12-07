@@ -8,15 +8,13 @@
 import Foundation
 import WardAxisCore
 
-/// Verifies the identity claims that a signer writes into its own signature (ADR 0027 D4).
+/// Verifies the identity claims a signer writes into its own signature (ADR 0027 D4).
 ///
-/// The platform flag and the Team ID in a CodeDirectory are chosen by whoever signed
-/// the code, and an ad hoc signature is valid with any of them. Each claim is kept only
-/// when the code satisfies a requirement anchored in an Apple certificate; a claim that
-/// fails makes the whole identity unknown, as the signer lied about who it is.
+/// The platform flag and Team ID in a CodeDirectory are chosen by the signer, and an ad hoc signature
+/// is valid with any of them. A claim is kept only when the code satisfies a requirement anchored in an
+/// Apple certificate; a failing claim makes the whole identity unknown.
 enum SignatureClaims {
     enum Requirement: Sendable, Hashable {
-        /// Signed by Apple itself.
         case appleAnchor
         /// Signed with an Apple-issued certificate of this team, or re-signed by Apple
         /// for the Mac App Store, whose leaf names no team but whose Team ID Apple wrote.

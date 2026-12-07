@@ -8,7 +8,6 @@
 import Foundation
 import WardAxisAPIClient
 
-/// One decoded configuration feed frame.
 enum ConfigurationFrame: Sendable, Equatable {
     case snapshot(ManagedConfiguration)
     case delta(version: Int64, changed: [String: ConfigurationValue], removed: [String])

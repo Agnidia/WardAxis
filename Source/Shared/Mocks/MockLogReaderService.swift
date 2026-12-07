@@ -8,12 +8,8 @@
 import Foundation
 import WardAxisTelemetry
 
-/// Actor-isolated mock implementation of ``LogReaderServiceProtocol`` shared by
-/// previews and unit tests.
-///
-/// Lives in the app target (not the test target) so SwiftUI previews —
-/// which build against the app target — can inject deterministic log entries
-/// without depending on the on-device log file.
+/// Actor-isolated mock of ``LogReaderServiceProtocol`` for previews and unit tests. It lives in the
+/// app target so previews can inject deterministic entries.
 actor MockLogReaderService: LogReaderServiceProtocol {
     enum Scenario: Sendable {
         case empty

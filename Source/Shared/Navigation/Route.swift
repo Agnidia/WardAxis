@@ -7,18 +7,8 @@
 
 import Foundation
 
-/// Type-safe navigation routes for the application.
-///
-/// `Route` is a pure value: cases and payloads only. UI policy
-/// (push / sheet / fullScreenCover) lives in `RoutePresentation`;
-/// view construction lives in `RouteResolver`.
-///
-/// Example:
-/// ```swift
-/// coordinator.navigate(to: .settings)
-/// coordinator.push(.help)
-/// coordinator.present(.logs)
-/// ```
+/// Type-safe navigation routes. A pure value: UI policy lives in `RoutePresentation`, and view
+/// construction lives in `RouteResolver`.
 enum Route: Hashable, Sendable {
     // MARK: - Tab Routes
     

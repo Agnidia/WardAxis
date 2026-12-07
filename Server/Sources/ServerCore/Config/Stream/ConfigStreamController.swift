@@ -10,15 +10,12 @@ import HummingbirdWebSocket
 import WardAxisAPIContract
 
 /// Mounts `GET /v1/config/stream`, the WebSocket the contract's `streamConfig` describes.
+/// The generator makes no WebSocket server, so the route is hand-written.
 ///
-/// A hand-written route, because the generator makes no WebSocket server.
-///
-/// Authorization is "holds a certificate issued by the device CA": the listener verified
-/// it in the TLS handshake, and ``ConfigStreamAdmissionMiddleware`` refuses a connection
-/// where it did not. The feed is global configuration, so every such device may read it;
-/// per-device authorization arrives with the Phase 5 device API. No identity header is
-/// ever trusted. ``buildRouter(dependencies:clientCertificates:)`` mounts this route only
-/// when the listener requires client certificates.
+/// Authorization is "holds a device-CA certificate": the TLS handshake verified it, and
+/// ``ConfigStreamAdmissionMiddleware`` refuses a connection where it did not. The feed is
+/// global, so every such device may read it; per-device authorization arrives with the
+/// Phase 5 device API. No identity header is trusted.
 package struct ConfigStreamController {
     private let dependencies: ServerDependencies
     

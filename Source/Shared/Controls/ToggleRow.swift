@@ -9,35 +9,14 @@ import SwiftUI
 
 // MARK: - Toggle Row
 
-/// A settings toggle row matching the design system.
-///
-/// Features:
-/// - Label on left (Menlo uppercase)
-/// - Native Toggle control on right
-/// - Optional divider below
-/// - Soft gray background with rounded top corners
-///
-/// Usage:
-/// ```swift
-/// ToggleRow(
-///     label: "Enable notifications",
-///     isOn: $notificationsEnabled,
-///     showDivider: true,
-///     accessibility: AccessibilityID.Settings.notifications
-/// )
-/// ```
+/// Settings toggle row: a label, a native `Toggle` and an optional divider.
 struct ToggleRow: View {
     let label: LocalizedStringKey
     @Binding var isOn: Bool
     let showDivider: Bool
     let accessibilityConfig: any AccessibilityProtocol
     
-    /// Creates a toggle row.
-    /// - Parameters:
-    ///   - label: The label text
-    ///   - isOn: Binding to the toggle state
-    ///   - showDivider: Whether to show a divider below (defaults to true)
-    ///   - accessibility: Accessibility configuration
+    /// `showDivider` adds a divider below the row.
     init(
         label: LocalizedStringKey,
         isOn: Binding<Bool>,
@@ -52,7 +31,6 @@ struct ToggleRow: View {
     
     var body: some View {
         VStack(spacing: .zero) {
-            // Toggle container
             HStack {
                 Text(label)
                     .bodyMono()
@@ -77,7 +55,6 @@ struct ToggleRow: View {
                 )
             )
             
-            // Divider
             if showDivider {
                 Divider()
                     .background(Color.Label.secondary)

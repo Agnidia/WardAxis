@@ -10,19 +10,11 @@ import WardAxisCore
 import WardAxisManagement
 import WardAxisTelemetry
 
-/// Dependency injection container for the application.
+/// Dependency injection container and sole owner of long-lived services and shared state.
 ///
-/// `AppContainer` is the single owner of long-lived services and shared state.
-/// Views obtain it via `@Environment(\.appContainer)`. It is `@Observable` so
-/// any contained `@Observable` state participates in SwiftUI invalidation.
-///
-/// Swap real services for mocks through `testing()` / `preview()`; there are no
-/// singletons, and the container lives for the duration of the process.
-///
-/// To add a service: define a `Sendable` protocol (in a `WardAxis*` package when
-/// an extension or the agent needs it too), provide a mock in
-/// `Source/Shared/Mocks/`, then wire it in `production()`, `preview()`,
-/// `testing()` and both branches of `placeholder()`.
+/// Views read it through `@Environment(\.appContainer)`. Tests and previews swap in mocks
+/// through `testing()` and `preview()`. A new service must be wired in `production()`,
+/// `preview()`, `testing()` and both branches of `placeholder()`.
 @Observable @MainActor
 final class AppContainer {
     // MARK: - Services
@@ -184,10 +176,8 @@ final class AppContainer {
             // including the test host launch, which would crash the test runner.
             testing()
 #else
-            // Never touches the user's files and never connects: no server URL, no
-            // cache, no identity. The system extension, filter and DNS proxy configuration and
-            // provider diagnostics services are inert until called, and only the Network Filter
-            // and DNS Protection tabs call them.
+            // Reads no files and connects nowhere: no server URL, cache or identity. The
+            // extension services stay inert until a tab calls them.
             live(configurationService: ConfigurationService(
                 apiConfiguration: nil,
                 identityProvider: NoClientIdentityProvider(),

@@ -20,7 +20,6 @@ package protocol ConfigStore: Sendable {
     func changes(after version: Int64, limit: Int) async throws -> [ConfigChange]
 }
 
-/// The configuration at one version.
 package struct ConfigSnapshotRecord: Sendable, Equatable {
     package let version: Int64
     package let values: Components.Schemas.ConfigEntries

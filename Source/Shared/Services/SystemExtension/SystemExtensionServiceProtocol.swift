@@ -81,14 +81,11 @@ enum SystemExtensionError: Error, Equatable, Sendable {
     }
 }
 
-/// Installs and removes the app's own NetworkFilter system extension.
+/// Installs and removes a system extension of the app. Trust boundary: the host app and `sysextd`.
 ///
-/// Trust boundary: the host app and `sysextd`. A request only installs or removes
-/// the extension; it never saves a filter configuration (ADR 0006 D3). Only
-/// ``FilterConfigurationServiceProtocol`` does, after its own confirmation (ADR 0026).
-///
-/// Each call submits one request and returns its events. The stream finishes after
-/// `.completed` or `.willCompleteAfterReboot`, or throws a ``SystemExtensionError``.
+/// A request never saves a filter configuration (ADR 0006 D3); only
+/// ``FilterConfigurationServiceProtocol`` does, after confirmation (ADR 0026). Each call submits one
+/// request; the stream finishes after `.completed` or `.willCompleteAfterReboot`, or throws.
 protocol SystemExtensionServiceProtocol: Sendable {
     /// Asks the OS to activate the NetworkFilter system extension.
     func activate() -> AsyncThrowingStream<SystemExtensionEvent, any Error>

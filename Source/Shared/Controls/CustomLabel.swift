@@ -7,29 +7,16 @@
 
 import SwiftUI
 
-/// A SwiftUI view that displays a `Label` with a resizable image icon that scales to fit
-/// alongside a localized title.
-///
-/// This component is useful when your asset's intrinsic size is larger than the intended
-/// icon size and you want the icon to scale proportionally within the label's icon space.
-///
-/// Usage:
-/// ```swift
-/// CustomLabel(title: "Settings", imageName: "settings_icon")
-/// ```
+/// A `Label` whose icon scales to fit the label's icon area, keeping its aspect ratio.
+/// Use it when the asset is larger than the icon size.
 struct CustomLabel: View {
-    /// The localized title displayed next to the icon.
     var title: LocalizedStringKey?
     
-    /// The name of the icon asset to use for the label's icon.
     var icon: ImageResource?
     
     var iconSize: CGFloat = IconSize.s
     
-    /// The content and behavior of the view.
-    ///
-    /// The icon image is made resizable and scaled to fit to avoid clipping and preserve
-    /// aspect ratio within the label's icon area.
+    /// The icon is resizable and scaled to fit, preserving its aspect ratio.
     var body: some View {
         if let title, let icon {
             Label {

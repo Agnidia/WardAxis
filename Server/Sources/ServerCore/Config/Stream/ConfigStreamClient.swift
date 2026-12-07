@@ -5,13 +5,11 @@
 //  Copyright © 2026 Agnidia. All rights reserved.
 //
 
-/// The connection-slot key of one config stream client: the DER bytes of the leaf
-/// certificate that the TLS handshake verified against the device CA.
+/// The connection-slot key of one config stream client: the DER bytes of the leaf certificate
+/// the TLS handshake verified against the device CA.
 ///
-/// A slot key only, never an identity: nothing reads a name, serial or device ID from it,
-/// so it grants nothing beyond the per-client connection cap. It comes from the TLS layer
-/// alone, never from a header, so a client cannot claim another client's slots without
-/// that client's private key.
+/// A slot key, not an identity: it grants nothing beyond the per-client cap. It comes from
+/// the TLS layer alone, so no header can claim another client's slots without its key.
 package struct ConfigStreamClient: Hashable, Sendable, CustomStringConvertible, CustomReflectable {
     private let certificateDER: [UInt8]
     

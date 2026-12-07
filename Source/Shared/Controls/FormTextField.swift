@@ -13,14 +13,8 @@ import UIKit
 
 // MARK: - Form Text Field
 
-/// A styled text field with label, states, and error handling.
-///
-/// Features:
-/// - Uppercase mono label above the field
-/// - Outer halo background with inner field
-/// - Automatic state management based on focus and text content
-/// - State-based border colors (default, focused, active, error)
-/// - Error tag display below field when error message is provided
+/// Labeled text field that manages its own focus, text and error state. An error tag shows below
+/// the field when an error message is set.
 struct FormTextField: View {
     // MARK: - Form Text Field State
     

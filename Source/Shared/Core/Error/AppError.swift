@@ -7,19 +7,11 @@
 
 import Foundation
 
-/// Generic application error type for cross-cutting failure modes.
+/// Generic error for cross-cutting failures. Services throw it, or map their own typed errors
+/// to it at the service boundary, so presentation never sees transport details.
 ///
-/// `AppError` is the canonical error surface returned by services in
-/// `Source/Shared/Services/`. Concrete services may throw their own typed
-/// errors and map them to `AppError` at the service boundary so that the
-/// presentation layer never needs to know about transport-level details.
-///
-/// ## Adding a new case
-///
-/// 1. Add the case to the enum.
-/// 2. Add the matching `L.Errors.*` key to `LocalizedStrings.swift`.
-/// 3. Add the localized value to `Resources/Localizable.xcstrings`.
-/// 4. Update the `errorDescription` switch.
+/// Adding a case: add it here, its `L.Errors.*` key in `LocalizedStrings.swift`, the value in
+/// `Resources/Localizable.xcstrings`, and the `errorDescription` switch.
 enum AppError: Error, Sendable {
     /// The device cannot reach the network.
     case networkUnavailable

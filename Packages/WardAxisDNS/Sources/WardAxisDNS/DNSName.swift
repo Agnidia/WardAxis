@@ -5,18 +5,14 @@
 //  Copyright © 2026 Agnidia. All rights reserved.
 //
 
-/// A decoded domain name: raw label bytes, root last and implicit. The bytes
-/// are not case-folded or validated as host name text; a matcher maps them to
-/// a canonical host name under its own rules before it compares anything.
+/// A decoded domain name: raw label bytes, root implicit. The bytes are not case-folded or
+/// validated; a matcher maps them to a canonical host name before it compares.
 ///
-/// `==` is byte-exact. DNS compares names case-insensitively (RFC 4343), so it
-/// is not DNS name equality, and the type is deliberately not `Hashable`: a
-/// cache or a rule table must key on the canonical host name, never on bytes
-/// that differ only by case.
+/// `==` is byte-exact, which is not DNS equality (RFC 4343). The type is not `Hashable`, so a
+/// cache or rule table keys on the canonical host name, never on bytes that differ by case.
 ///
-/// The labels sit in one flat buffer, so a name costs at most 254 bytes. Compression
-/// lets a 14 KB message hold about 2,000 names that all expand to the same long
-/// name; a buffer per label would multiply that by the label count.
+/// The labels sit in one flat buffer. Compression lets a 14 KB message hold about 2,000 names
+/// that expand to one long name, so a buffer per label would multiply the cost.
 public struct DNSName: Sendable, Equatable {
     /// Each label as its length octet followed by its bytes, without the root octet.
     private let encoded: [UInt8]
@@ -79,17 +75,11 @@ public struct DNSName: Sendable, Equatable {
 }
 
 extension DNSName {
-    /// Decodes the name at `reader.offset` and leaves the reader after the
-    /// name as it sits in place: after the root octet, or after the first
-    /// compression pointer.
+    /// Decodes the name at `reader.offset`. The reader stops after the root octet, or after
+    /// the first compression pointer.
     ///
-    /// Termination without a loop counter: after each pointer the readable
-    /// window shrinks to end at that pointer's own offset, so successive
-    /// pointers sit at strictly decreasing offsets and the walk must end. A
-    /// byte can still be read more than once, as when many records point at
-    /// one name; only the pointer offsets strictly decrease. A pointer back
-    /// into the run that leads to it is refused, which closes the classic loop.
-    /// ``DNSLimits/maximumPointerHops`` only bounds the work of a long chain.
+    /// No loop counter is needed: after each pointer the readable window ends at that
+    /// pointer's offset, so pointer offsets strictly decrease and the walk ends.
     static func read(from reader: inout DNSWireReader) throws(DNSParseError) -> DNSName {
         let message = reader.bytes
         // One reservation per name, so a name never regrows while it is copied.

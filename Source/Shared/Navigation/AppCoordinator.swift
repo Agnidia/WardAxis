@@ -8,22 +8,10 @@
 import SwiftUI
 import WardAxisTelemetry
 
-/// Central navigation coordinator for the application.
+/// Single source of truth for navigation state across the app.
 ///
-/// AppCoordinator manages all navigation state using the MVVM-C pattern,
-/// providing a single source of truth for navigation across the app.
-/// Presentation policy comes from `RoutePresentation` (per case default
-/// or per-call override); view construction is delegated to
-/// `RouteResolver`.
-///
-/// Example:
-/// ```swift
-/// @Environment(\.coordinator) var coordinator
-///
-/// Button("Open Settings") {
-///     coordinator.navigate(to: .settings)
-/// }
-/// ```
+/// Presentation policy comes from ``RoutePresentation``, a per-case default or a per-call
+/// override. View construction is delegated to ``RouteResolver``.
 @MainActor
 @Observable
 final class AppCoordinator {
@@ -54,7 +42,6 @@ final class AppCoordinator {
     /// ``cancelBlockedTabSwitch()``.
     private(set) var blockedTabSwitch: Tab?
     
-    /// Currently selected tab.
     var selectedTab: Tab = .home
     
     /// Route presented as a sheet modal.
@@ -71,9 +58,7 @@ final class AppCoordinator {
     
     // MARK: - Tab Enum
     
-    /// Available tabs in the main tab view. `Tab.title` / `Tab.systemImage`
-    /// drive the tab-bar appearance (TabView Label) and are intentionally
-    /// distinct from `Route` — routes are pure values without UI metadata.
+    /// Tab bar items. Tab metadata lives here, so ``Route`` stays a pure value.
     enum Tab: String, CaseIterable, Sendable {
         case home
         case decisions
@@ -146,13 +131,7 @@ final class AppCoordinator {
     
     // MARK: - Navigation Methods
     
-    /// Navigate to a route using its default presentation, or an override.
-    ///
-    /// - Parameters:
-    ///   - route: The destination route.
-    ///   - override: Optional `RoutePresentation` that overrides the route's
-    ///     `defaultPresentation`. Pass `nil` (default) to use the per-case
-    ///     default declared in `RoutePresentation`.
+    /// Navigates to `route` with its default presentation, or with `override` when given.
     func navigate(to route: Route, presentation override: RoutePresentation? = nil) {
         let policy = override ?? route.defaultPresentation
         logger.debug("Navigating to: \(route.id) via \(String(describing: policy))")
@@ -238,12 +217,8 @@ final class AppCoordinator {
         }
     }
     
-    /// Switch to a specific tab.
-    ///
-    /// While the selected tab has unsaved changes the switch does not happen: it is
-    /// recorded in ``blockedTabSwitch`` for that tab to confirm or cancel.
-    ///
-    /// - Parameter tab: The tab to switch to.
+    /// Switches tab. While the selected tab has unsaved changes the switch waits in
+    /// ``blockedTabSwitch`` for that tab to confirm or cancel.
     func switchTab(to tab: Tab) {
         guard tab.isAvailable else {
             logger.warning("Tab switch refused: tab not available on this platform", privacy: .public)
@@ -351,20 +326,13 @@ final class AppCoordinator {
 }
 
 extension AppCoordinator {
-    /// Non-bootstrap default for `@Environment(\.coordinator)`.
+    /// Non-bootstrap default for `@Environment(\.coordinator)`. It must not assert: test hosts
+    /// evaluate `@Entry` defaults at launch.
     ///
-    /// Asserts in DEBUG when read off the bootstrap path so the
-    /// `Application.init` → `RootView` chain is the only legitimate
-    /// construction site.
-    ///
-    /// `nonisolated` because the `@Entry` macro synthesizes a nonisolated
-    /// `static var defaultValue`; the implementation hops to MainActor via
-    /// `MainActor.assumeIsolated` (safe — SwiftUI invokes environment
-    /// default resolution from the main thread during view evaluation).
+    /// `nonisolated` because `@Entry` synthesizes a nonisolated default. The hop to the main
+    /// actor is safe, since SwiftUI resolves environment defaults on the main thread.
     nonisolated static func placeholder() -> AppCoordinator {
         MainActor.assumeIsolated {
-            // assertionFailure intentionally omitted — see AppContainer.placeholder()
-            // for the rationale (test host startup evaluates @Entry defaults).
             AppCoordinator()
         }
     }

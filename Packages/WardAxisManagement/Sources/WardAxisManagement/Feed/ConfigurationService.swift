@@ -14,13 +14,9 @@ import FoundationNetworking
 
 /// The configuration service over the `/config/stream` WebSocket.
 ///
-/// All state is main-actor, and one `connectionTask` runs the whole loop: wait
-/// the backoff, read the identity, open, apply frames, route the close, repeat.
-/// Each teardown bumps `epoch`; work that resumes after an `await` under an older
-/// epoch is dropped.
-///
-/// Cache work has one worker and one pending latest save. Enrollment deletion
-/// runs after an active write and before work for the next enrollment.
+/// All state is main-actor. One `connectionTask` runs the loop: backoff, identity, open, frames, close.
+/// Each teardown bumps `epoch`; work resuming under an older epoch is dropped. Cache work has one
+/// worker and one pending save, and enrollment deletion runs after an active write.
 @MainActor @Observable
 public final class ConfigurationService: ConfigurationServiceProtocol {
     public private(set) var configuration: ManagedConfiguration?

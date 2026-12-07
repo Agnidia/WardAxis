@@ -15,23 +15,16 @@ import WardAxisTelemetry
 
 /// Relays one TCP flow to the resolver it was addressed to, unless policy denies the name.
 ///
-/// Trust boundary: TB10. A query must be a standard query of class IN with one question
-/// (``DNSExchangeCheck/query(_:)``); ``DNSPolicyGate`` decides on that parse. A
-/// denied name never reaches the resolver and never opens a table entry: the NXDOMAIN goes
-/// to the client through the one write gate that resolver answers use too, so two framed
-/// messages cannot interleave on the stream. Both directions are a length-prefixed byte stream from an
-/// untrusted peer. A flow addressed to a port other than 53 is closed before any upstream
-/// connection exists. ``DNSStreamFramer`` bounds each direction's buffer, a query over the
-/// size cap or one that fails ``DNSExchangeCheck`` is dropped, and a response is written
-/// back only when it answers a query still open on this flow. A framing error leaves no
-/// known message boundary, so it closes the flow. A matched answer that does not fit its
-/// question is final on a stream: that query alone gets SERVFAIL. The open queries, and the
-/// verdict to close on a timeout, an idle flow or too many bad answers, are
-/// ``DNSOpenQueryTable``.
+/// Trust boundary: TB10. The stream is an untrusted, length-prefixed byte sequence. A flow not
+/// addressed to port 53 closes before any upstream connection. A query must be a standard
+/// query of class IN with one question (``DNSExchangeCheck/query(_:)``). A denied name gets its
+/// NXDOMAIN through the same write gate as resolver answers, so framed messages never
+/// interleave. A response is written only when it answers a query still open on this flow.
+/// A framing error closes the flow. A matched answer that does not fit its question gets
+/// SERVFAIL for that query alone (ADR 0035 D7). Open queries are ``DNSOpenQueryTable``.
 ///
-/// `@unchecked Sendable`: `NEAppProxyTCPFlow` is not `Sendable` in Swift, but its header
-/// documents that instances are thread safe, so one reader loop, one writer loop and
-/// `close()` may share it.
+/// `@unchecked Sendable`: `NEAppProxyTCPFlow` is documented thread safe, so one reader loop,
+/// one writer loop and `close()` may share it.
 final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     /// How a loop ended. Only ``clientFinished`` leaves the flow running: the client sent
     /// its last query and the answers are still due.

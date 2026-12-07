@@ -9,13 +9,9 @@ import Foundation
 
 /// Keeps the live configuration from the management server's `/config/stream` feed.
 ///
-/// The service holds a connection only while the device is enrolled and the app
-/// is in the foreground, and it authenticates with the device's TLS client
-/// identity only: no bearer token, no header the server could be asked to trust.
-/// It applies the last cached configuration before the first network attempt;
-/// unenrollment closes the connection and deletes the cache.
-///
-/// Both inputs are idempotent, so several windows may forward the same value.
+/// Holds a connection only while enrolled and in the foreground. It authenticates with the device's
+/// TLS client identity alone, with no bearer token. Unenrollment closes the connection and deletes the
+/// cache. Both inputs are idempotent, so several windows may forward the same value.
 public protocol ConfigurationServiceProtocol: AnyObject, Sendable {
     /// The configuration in effect, or `nil` before the first snapshot or cache
     /// load and after unenrollment. Observable from SwiftUI.

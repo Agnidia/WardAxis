@@ -9,16 +9,12 @@ import Foundation
 import SwiftUI
 import WardAxisTelemetry
 
-/// Drives the Network Filter tab: activation, replacement and deactivation of the
-/// NetworkFilter system extension, the approval state the OS reports (ADR 0025), and
+/// Drives the Network Filter tab: activation and removal of the NetworkFilter extension (ADR 0025), and
 /// the saved filter configuration (ADR 0026).
 ///
-/// Trust boundary: the host app and `sysextd`. Activation installs a bundle that runs
-/// as root, so it starts only after the user confirms in the app (``confirmEnable()``)
-/// and then allows the extension in System Settings. An enabled filter configuration
-/// sends every flow of the Mac to that bundle, so it too needs a confirmation
-/// (``confirmEnableFiltering()``). Removal and turning off need none: they are the
-/// safe direction.
+/// Trust boundary: the host app and `sysextd`. Activation installs a root-running bundle, so it needs
+/// a confirmation (``confirmEnable()``). An enabled filter sends every flow of the Mac there, so it
+/// needs one too (``confirmEnableFiltering()``). Removal and turning off need none.
 @Observable @MainActor
 final class NetworkFilterViewModel {
     typealias Status = SystemExtensionLifecycleModel.Status

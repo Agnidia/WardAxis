@@ -39,12 +39,9 @@ public struct APIConfiguration: Sendable, Equatable {
     
     /// Validates a raw base URL string and composes ``baseURL`` from it.
     ///
-    /// Accepts an absolute `https` URL with a host, or `http` to a loopback host
-    /// when `requiresHTTPS` is `false`. Rejects embedded credentials, a query and
-    /// a fragment, because the client appends operation paths to this URL and
-    /// would send those parts with every request. Rejects a path other than `/`,
-    /// so the contract stays the only source of the prefix and no value can
-    /// produce `/v1/v1`.
+    /// Accepts an absolute `https` URL with a host, or `http` to a loopback host when `requiresHTTPS` is
+    /// `false`. Rejects embedded credentials, a query, a fragment and any path other than `/`: the client
+    /// appends operation paths, so the contract stays the only source of the prefix (no `/v1/v1`).
     public static func resolve(rawValue: String?, requiresHTTPS: Bool) throws(APIConfigurationError) -> APIConfiguration {
         guard let raw = rawValue?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             throw .missing

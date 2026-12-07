@@ -9,22 +9,7 @@ import SwiftUI
 
 // MARK: - Search Field
 
-/// A pill-shaped search input field matching the design system.
-///
-/// Features:
-/// - Pill shape with blurred background
-/// - Search icon on left
-/// - Clear button on right when active
-/// - State-based border and text colors
-///
-/// Usage:
-/// ```swift
-/// SearchField(
-///     placeholder: "Search...",
-///     text: $searchText,
-///     accessibility: AccessibilityID.Search.field
-/// )
-/// ```
+/// Pill-shaped search field. A clear button shows while the field has focus.
 struct SearchField: View {
     // MARK: - Search Field State
     
@@ -44,11 +29,7 @@ struct SearchField: View {
     
     @FocusState private var isFocused: Bool
     
-    /// Creates a search field.
-    /// - Parameters:
-    ///   - placeholder: The placeholder text
-    ///   - text: Binding to the search text
-    ///   - accessibility: Accessibility configuration
+    /// `accessibility` supplies the label, hint and identifier.
     init(
         placeholder: LocalizedStringKey,
         text: Binding<String>,

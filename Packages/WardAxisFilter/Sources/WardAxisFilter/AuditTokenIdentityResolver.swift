@@ -27,14 +27,11 @@ public struct ResolvedCode: Sendable {
     public static let unresolved = ResolvedCode(identity: nil, isStillValid: { false })
 }
 
-/// Resolves the application of a flow from its audit token, synchronously (ADR 0027 D4).
+/// Resolves a flow's application from its audit token, synchronously (ADR 0027 D4).
 ///
-/// Never from a PID alone: a PID is reused, and the audit token also carries the
-/// PID version. The cache is keyed by the whole token, so a reused PID is a miss.
-/// A failed lookup is cached as unknown. A resolved identity is kept only while the
-/// process stays validly signed: each hit re-checks it, and code that loaded unsigned
-/// pages since becomes unknown for good. The cache is bounded and drops the oldest
-/// entry first.
+/// Never by PID alone: a PID is reused, but the audit token carries the PID version too. The cache
+/// is keyed by the whole token and bounded, oldest entry first. A failed lookup is cached as unknown.
+/// A cached identity is re-checked on each hit; code that later loads unsigned pages turns unknown.
 public final class AuditTokenIdentityResolver: Sendable {
     public typealias Lookup = @Sendable (Data) -> ResolvedCode
     
@@ -135,12 +132,10 @@ enum CodeSignatureLookup {
         return ResolvedCode(identity: identity) { handle.isDynamicallyValid }
     }
     
-    /// The identity comes from the signature on disk, and is used only when its cdhash
-    /// is the one the kernel holds for the running process, so a file swapped after
-    /// launch cannot lend the process another identity. The one validity check then
-    /// covers the running code and every claim together. No step may use the network:
-    /// this runs inside `handleNewFlow`, and a certificate fetch would be a new flow
-    /// waiting behind the one being decided.
+    /// The identity comes from the signature on disk, used only when its cdhash is the one the kernel
+    /// holds for the running process, so a file swapped after launch lends no other identity. The single
+    /// validity check then covers running code and every claim. No step may use the network: this runs
+    /// inside `handleNewFlow`, and a certificate fetch would queue a new flow behind the one decided.
     private static func verifiedCode(auditToken: Data) -> (SecCode, ApplicationIdentity)? {
         let attributes = [kSecGuestAttributeAudit: auditToken] as CFDictionary
         var code: SecCode?

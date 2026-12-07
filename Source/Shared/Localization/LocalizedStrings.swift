@@ -8,16 +8,7 @@
 import SwiftUI
 import WardAxisFilter
 
-/// Type-safe localized string accessors organized by feature.
-///
-/// This enum provides centralized access to all localized strings in the app.
-/// Use `L` as a shorthand namespace for accessing localized strings.
-///
-/// Example:
-/// ```swift
-/// Text(L.Splash.title)
-/// Button(L.Common.done) { }
-/// ```
+/// Type-safe localized strings, grouped by feature. `L` is the shorthand namespace.
 @MainActor
 enum L {
     // MARK: - Splash
@@ -668,11 +659,7 @@ enum L {
                 "settings.logs.level.debug"
             }
             
-            /// Counter row text — `(total entries, hidden by filter)`.
-            ///
-            /// Returns a `LocalizedStringKey` with embedded `Int` interpolations so
-            /// the SwiftUI `Text(_:)` initializer formats the values via the active
-            /// String Catalog entry (`settings.logs.entryCount` with `%lld %lld`).
+            /// Counter row `(total entries, hidden by filter)`, formatted by its String Catalog entry.
             static func entryCount(_ total: Int, _ hidden: Int) -> LocalizedStringKey {
                 "settings.logs.entryCount \(total) \(hidden)"
             }

@@ -9,17 +9,12 @@ import Foundation
 import SwiftUI
 import WardAxisTelemetry
 
-/// Drives the DNS Protection tab: activation, replacement and deactivation of the DNSProxy
-/// system extension, the approval state the OS reports (ADR 0025), and the saved DNS proxy
-/// configuration.
+/// Drives the DNS Protection tab: activation and removal of the DNSProxy extension (ADR 0025), and the
+/// saved proxy configuration.
 ///
-/// Trust boundary: the host app and `sysextd`. Activation installs a bundle that runs as
-/// root, so it starts only after the user confirms the consent text in the app
-/// (``confirmEnable()``) and then allows the extension in System Settings. An enabled
-/// configuration sends the DNS queries of every app to that bundle, so it needs a running
-/// extension and a configuration that was read, and a foreign configuration is never adopted:
-/// the user can only remove it. Removal and turning off need no confirmation: they are the
-/// safe direction.
+/// Trust boundary: the host app and `sysextd`. Activation installs a root-running bundle, so it needs
+/// a confirmation (``confirmEnable()``). An enabled configuration sends every app's DNS queries there,
+/// so it needs a running extension and a read configuration. A foreign one is never adopted, only removed.
 @Observable @MainActor
 final class DNSProxyViewModel {
     typealias Status = SystemExtensionLifecycleModel.Status

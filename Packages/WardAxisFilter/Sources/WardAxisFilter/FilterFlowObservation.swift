@@ -15,7 +15,6 @@ import WardAxisPolicy
 /// another process opened, so each field is classified by the ADR 0017 D3 and
 /// ADR 0018 D3 rules in ``policyFlow(application:)``, and anything unclassifiable is `unknown`.
 public struct FilterFlowObservation: Sendable, Hashable {
-    /// The remote endpoint of the socket.
     public enum RemoteEndpoint: Sendable, Hashable {
         /// An IP endpoint: address bytes in network byte order, as in `in_addr` and `in6_addr`.
         case address(bytes: [UInt8], port: UInt16)
@@ -23,7 +22,6 @@ public struct FilterFlowObservation: Sendable, Hashable {
         case host(String, port: UInt16)
     }
     
-    /// Who opened the flow, as the system reports it.
     public enum Direction: Sendable, Hashable {
         /// The Mac connects out; the port that names the service is the remote one.
         case outbound

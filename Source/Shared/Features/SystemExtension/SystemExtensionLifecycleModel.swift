@@ -9,15 +9,12 @@ import Foundation
 import SwiftUI
 import WardAxisTelemetry
 
-/// The part of a system extension tab that does not depend on the component: activation,
-/// replacement and removal of one extension, and the approval state the OS reports (ADR 0025).
+/// Activation, replacement and removal of one system extension, and the approval state the OS reports (ADR 0025).
 ///
-/// Trust boundary: the host app and `sysextd`. Activation installs a bundle that runs as
-/// root, so it starts only after the user confirms in the app (``confirmEnable()``) and
-/// then allows the extension in System Settings. Removal needs no confirmation: it is the
-/// safe direction. A tab that also saves a configuration passes the step that removes it as
-/// `before` of ``disable(before:)``, so no saved configuration outlives the extension it
-/// names (ADR 0026 D4).
+/// Trust boundary: the host app and `sysextd`. Activation installs a root-running bundle, so it starts
+/// only after the user confirms (``confirmEnable()``). Removal needs none: it is the safe direction.
+/// A tab that saves a configuration passes the step that removes it as `before` of
+/// ``disable(before:)``, so no saved configuration outlives its extension (ADR 0026 D4).
 @Observable @MainActor
 final class SystemExtensionLifecycleModel {
     enum Status: Equatable {
@@ -118,21 +115,16 @@ final class SystemExtensionLifecycleModel {
         }
     }
     
-    /// Derived from ``status`` and ``installState`` only; it holds no state of its own,
-    /// so it cannot drift from what the OS reported. The first match wins:
+    /// Derived from ``status`` and ``installState`` only, so it cannot drift from the OS report.
+    /// The first matching rule wins:
     ///
-    /// 1. `blockedByPolicy`: a policy refusal outranks all, because no user step in
-    ///    System Settings can override it. Only while the OS does not report the
-    ///    extension enabled: ``status`` keeps the refusal until the next request, and
-    ///    an MDM change can lift the block without one.
-    /// 2. `pendingRestart`: the OS finishes the request at the next restart, so an
-    ///    approval prompt would send the user to a step that no longer helps.
-    /// 3. `awaitingApproval`: the OS waits for the user, also while it still reports
-    ///    the extension as enabled (a removal request that awaits authorization).
-    /// 4. `denied`: installed but not enabled.
-    /// 5. `approved`: the OS reports the extension enabled.
+    /// 1. `blockedByPolicy`: no System Settings step overrides a policy refusal, unless the OS
+    ///    already reports the extension enabled. An MDM change can lift the block.
+    /// 2. `pendingRestart`: the OS finishes at the next restart, so an approval prompt would mislead.
+    /// 3. `awaitingApproval`: the OS waits for the user, also for a removal awaiting authorization.
+    /// 4. `denied`: installed but not enabled. 5. `approved`: the OS reports it enabled.
     /// 6. `notRequested`: nothing installed.
-    /// 7. `unknown`: no answer from the OS. It is never read as approved.
+    /// 7. `unknown`: no OS answer. It is never read as approved.
     var approvalState: ApprovalState {
         if status == .failed(.forbiddenBySystemPolicy), installState != .enabled {
             return .blockedByPolicy
@@ -155,11 +147,9 @@ final class SystemExtensionLifecycleModel {
         }
     }
     
-    /// What the user does next, as remedies in order: the failure's first, then the
-    /// approval's. Empty when nothing needs the user. A failed removal gets removal
-    /// remedies: activation steps would guide the user to keep a root extension they
-    /// asked to remove. An activation failure stops counting once the OS reports the
-    /// extension enabled, because ``status`` keeps the failure until the next request.
+    /// The user's next steps: the failure's remedy first, then the approval's. Empty when nothing
+    /// needs the user. A failed removal gets removal remedies, so the user is not guided to keep a
+    /// root extension they asked to remove.
     var remedies: [RecoveryRemedy] {
         [failureRemedy, approvalRemedy].compactMap(\.self)
     }

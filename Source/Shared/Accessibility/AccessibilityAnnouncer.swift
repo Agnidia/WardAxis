@@ -13,32 +13,10 @@ import UIKit
 import AppKit
 #endif
 
-/// Service for posting VoiceOver announcements.
-///
-/// Use this service to announce dynamic content changes, status updates,
-/// and other information that VoiceOver users need to know about.
-///
-/// Example:
-/// ```swift
-/// // Simple announcement
-/// AccessibilityAnnouncer.announce("Processing complete")
-///
-/// // Delayed announcement (useful after view transitions)
-/// AccessibilityAnnouncer.announce(
-///     "Welcome to the home screen",
-///     delay: .milliseconds(500)
-/// )
-/// ```
+/// Posts VoiceOver announcements for dynamic content and status changes.
 @MainActor
 enum AccessibilityAnnouncer {
-    /// Posts an announcement to VoiceOver.
-    ///
-    /// The announcement is only posted if VoiceOver is currently running.
-    ///
-    /// - Parameters:
-    ///   - message: The message to announce.
-    ///   - delay: Optional delay before announcing. Useful for ensuring
-    ///            the announcement is made after view transitions complete.
+    /// Posts an announcement while VoiceOver runs. `delay` lets it land after a view transition.
     static func announce(_ message: String, delay: Duration = .zero) {
         guard isVoiceOverRunning else { return }
         
@@ -50,12 +28,8 @@ enum AccessibilityAnnouncer {
         }
     }
     
-    /// Posts a screen change announcement and optionally focuses an element.
-    ///
-    /// Use when the screen content changes significantly, such as
-    /// navigating to a new screen or showing a modal.
-    ///
-    /// - Parameter element: Optional element to focus after the announcement.
+    /// Posts a screen-change announcement and optionally focuses `element`. Use it when the content
+    /// changes significantly, such as a new screen or modal.
     static func screenChanged(to element: Any? = nil) {
         guard isVoiceOverRunning else { return }
 #if canImport(UIKit)
@@ -67,12 +41,8 @@ enum AccessibilityAnnouncer {
 #endif
     }
     
-    /// Posts a layout change announcement and optionally focuses an element.
-    ///
-    /// Use when the layout changes but the screen content remains similar,
-    /// such as showing/hiding a section or updating a list.
-    ///
-    /// - Parameter element: Optional element to focus after the announcement.
+    /// Posts a layout-change announcement and optionally focuses `element`. Use it when the layout
+    /// changes but the content stays similar, such as a section appearing or a list updating.
     static func layoutChanged(focusOn element: Any? = nil) {
         guard isVoiceOverRunning else { return }
 #if canImport(UIKit)

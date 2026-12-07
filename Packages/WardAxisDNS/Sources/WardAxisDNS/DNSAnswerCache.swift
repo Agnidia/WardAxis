@@ -30,18 +30,10 @@ public enum DNSTransport: Sendable, Hashable {
     case stream
 }
 
-/// What makes two queries share one answer. Everything an answer depends on is in it, so a
-/// hit never hands one requester an answer shaped for another.
-///
-/// The AD bit of a query is not in the key: it only asks the resolver to report validation
-/// (RFC 6840 §5.7), and the AD bit of the answer is the resolver's own statement, kept as
-/// received.
-///
-/// The name is folded to ASCII lowercase (RFC 4343) and kept as wire bytes: ``DNSName``
-/// is deliberately not `Hashable`, because raw bytes that differ only by case must not
-/// be two keys. The resolver is part of the key, so an answer from one resolver never
-/// answers a query addressed to another, and a hostile resolver can only fill its own
-/// key space.
+/// What makes two queries share one answer. Every input the answer depends on is in the key.
+/// The AD bit is not: it asks the resolver to report validation (RFC 6840 §5.7). The name is
+/// folded to ASCII lowercase (RFC 4343). The resolver is part of the key, so a hostile resolver
+/// fills only its own key space.
 public struct DNSCacheKey<Resolver: Hashable & Sendable>: Hashable, Sendable {
     let resolver: Resolver
     let name: [UInt8]
@@ -53,11 +45,11 @@ public struct DNSCacheKey<Resolver: Hashable & Sendable>: Hashable, Sendable {
     /// EDNS. It carries the DO bit, so a DNSSEC-aware answer is never served to a client
     /// that did not ask for one, and the other way round.
     let optFlags: UInt32?
-
+    
     private static var dnssecOK: UInt32 {
         0x8000
     }
-
+    
     var wantsDNSSEC: Bool {
         optFlags.map { $0 & Self.dnssecOK != 0 } ?? false
     }
@@ -65,30 +57,19 @@ public struct DNSCacheKey<Resolver: Hashable & Sendable>: Hashable, Sendable {
 
 /// A bounded, TTL-aware store of resolver answers (ADR 0035).
 ///
-/// Trust boundary: TB10. The answers come from the path to a resolver and are hostile, and
-/// the queries come from any local process. The cache keeps raw answer bytes and rewrites
-/// only the ID, the first name and the TTLs when it serves one. It never re-serializes a
-/// record, because opaque RDATA can hold compression pointers (``DNSRecordData/opaque(_:)``).
+/// Trust boundary: TB10. Answers are hostile. The cache keeps raw bytes and rewrites only the
+/// ID, the first name and the TTLs, since opaque RDATA can hold compression pointers.
 ///
-/// What goes in: only a ``DNSCheckedResponse`` that repeats the RD and CD flags of its key
-/// and, with EDNS, carries an OPT with its DO bit, with response code 0, no truncation, at least one answer, no
-/// TTL of 0, at most ``DNSCacheLimits/maximumEntryLength`` bytes and no EDNS option. The
-/// flag check matters on a stream, where two open queries can share an ID and a question
-/// and a response can be matched to the wrong one. Lookup is by the question only, never by
-/// the owner name of a record, so an out-of-bailiwick record cannot answer another name. A
-/// query that carries an EDNS option (cookies and client subnet are bound to one client),
-/// or asks ANY, AXFR or IXFR, never touches the cache.
+/// Stored: only a ``DNSCheckedResponse`` whose RD, CD and DO flags match its key, with RCODE 0,
+/// no truncation, an answer, no zero TTL and at most ``DNSCacheLimits/maximumEntryLength``
+/// bytes. On a stream, flags tell apart two open queries with one ID and question. Lookup is
+/// by question only, so an out-of-bailiwick record cannot answer another name.
 ///
-/// What comes out: the cache does not decide policy. A caller decides the question before
-/// the lookup and the aliases of the answer after it, on every serve, so a rule change needs
-/// no flush.
-///
-/// Time is `ContinuousClock`: monotonic and running through sleep, so a change of the
-/// wall clock can neither extend an entry nor expire one early. Every call takes `now`, so
-/// a test sets the time.
+/// The cache decides no policy, so a rule change needs no flush. Time is `ContinuousClock`,
+/// so a wall clock change cannot extend or expire an entry.
 public final class DNSAnswerCache<Resolver: Hashable & Sendable>: Sendable {
     public typealias Key = DNSCacheKey<Resolver>
-
+    
     private struct Entry {
         let wire: [UInt8]
         /// The length of the question name's labels, without the root octet.
@@ -100,23 +81,23 @@ public final class DNSAnswerCache<Resolver: Hashable & Sendable>: Sendable {
         let expiry: ContinuousClock.Instant
         var lastUse: UInt64
     }
-
+    
     private struct State {
         var entries: [Key: Entry] = [:]
         var useCounter: UInt64 = 0
         /// Set by ``removeAll()``: nothing is stored until ``reopen()``.
         var isClosed = false
     }
-
+    
     private let state = Mutex(State())
-
+    
     public init() {}
-
+    
     /// The entries held now, expired ones included until a lookup or an insert removes them.
     var count: Int {
         state.withLock { $0.entries.count }
     }
-
+    
     /// Drops every entry and refuses every store until ``reopen()``. Call it when the provider
     /// stops, so no answer outlives the session, not even one a late exchange delivers after it.
     public func removeAll() {
@@ -130,14 +111,14 @@ public final class DNSAnswerCache<Resolver: Hashable & Sendable>: Sendable {
     public func reopen() {
         state.withLock { $0.isClosed = false }
     }
-
+    
     /// Drops one entry, for a caller that found it defective.
     public func remove(_ key: Key) {
         state.withLock { $0.entries[key] = nil }
     }
-
+    
     // MARK: - Key
-
+    
     /// The key of `query` for `resolver`, or `nil` when the query must bypass the cache.
     public static func key(for query: DNSAdmittedQuery, resolver: Resolver) -> Key? {
         let question = query.identity.question
@@ -173,22 +154,20 @@ public final class DNSAnswerCache<Resolver: Hashable & Sendable>: Sendable {
             optFlags: optFlags
         )
     }
-
+    
     /// The largest answer `query`'s sender can take over UDP: 512 bytes, or the payload size
     /// its OPT record states when that is larger (RFC 6891 §6.2.3).
     static func udpLimit(for query: DNSAdmittedQuery) -> Int {
         max(DNSCacheLimits.classicUDPPayloadSize, query.message.opt.map { Int($0.recordClass.rawValue) } ?? 0)
     }
-
+    
     // MARK: - Lookup
-
+    
     /// The cached answer for `key`, patched to answer `query`, or `nil` for a miss.
     ///
-    /// Patched: the ID, the question name (so a DNS 0x20 case echo stays byte-exact) and
-    /// every TTL, lowered by the whole seconds the entry has been held. An entry at or past
-    /// its expiry is removed and is a miss, and so is one longer than a datagram requester
-    /// can take, which would reach it truncated. The caller still runs the exchange check on
-    /// the result: the cache is not the only line of defense.
+    /// Patches the ID, the question name (keeps a DNS 0x20 case echo exact) and each TTL. An
+    /// expired entry is removed. An answer over the requester's UDP limit is a miss. The caller
+    /// still runs the exchange check on the result.
     public func lookup(_ key: Key, answering query: DNSAdmittedQuery, transport: DNSTransport, now: ContinuousClock.Instant = .now) -> [UInt8]? {
         let name = query.identity.question.name.wireLabels
         let entry = state.withLock { state -> Entry? in
@@ -215,7 +194,7 @@ public final class DNSAnswerCache<Resolver: Hashable & Sendable>: Sendable {
         guard let entry else {
             return nil
         }
-
+        
         let id = query.identity.id
         let elapsed = UInt32(clamping: max(0, (now - entry.stored).components.seconds))
         var wire = entry.wire
@@ -228,9 +207,9 @@ public final class DNSAnswerCache<Resolver: Hashable & Sendable>: Sendable {
         }
         return wire
     }
-
+    
     // MARK: - Store
-
+    
     /// Keeps `response` under `key` when it meets every store rule; returns whether it did.
     ///
     /// A full cache first drops an expired entry, else the least recently used one, so the
@@ -268,7 +247,7 @@ public final class DNSAnswerCache<Resolver: Hashable & Sendable>: Sendable {
             return true
         }
     }
-
+    
     /// The entry for `checked`, or `nil` when a store rule refuses it. Pure, so the lock
     /// is held for the insert only.
     private static func entry(_ checked: DNSCheckedResponse, key: Key, now: ContinuousClock.Instant) -> Entry? {
@@ -312,7 +291,7 @@ public final class DNSAnswerCache<Resolver: Hashable & Sendable>: Sendable {
         guard key.optFlags == nil || responseDNSSEC == key.wantsDNSSEC else {
             return nil
         }
-
+        
         let counted = (message.answers + message.authorities + message.additionals).filter { $0.type != .opt }
         guard counted.count == message.ttlOffsets.count else {
             return nil

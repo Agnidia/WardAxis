@@ -12,23 +12,19 @@ import WardAxisDNS
 import WardAxisDNSPolicy
 import WardAxisTelemetry
 
-/// Relays the datagrams of one UDP flow, each to the resolver it names, unless policy
-/// denies the name.
+/// Relays the datagrams of one UDP flow, each to the resolver it names, unless policy denies
+/// the name.
 ///
-/// Trust boundary: TB10. A query comes from any local process; a response comes from the
-/// path to the resolver. A datagram is forwarded only to port 53 and only up to the size
+/// Trust boundary: TB10. Any local process may send a query, and any host on the path to the
+/// resolver may send a response. A datagram is forwarded only to port 53 and within the size
 /// cap (``DNSQueryAdmission``). It must be a standard query of class IN with one question
-/// (``DNSExchangeCheck/query(_:)``), and ``DNSPolicyGate`` decides on that one parse: a
-/// denied name is answered with NXDOMAIN here and never reaches a resolver (ADR 0033 D8).
-/// Every datagram gets its own upstream socket, so the system picks a fresh source port per
-/// query, and only an answer with the query's ID and question is written back
-/// (``DNSExchangeCheck``). A datagram over a cap or one that fails a check is dropped and
-/// counted; the flow stays open. A flow with no datagram and nothing in flight for the idle
-/// timeout is closed.
+/// (``DNSExchangeCheck/query(_:)``). A denied name is answered with NXDOMAIN here and never
+/// reaches a resolver (ADR 0033 D8). Each query gets its own upstream socket, and only an
+/// answer with the query's ID and question is written back. A bad datagram is dropped and
+/// counted; the flow stays open.
 ///
-/// `@unchecked Sendable`: `NEAppProxyUDPFlow` is not `Sendable` in Swift, but its header
-/// documents that instances are thread safe, so the one reader, the concurrent writers
-/// and `close()` may share it. The rest is a `Sendable` tracker and statistics.
+/// `@unchecked Sendable`: `NEAppProxyUDPFlow` is documented thread safe, so the reader, the
+/// concurrent writers and `close()` may share it.
 final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     private static let logger = Log(category: .dns)
     

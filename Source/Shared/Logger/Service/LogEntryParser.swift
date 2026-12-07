@@ -8,29 +8,13 @@
 import Foundation
 import WardAxisTelemetry
 
-/// Pure-function parser that turns persisted log file lines into `LogEntry`
-/// values.
+/// Pure parser that turns persisted log file lines into `LogEntry` values. It never throws.
 ///
-/// The parser mirrors `Log.formatFileEntry`:
-///
-/// ```
-/// [<timestamp>] [<categoryRaw>] [<levelName>] <message>[ | <key>=<value>, ...]
-/// ```
-///
-/// The timestamp segment is optional. Lines that fail to match the canonical
-/// grammar — unknown category, unknown level, regex miss — are mapped to
-/// `LogEntry(.raw(line))`. The parser **never throws**.
-///
-/// `LogEntryParser` is `Sendable`, has no I/O, no global state, and is
-/// trivially unit-testable.
+/// The grammar mirrors `Log.formatFileEntry`: `[<timestamp>] [<category>] [<level>] <message>[ | <info>]`.
+/// The timestamp is optional. A line that misses the grammar, or names an unknown category or
+/// level, becomes `.raw`.
 struct LogEntryParser: Sendable {
-    /// Canonical grammar for a parsed line.
-    /// Capture groups:
-    ///   1. optional timestamp (without surrounding `[]`)
-    ///   2. category raw value
-    ///   3. level name token
-    ///   4. message body
-    ///   5. optional info segment after ` | `
+    /// Capture groups: optional timestamp, category, level, message and optional info.
     private static let pattern: String = {
         let timestamp = #"(?:\[([^\]]+)\] )?"#
         let category = #"\[([^\]]+)\]"#
@@ -115,13 +99,8 @@ struct LogEntryParser: Sendable {
         return LogEntry(id: UUID(), kind: .parsed(parsed), rawLine: line)
     }
     
-    /// Splits a multi-line source on `\n` and reassembles entries that span
-    /// multiple physical lines (e.g. messages containing pretty-printed JSON).
-    ///
-    /// A line is treated as the start of a new entry when it matches the
-    /// canonical `[ts] [cat] [lvl] ` header. Otherwise it is appended to the
-    /// previous entry as a continuation, preserving the original `\n`. Order
-    /// is preserved (file order — caller may reverse).
+    /// Splits `source` on `\n` and joins continuation lines, such as pretty-printed JSON, to the
+    /// entry above them. Keeps file order. An entry over `LogFileLimits.maximumEntryBytes` is dropped.
     func parseAll(_ source: String) -> [LogEntry] {
         guard !source.isEmpty else { return [] }
         
@@ -178,9 +157,7 @@ struct LogEntryParser: Sendable {
         return String(line[swiftRange])
     }
     
-    /// Maps the textual level token (as produced by `Log.Level.name(_:)`) to
-    /// the corresponding single-bit `Log.Level`. Composite tokens fall through.
-    /// The reverse of `Log.Level.name(_:)`, which wrote the token, so the two cannot drift.
+    /// Reverses `Log.Level.name(_:)`, so the two cannot drift. Composite tokens fall through.
     private static let levelsByName: [String: Log.Level] = Dictionary(
         uniqueKeysWithValues: [Log.Level.error, .warning, .info, .debug].map { (Log.Level.name($0), $0) }
     )
@@ -189,13 +166,9 @@ struct LogEntryParser: Sendable {
         levelsByName[name]
     }
     
-    /// Recovers a `Date` from a textual timestamp.
-    ///
-    /// Date-bearing formats (`.short`, `.full`) are tried first and returned
-    /// as-is. The time-of-day format produces a date on `DateFormatter`'s
-    /// reference epoch — which would mark every entry as decades old and
-    /// silently break the date-range filter — so we reanchor it to today
-    /// (or yesterday for cross-midnight entries).
+    /// Recovers a `Date` from a timestamp. Date-bearing formats are returned as-is. A time-of-day
+    /// value is reanchored to today, or yesterday across midnight, because its reference-epoch date
+    /// would make every entry look decades old and break the date filter.
     static func parseTimestamp(_ text: String, now: Date = Date()) -> Date? {
         for formatter in dateBearingFormatters {
             if let date = formatter.date(from: text) {

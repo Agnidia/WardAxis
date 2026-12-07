@@ -7,12 +7,9 @@
 
 import Foundation
 
-/// Byte-level pre-scan that runs before any `JSONDecoder` sees untrusted data.
-///
-/// `Codable` decoding recurses once per nesting level, often on a
-/// cooperative-pool thread with a small stack, so deep nesting from an
-/// untrusted peer could crash the process. The scan is iterative and refuses a
-/// payload before decoding starts.
+/// Byte-level pre-scan run before any `JSONDecoder` sees untrusted data. `Codable` recurses
+/// once per nesting level, so deep nesting from a peer could crash a small-stack thread. The
+/// scan is iterative and refuses the payload first.
 public enum BoundedJSON {
     public enum Verdict: Sendable, Equatable {
         case accepted
@@ -29,13 +26,10 @@ public enum BoundedJSON {
         scan(data, maximumSize: maximumSize, maximumDepth: maximumDepth) == .accepted
     }
     
-    /// Accepts `data` only when it is at most `maximumSize` bytes, never nests
-    /// deeper than `maximumDepth`, repeats no key within an object, and is a
-    /// strict subset of what `JSONDecoder` accepts: UTF-8 starting with `{`, no
-    /// NUL byte (which would make the decoder transcode it as UTF-16 or UTF-32),
-    /// valid escapes with four hex digits after `\u`, no raw control byte in a
-    /// string, and matching brackets. Anything looser would let the decoder see
-    /// structure that this scan missed.
+    /// Accepts `data` only when it is at most `maximumSize` bytes, nests at most `maximumDepth`
+    /// deep, repeats no key, and is a strict subset of `JSONDecoder`'s input: UTF-8 starting with
+    /// `{`, no NUL byte, valid escapes, no raw control byte in a string, matching brackets. Any
+    /// looser grammar would let the decoder see structure this scan missed.
     public static func scan(_ data: Data, maximumSize: Int, maximumDepth: Int) -> Verdict {
         guard data.count <= maximumSize, data.first == UInt8(ascii: "{") else {
             return .outOfBounds

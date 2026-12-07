@@ -9,7 +9,6 @@ import Hummingbird
 import HummingbirdWebSocket
 import NIOCore
 
-/// The request context every route and middleware uses.
 package struct AppRequestContext: RequestContext, WebSocketRequestContext {
     package var coreContext: CoreRequestContextStorage
     /// Set by ``RequestIDMiddleware``; `nil` only in a chain built without it.

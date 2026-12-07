@@ -38,16 +38,10 @@ public struct DNSAnswerReply: Sendable {
     public let outcome: DNSAnswerOutcome
 }
 
-/// The order of an exchange (ADR 0035 D1), as one synchronous value a relay calls around
-/// its I/O. The relay owns sockets, deadlines and counters; this type owns the order
-/// that decides what a requester may be told:
-///
-/// 1. The question is decided. A block is answered with NXDOMAIN and the cache is never read.
-/// 2. The cache is read. A hit passes the exchange check again; a failure evicts the entry
-///    and is a miss.
-/// 3. A hit, like an upstream answer, has its aliases decided for this application.
-/// 4. A fresh answer is stored before its alias check, because the check depends on the
-///    app and the cache is shared.
+/// The order of an exchange (ADR 0035 D1), with no I/O; the relay owns sockets and counters.
+/// The steps, in order: decide the question (a block skips the cache); read the cache, where
+/// a hit must pass the exchange check again or is evicted; decide the aliases of the answer,
+/// which is stored before that check because the cache is shared across applications.
 public final class DNSAnswerPath<Resolver: Hashable & Sendable>: Sendable {
     public enum Preparation: Sendable {
         /// Answered here: send `reply` and go no further.
@@ -113,13 +107,9 @@ public final class DNSAnswerPath<Resolver: Hashable & Sendable>: Sendable {
         return .reply(reply(checked, query: query, decision: decision, outcome: [.cacheHit]))
     }
     
-    /// Steps 4 and 3 for the resolver's `checked` answer.
-    ///
-    /// The answer is stored first, since the cache does not depend on policy. When the
-    /// decision is no longer current (the policy was refused, reset or stopped while the
-    /// resolver answered) the reply is NXDOMAIN, never the answer: a late answer must not
-    /// pass on a policy that was thrown away. A fresh answer is served with its TTLs capped
-    /// as a cached one is, so a resolver cannot make a client keep it longer than the proxy would.
+    /// Stores and decides the resolver's `checked` answer. A decision that is no longer
+    /// current gets NXDOMAIN, so a late answer never passes a discarded policy. TTLs are
+    /// capped as for a cached answer.
     public func complete(
         _ checked: DNSCheckedResponse,
         key: DNSCacheKey<Resolver>?,

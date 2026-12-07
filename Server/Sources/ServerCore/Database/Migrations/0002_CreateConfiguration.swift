@@ -8,15 +8,11 @@
 extension Migration {
     /// The live configuration, its gapless version and its change log.
     ///
-    /// Statement-level triggers on `config_entries` bump the single `config_version` row,
-    /// append one `config_changes` row and notify `config_changes`, all inside the writer's
-    /// transaction. The row update rolls back with a failed write and its row lock
-    /// serializes writers, so versions are contiguous and commit in version order; a
-    /// `SEQUENCE` would leave a gap on rollback. One firing statement is one version, and
-    /// a statement that changes no value bumps nothing.
-    ///
-    /// The notification carries only the version: it wakes the relay, which reads the
-    /// change log, so a lost notification or the 8000-byte payload limit loses nothing.
+    /// Triggers on `config_entries` bump the one `config_version` row, append a `config_changes`
+    /// row and notify, all in the writer's transaction. The row lock makes versions contiguous
+    /// and in commit order; a `SEQUENCE` would gap on rollback. The notification carries only
+    /// the version, so a lost one (or the 8000-byte payload limit) loses nothing: the relay
+    /// reads the log.
     static let createConfiguration0002: Migration = .init(
         version: 2,
         name: "create_configuration",

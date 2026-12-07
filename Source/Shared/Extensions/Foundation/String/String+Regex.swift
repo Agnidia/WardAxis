@@ -12,12 +12,7 @@ import WardAxisTelemetry
 public extension String {
     private static let logger = Log(category: .application)
     
-    /// Searches for all matches of a regular expression within the string.
-    ///
-    /// - Parameters:
-    ///   - regex: The regular expression pattern to search for.
-    ///
-    /// - Returns: An array of `String` that represent the matches. Returns `nil` if the regular expression is invalid or no match is found.
+    /// Returns every match of `regex`, or `nil` when the pattern is invalid or nothing matches.
     func matches(for regex: String) -> [String]? {
         do {
             let regex = try NSRegularExpression(pattern: regex)
@@ -32,12 +27,7 @@ public extension String {
         }
     }
     
-    /// Checks if the string contains any matches for a regular expression.
-    ///
-    /// - Parameters:
-    ///   - regex: The regular expression pattern to search for.
-    ///
-    /// - Returns: `true` if at least one match is found, `false` otherwise. Returns `false` if the regular expression is invalid.
+    /// `true` when at least one match exists. `false` when there is none or the pattern is invalid.
     func isMatches(for regex: String) -> Bool {
         do {
             let regex = try NSRegularExpression(pattern: regex)

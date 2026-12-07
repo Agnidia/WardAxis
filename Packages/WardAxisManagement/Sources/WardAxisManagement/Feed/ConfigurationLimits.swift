@@ -11,11 +11,9 @@ import WardAxisCore
 
 /// Bounds on what the feed and the cache accept.
 ///
-/// Encoding and decoding `ConfigurationValue` recurse once per nesting level,
-/// and the cache does it on a cooperative-pool thread with a small stack, so a
-/// deeply nested value from the server would crash the app. Payloads past these
-/// bounds are refused before any JSON decoding starts. The cache file holds
-/// what one frame carried, so it shares the stream's bounds (ADR 0019).
+/// Decoding recurses once per nesting level, and the cache decodes on a small-stack pool thread, so a
+/// deeply nested value could crash the app. Payloads past these bounds are refused before any JSON
+/// decoding. The cache file holds one frame's worth, so it shares the stream's bounds (ADR 0019).
 enum ConfigurationLimits {
     /// Deepest array or object nesting in a whole document, envelope included.
     static let maximumNestingDepth = ConfigStreamLimits.maximumNestingDepth

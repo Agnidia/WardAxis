@@ -8,13 +8,10 @@
 import Foundation
 import Synchronization
 
-/// The hand-off behind ``PolicySnapshotStore``'s `onAuditOnly` (ADR 0024 D4):
-/// `PolicySnapshotStore(onAuditOnly: buffer.append)`.
+/// The hand-off behind ``PolicySnapshotStore``'s `onAuditOnly` (ADR 0024 D4).
 ///
-/// Fixed capacity, storage allocated once, so ``append(_:)`` on the decision path
-/// never allocates, blocks on I/O or grows (TB10). When full it drops the oldest
-/// verdict and counts it: a flood of audit hits cannot hide the newest ones, and
-/// the loss stays visible.
+/// Fixed capacity, allocated once, so ``append(_:)`` never allocates, blocks on I/O or grows (TB10).
+/// When full it drops the oldest verdict and counts it, so a flood cannot hide the newest ones.
 public final class AuditVerdictBuffer: Sendable {
     public struct Drain: Sendable, Hashable {
         /// Oldest first.

@@ -9,12 +9,8 @@ import Foundation
 
 // MARK: - Accessibility Protocol
 
-/// Protocol for type-safe, localized accessibility support.
-///
-/// All UI elements MUST follow this protocol pattern for consistent accessibility.
-/// Labels and hints are automatically localized using the key format:
-/// - `accessibility.<id>.label` for labels
-/// - `accessibility.<id>.hint` for hints
+/// Accessibility contract for every UI element. `label` and `hint` are localized from
+/// `accessibility.<id>.label` and `accessibility.<id>.hint`.
 protocol AccessibilityProtocol: Sendable {
     var id: String { get }
     var label: String { get }
@@ -49,28 +45,8 @@ enum AccessibilityHint {
 
 // MARK: - Accessibility Identifiers
 
-/// Centralized accessibility identifiers organized by feature.
-///
-/// Each enum conforms to `AccessibilityProtocol` providing:
-/// - `.id` - Unique identifier for UI testing
-/// - `.label` - Localized label for elements without visible text
-/// - `.hint` - Localized hint describing the action
-///
-/// Usage:
-/// ```swift
-/// // Icon-only button (needs label)
-/// Button(action: share) {
-///     Image(systemName: "square.and.arrow.up")
-/// }
-/// .accessibilityIdentifier(AccessibilityID.Logs.shareButton.id)
-/// .accessibilityLabel(AccessibilityID.Logs.shareButton.label)
-/// .accessibilityHint(AccessibilityID.Logs.shareButton.hint)
-///
-/// // Button with visible text (no label needed)
-/// Button(L.Main.Tab.settings) { }
-/// .accessibilityIdentifier(AccessibilityID.Home.settingsButton.id)
-/// .accessibilityHint(AccessibilityID.Home.settingsButton.hint)
-/// ```
+/// Accessibility identifiers, grouped by feature. Each case gives a UI-test `id`, a localized
+/// `hint`, and a localized `label` for controls without visible text.
 enum AccessibilityID: Sendable {
     enum Screen {
         static let home = "screen.home"

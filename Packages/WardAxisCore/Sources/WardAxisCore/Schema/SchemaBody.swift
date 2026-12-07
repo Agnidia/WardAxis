@@ -50,7 +50,6 @@ public struct SchemaDocument<Body: SchemaBody>: Sendable, Equatable, Codable {
     }
 }
 
-/// The schema versions this build knows.
 public enum SchemaVersion {
     public static let v1 = 1
     public static let onlyV1 = v1...v1
@@ -86,7 +85,6 @@ public enum SchemaLimits {
     
     public static let validPorts = 1...65_535
     
-    /// Address widths, in bits.
     public static let ipv4Bits = 32
     public static let ipv6Bits = 128
     

@@ -43,16 +43,10 @@ public enum DNSAnswerVerdict: Sendable, Hashable {
 
 /// The one decision call of a DNS proxy provider (ADR 0033 D3).
 ///
-/// Trust boundary: TB10. ``decide(_:application:)`` runs in the provider's flow path for
-/// every query: one snapshot read and one rule pass. It does no IPC, no identity lookup and
-/// reads no policy from storage: the caller resolves the application first, so this target
-/// links no platform code and the tvOS tunnel can reuse it (ADR 0033 D3). Audit-only
-/// verdicts go to ``auditBuffer``, which the caller drains off this path (ADR 0024 D4).
-///
-/// A query is not a connection, so only the application and the host name are known
-/// (ADR 0033 D3). Address, transport and port are `.known(nil)`: a rule that names them
-/// decides connections in the content filter and does not apply to a lookup, and a rule
-/// with an application or host criterion keeps its fail-closed meaning.
+/// Trust boundary: TB10. One snapshot read and one rule pass per decision, with no IPC or
+/// storage read; the caller resolves the application (ADR 0033 D3). Audit verdicts go to
+/// ``auditBuffer`` (ADR 0024 D4). A query is not a connection, so address, transport and port
+/// are `.known(nil)`: rules that name them never match a lookup.
 public final class DNSQueryDecider: Sendable {
     /// Empty, so every query is blocked, until a policy is published. Use one decider per
     /// provider start, and publish into its store before the provider receives flows.
@@ -65,12 +59,9 @@ public final class DNSQueryDecider: Sendable {
         store = PolicySnapshotStore(onAuditOnly: { auditBuffer.append($0) })
     }
     
-    /// Acts on ``PolicyVerdict/appliedAction``, so it is already `allow` in an audit policy.
-    /// A message without a question reads as a host that is `unknown`, so a deny applies.
-    ///
-    /// `application` is the process that sent the query, resolved by the caller from the
-    /// flow's metadata. An application that could not be resolved is ``FlowApplication/unknown``,
-    /// never a match.
+    /// Acts on ``PolicyVerdict/appliedAction``, so an audit policy already reads `allow`. A
+    /// message without a question reads as an `unknown` host. An unresolved `application` is
+    /// ``FlowApplication/unknown``, which never matches.
     public func decide(_ query: DNSMessage, application: FlowApplication) -> DNSQueryVerdict {
         decide(query, application: application, on: store.current)
     }
@@ -80,7 +71,6 @@ public final class DNSQueryDecider: Sendable {
         return decide(host: host, application: application, on: snapshot)
     }
     
-    /// The decision for one name, as ``decide(_:application:)`` makes it for a question.
     func decide(name: DNSName, application: FlowApplication) -> DNSQueryVerdict {
         decide(name: name, application: application, on: store.current)
     }
@@ -89,17 +79,9 @@ public final class DNSQueryDecider: Sendable {
         decide(host: FlowHost.observed(dnsLabels: name.labels), application: application, on: snapshot)
     }
     
-    /// Decides every CNAME target of the answer section for the same application, so an
-    /// allowed name cannot resolve through an alias to a denied one (ADR 0035 D5). The first
-    /// block wins. DNAME needs no case of its own: a resolver also sends the CNAME it
-    /// synthesizes, and for A or AAAA the exchange check refuses an answer without it.
-    ///
-    /// The CNAME records are counted first. More than ``DNSProxyLimits/maximumAliases``
-    /// block with no rule pass and no audit record, because a real chain is a handful of
-    /// names and a longer one only spends decisions. The question is not decided again, so
-    /// an audit policy records each alias once and the question once.
-    ///
-    /// This runs on every answer served, cached or not, so a rule change applies at once.
+    /// Decides every CNAME target of the answer, so an allowed name cannot reach a denied one
+    /// through an alias (ADR 0035 D5). The first block wins. More than
+    /// ``DNSProxyLimits/maximumAliases`` CNAMEs block without a rule pass.
     public func decide(answer: DNSMessage, application: FlowApplication) -> DNSAnswerVerdict {
         decide(answer: answer, application: application, on: store.current)
     }

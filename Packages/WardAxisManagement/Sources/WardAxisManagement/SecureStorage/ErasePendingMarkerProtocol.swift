@@ -7,12 +7,11 @@
 
 import Foundation
 
-/// A persisted flag that says the stored item was erased (for example at
-/// unenrollment) but may still be in the store.
+/// A persisted flag that says the stored item was erased (for example at unenrollment) but may
+/// still be in the store.
 ///
-/// The flag holds no secret and no generation: it only tells the next launch
-/// not to adopt whatever the store still holds. Only ``SecureItemVault`` reads
-/// and writes it, off the main actor, so implementations must be thread-safe.
+/// The flag holds no secret and no generation. It tells the next launch not to adopt what the store
+/// still holds. Only ``SecureItemVault`` uses it, off the main actor, so implementations must be thread-safe.
 public protocol ErasePendingMarkerProtocol: Sendable {
     /// `true` while an erase is due and no delete or newer save has covered it.
     var isSet: Bool { get }

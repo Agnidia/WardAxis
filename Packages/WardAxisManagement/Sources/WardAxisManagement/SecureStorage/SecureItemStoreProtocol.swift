@@ -24,10 +24,9 @@ public enum SecureItemStoreError: Error, Sendable, Equatable {
 
 /// A value kept in a secure item store.
 ///
-/// The store writes `{"v": payloadVersion, "value": …}`. An item under any other
-/// version is unreadable and gets deleted, so a format change never half-decodes
-/// a secret. Conformers that hold secret material must redact it from
-/// `description`, `debugDescription` and `customMirror`.
+/// The store writes `{"v": payloadVersion, "value": …}`. An item under another version is unreadable and
+/// is deleted, so a format change never half-decodes a secret. Conformers that hold secret material
+/// must redact it from `description`, `debugDescription` and `customMirror`.
 public protocol SecurePayload: Codable, Sendable, Equatable {
     static var payloadVersion: Int { get }
 }

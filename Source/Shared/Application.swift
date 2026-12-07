@@ -10,10 +10,8 @@ import WardAxisTelemetry
 
 @main
 struct Application: App {
-    /// App coordinator for centralized navigation.
     @State private var coordinator = AppCoordinator()
     
-    /// Dependency-injection container holding all long-lived services.
     @State private var container: AppContainer
     
     /// Aggregate over every scene: background only when no scene is in the foreground.

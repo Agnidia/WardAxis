@@ -9,12 +9,11 @@ import Foundation
 import SwiftUI
 import WardAxisFilter
 
-/// Shows what the app can learn about the NetworkFilter provider: the install state, the saved
-/// configuration and the provider's own report (NET-006).
+/// Shows what the app can learn about the NetworkFilter provider: its install state, saved
+/// configuration and own report (NET-006).
 ///
-/// Trust boundary: TB2. Each source is read on its own and fails on its own: an unreadable
-/// source shows as unavailable and never as a default, and a refresh clears every row first,
-/// so no earlier answer reads as the current one. Nothing here sends a command to the extension.
+/// Trust boundary: TB2. Each source is read and fails on its own. An unreadable source shows as
+/// unavailable, never as a default. A refresh clears every row first. Nothing here commands the extension.
 @Observable @MainActor
 final class ProviderDiagnosticsViewModel {
     /// One source's answer. `unavailable` carries the reason, which maps to fixed text.
@@ -24,7 +23,7 @@ final class ProviderDiagnosticsViewModel {
         case unavailable(Failure)
     }
     
-    /// What the policy row says. `deniesEveryFlow` is only for a running provider that holds no policy.
+    /// The policy row. `deniesEveryFlow` applies only to a running provider with no policy.
     enum PolicyText: Equatable {
         case baseline
         case vendor(revision: Int64)
@@ -55,7 +54,7 @@ final class ProviderDiagnosticsViewModel {
     
     // MARK: - Loading
     
-    /// Reads the three sources concurrently. Each source keeps its own answer. A call while a read runs does nothing.
+    /// Reads the three sources concurrently, each keeping its own answer. Ignored while a read runs.
     func load() async {
         guard !isLoading else { return }
         isLoading = true
@@ -154,7 +153,7 @@ final class ProviderDiagnosticsViewModel {
         }
     }
     
-    /// The policy a running provider enforces. A stopped one enforces nothing, so no policy is claimed.
+    /// The policy a running provider enforces. A stopped one enforces nothing.
     var policy: PolicyText? {
         guard case .loaded(let record) = provider else { return nil }
         guard record.state == .running else { return .notInEffect }

@@ -47,7 +47,6 @@ public struct DNSRecordClass: RawRepresentable, Hashable, Sendable {
 public struct DNSHeader: Sendable, Equatable {
     public var id: UInt16
     public var isResponse: Bool
-    /// The 4-bit opcode.
     public var opcode: UInt8
     public var isAuthoritative: Bool
     public var isTruncated: Bool
@@ -132,14 +131,9 @@ public struct DNSResourceRecord: Sendable, Equatable {
 
 /// A DNS message decoded from the wire (RFC 1035, with EDNS OPT per RFC 6891).
 ///
-/// Trust boundary TB10: the bytes come from any local process or an upstream
-/// resolver and are hostile. The parser checks every length and count against
-/// the real input before it allocates, accepts one question at most, refuses
-/// compression pointers that do not point strictly backward, and rejects
-/// trailing bytes. It is total: any input returns a message or one
-/// ``DNSParseError``, and an error carries no content from the message. A
-/// message with the TC flag set parses as it is; the caller decides what a
-/// truncated answer means.
+/// Trust boundary TB10: the bytes are hostile. Every length and count is checked against the
+/// input before allocation. Compression pointers must point strictly backward, and trailing
+/// bytes are refused. Any input yields a message or one ``DNSParseError`` with no content.
 public struct DNSMessage: Sendable, Equatable {
     public let header: DNSHeader
     /// The question, or nil when QDCOUNT is 0.

@@ -15,22 +15,12 @@ import Foundation
 public protocol ConstantRawRepresentable: RawRepresentable where RawValue == String {}
 
 public extension ConstantRawRepresentable {
-    /// The default implementation of the initializer always returns `nil`.
-    ///
-    /// This means that types conforming to `ConstantRawRepresentable` cannot be initialized
-    /// using string values; they can only be defined directly using their cases.
-    ///
-    /// - Parameter rawValue: The string representation of the instance.
-    /// - Returns: Always returns `nil`.
+    /// Always `nil`: conformers are defined only by their cases, never built from a string.
     init?(rawValue: RawValue) {
         nil
     }
     
-    /// The default raw value of the constant, defined as an empty string.
-    ///
-    /// This property needs to be overridden by the conforming types to provide meaningful raw values for each case.
-    ///
-    /// - Returns: An empty string.
+    /// Empty by default. Conformers override it with a value for each case.
     var rawValue: RawValue {
         ""
     }

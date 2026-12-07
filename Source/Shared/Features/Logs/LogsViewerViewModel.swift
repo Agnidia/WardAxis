@@ -10,18 +10,9 @@ import WardAxisTelemetry
 
 /// View model for the in-app Logs viewer.
 ///
-/// State machine:
-/// - `.loading` — read in flight (initial state and during `refresh()`).
-/// - `.loaded(entries)` — file read completed (entries kept in file order).
-/// - `.failed(error)` — read threw.
-///
-/// Filter state lives on a separate property and never transitions
-/// `state`; toggling chips never re-reads the file.
-///
-/// Derived state (`filteredEntries`, `totalEntryCount`, `filteredOutCount`,
-/// `hasAnyEntries`) is **stored**, recomputed only when `state` or
-/// `selectedLevels` mutates. This avoids re-running the O(N) reverse + filter
-/// on every SwiftUI read at the `LogFileLimits.maximumStreamedEntries` streaming cap.
+/// `state` is `.loading`, `.loaded(entries)` or `.failed(error)`. Filters never change `state`,
+/// so toggling a chip does not re-read the file. Derived values are stored and recomputed only
+/// when `state` or a filter changes, not on every SwiftUI read.
 @Observable @MainActor
 final class LogsViewerViewModel {
     // MARK: - Types
@@ -201,16 +192,9 @@ final class LogsViewerViewModel {
     }
 
 #if DEBUG
-    /// DEBUG-only diagnostic helper. Emits one log entry for every
-    /// `Log.Category` × `Log.Level` combination plus a `Log.Level`
-    /// showcase (atomic bits, `.base`, `.all`, and composite OptionSets)
-    /// so QA can verify the console / file / parser / UI pipeline in a
-    /// single tap.
-    ///
-    /// Temporarily enables every category **and** widens `fileLogLevel`
-    /// to `.all` so neither the category gate nor the file-level gate in
-    /// `Log.performLog` can silently swallow entries. The previous
-    /// configuration is restored before the post-write reload.
+    /// DEBUG diagnostic: logs every `Log.Category` and `Log.Level` once, so QA can check the
+    /// console, file, parser and UI pipeline in one tap. The category and file-level gates are
+    /// widened for the burst and restored before the reload.
     func generateTestLogs() async {
         let savedConfiguration = Log.configuration
         var openedConfiguration = savedConfiguration

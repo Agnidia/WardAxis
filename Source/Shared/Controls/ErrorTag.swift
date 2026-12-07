@@ -9,15 +9,7 @@ import SwiftUI
 
 // MARK: - Error Tag
 
-/// Inline error message display with warning soft background.
-///
-/// Matches design system: rounded corners, warning soft background,
-/// warning text color, uppercase text style.
-///
-/// Usage:
-/// ```swift
-/// ErrorTag(message: "Invalid code")
-/// ```
+/// Inline error message on a soft warning background.
 struct ErrorTag: View {
     let message: String
     

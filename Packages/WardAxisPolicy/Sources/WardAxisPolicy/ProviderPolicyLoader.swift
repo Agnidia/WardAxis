@@ -56,15 +56,11 @@ public enum ProviderPolicyDocument: Sendable, Equatable {
     }
 }
 
-/// Publishes the policy a provider starts with (ADR 0027 D2), the content filter and the
-/// DNS proxy alike.
+/// Publishes the start policy a provider begins with (ADR 0027 D2).
 ///
-/// Trust boundary: TB4. The saved configuration is written by the app, but the
-/// document still passes the bounded `SchemaCodec` decode and snapshot validation.
-/// Only an absent document starts ``baseline``, an audit policy that allows every
-/// flow, so turning a provider on before any policy exists never cuts the Mac off the
-/// network. A document that is present but refused publishes nothing: the empty
-/// store denies every flow, so a broken policy never switches enforcement off.
+/// Trust boundary: TB4. The document still passes the bounded decode and snapshot validation. An
+/// absent document starts ``baseline`` (audit, allows all), so enabling a provider before any policy
+/// never cuts the network. A refused document publishes nothing: the empty store denies every flow.
 public enum ProviderPolicyLoader {
     /// What ``load(_:into:)`` published, for the start log.
     public enum Outcome: Sendable, Equatable {

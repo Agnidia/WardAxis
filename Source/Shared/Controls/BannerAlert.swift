@@ -9,18 +9,7 @@ import SwiftUI
 
 // MARK: - Banner Alert
 
-/// Compact pill-shaped alert for status notifications.
-///
-/// Three variants:
-/// - **Info**: Orange background for informational messages
-/// - **Error**: Muted red background with X icon
-/// - **Success**: Teal/green background with checkmark
-///
-/// Usage:
-/// ```swift
-/// BannerAlert(message: "Profile updated successfully", type: .success)
-/// BannerAlert(message: "Verification failed", type: .error)
-/// ```
+/// Compact pill-shaped status alert. Its type sets the colour and icon: info, error or success.
 struct BannerAlert: View {
     // MARK: - Properties
     
