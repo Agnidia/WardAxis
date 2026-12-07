@@ -20,6 +20,13 @@ final class DNSProxyStatistics: Sendable {
         /// queries, or too many answers that failed the exchange check.
         case flowsClosedOverCap
         case answered
+        /// An answer served from the cache. It counts as `answered` too.
+        case cacheHits
+        /// An answer from a resolver that the cache kept.
+        case cacheStores
+        /// An answer that policy denied because of a CNAME target, and the proxy replaced with
+        /// NXDOMAIN. It counts as `blocked` too.
+        case aliasesBlocked
         /// A query that policy denied and the proxy answered with NXDOMAIN itself.
         case blocked
         case queriesDropped

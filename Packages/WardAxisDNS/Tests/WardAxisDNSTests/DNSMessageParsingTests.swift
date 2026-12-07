@@ -392,6 +392,77 @@ struct DNSMessageParsingTests {
         #expect(decodedBytes == names.count * DNSLimits.maximumNameLength)
     }
     
+    // MARK: TTL offsets (ADR 0035 D4)
+    
+    @Test
+    func `The TTL offsets point at the TTL field of every record but the OPT, in message order`() throws {
+        var wire = Wire.header(flags: 0x8180, qd: 1, an: 2, ns: 1, ar: 3)
+        wire += Wire.question(Wire.name(["example", "com"]), type: .a)
+        var expected: [(offset: Int, ttl: UInt32)] = []
+        var optOffset = 0
+        func append(owner: [UInt8], type: DNSRecordType, ttl: UInt32, rdata: [UInt8], recordClass: DNSRecordClass = .internet) {
+            let offset = wire.count + owner.count + 4
+            if type == .opt {
+                optOffset = offset
+            } else {
+                expected.append((offset, ttl))
+            }
+            wire += Wire.record(owner, type: type, recordClass: recordClass, ttl: ttl, rdata: rdata)
+        }
+        // A pointer owner and a literal owner have different lengths, so a fixed stride would miss.
+        append(owner: Wire.pointer(12), type: .cname, ttl: 300, rdata: Wire.name(["edge"], endingWith: Wire.pointer(12)))
+        append(owner: Wire.name(["edge", "example", "com"]), type: .a, ttl: 120, rdata: Wire.Sample.ipv4Address)
+        append(owner: Wire.pointer(12), type: .soa, ttl: 600, rdata: Wire.Sample.soaRData)
+        append(owner: Wire.pointer(12), type: .a, ttl: 200, rdata: Wire.Sample.ipv4Address)
+        append(owner: [0], type: .opt, ttl: 0x8000, rdata: Wire.Sample.optOptions, recordClass: DNSRecordClass(rawValue: 1232))
+        append(owner: Wire.pointer(12), type: .a, ttl: 100, rdata: Wire.Sample.ipv4Address)
+        
+        let message = try DNSMessage(wire: wire)
+        
+        #expect(message.ttlOffsets == expected.map(\.offset))
+        #expect(!message.ttlOffsets.contains(optOffset))
+        #expect(message.ttlOffsets.allSatisfy { $0 + 4 <= wire.count })
+        for (offset, ttl) in expected {
+            #expect(Array(wire[offset..<offset + 4]) == Wire.be32(ttl))
+        }
+    }
+    
+    @Test
+    func `In every valid sample the offsets read back the TTL of the record they belong to`() throws {
+        for wire in Wire.Sample.corpus {
+            let message = try DNSMessage(wire: wire)
+            let records = (message.answers + message.authorities + message.additionals).filter { $0.type != .opt }
+            
+            #expect(message.ttlOffsets.count == records.count)
+            for (offset, record) in zip(message.ttlOffsets, records) {
+                #expect(Array(wire[offset..<offset + 4]) == Wire.be32(record.ttl))
+            }
+        }
+    }
+    
+    @Test
+    func `A message with no record but an OPT has no TTL offsets`() throws {
+        #expect(try DNSMessage(wire: Wire.Sample.aQuery).ttlOffsets.isEmpty)
+        #expect(try DNSMessage(wire: Wire.Sample.truncatedResponse).ttlOffsets.isEmpty)
+        #expect(try DNSMessage(wire: Wire.Sample.ednsQuery).ttlOffsets.isEmpty)
+    }
+    
+    @Test
+    func `Two encodings of one message are equal although their offsets differ, and another TTL is not equal`() throws {
+        func response(owner: [UInt8], ttl: UInt32 = 60) -> [UInt8] {
+            Wire.header(flags: 0x8180, qd: 1, an: 1)
+                + Wire.question(Wire.name(["example", "com"]), type: .a)
+                + Wire.record(owner, type: .a, ttl: ttl, rdata: Wire.Sample.ipv4Address)
+        }
+        let compressed = try DNSMessage(wire: response(owner: Wire.pointer(12)))
+        let literal = try DNSMessage(wire: response(owner: Wire.name(["example", "com"])))
+        let older = try DNSMessage(wire: response(owner: Wire.pointer(12), ttl: 59))
+        
+        #expect(compressed.ttlOffsets != literal.ttlOffsets)
+        #expect(compressed == literal)
+        #expect(compressed != older)
+    }
+    
     // MARK: Entry points
     
     @Test

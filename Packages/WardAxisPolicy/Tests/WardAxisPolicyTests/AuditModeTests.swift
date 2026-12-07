@@ -212,6 +212,17 @@ struct AuditModeTests {
     }
     
     @Test
+    func `A decision on a held snapshot still reports its audit-only verdict`() throws {
+        let reports = Reports()
+        let store = try PolicySnapshotStore.published(policy(.audit), onAuditOnly: reports.record)
+        let held = try #require(store.current)
+        
+        let verdict = store.decide(exampleFlow, on: held)
+        
+        #expect(reports.all == [verdict])
+    }
+    
+    @Test
     func `The report runs outside the lock, so it can read the store`() throws {
         let reports = Reports()
         let box = Mutex<PolicySnapshotStore?>(nil)

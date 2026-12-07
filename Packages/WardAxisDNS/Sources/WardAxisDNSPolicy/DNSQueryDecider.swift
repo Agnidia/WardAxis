@@ -24,6 +24,23 @@ public enum DNSQueryVerdict: Sendable, Hashable {
     }
 }
 
+/// Why an answer is replaced with NXDOMAIN.
+public enum DNSAnswerBlock: Sendable, Hashable {
+    /// Policy denied a CNAME target.
+    case policy(PolicyVerdict)
+    /// The answer holds more than ``DNSProxyLimits/maximumAliases`` CNAME records. No rule
+    /// decided, so there is nothing to record.
+    case aliasLimit
+}
+
+/// What a DNS proxy does with one answer once policy has decided its aliases.
+public enum DNSAnswerVerdict: Sendable, Hashable {
+    /// Every alias is allowed, or there is none. An audit policy or rule ends here too.
+    case forward
+    /// Answer with ``DNSBlockedResponse/nxdomain(answering:)`` instead of the resolver's answer.
+    case block(DNSAnswerBlock)
+}
+
 /// The one decision call of a DNS proxy provider (ADR 0033 D3).
 ///
 /// Trust boundary: TB10. ``decide(_:application:)`` runs in the provider's flow path for
@@ -55,7 +72,58 @@ public final class DNSQueryDecider: Sendable {
     /// flow's metadata. An application that could not be resolved is ``FlowApplication/unknown``,
     /// never a match.
     public func decide(_ query: DNSMessage, application: FlowApplication) -> DNSQueryVerdict {
+        decide(query, application: application, on: store.current)
+    }
+    
+    func decide(_ query: DNSMessage, application: FlowApplication, on snapshot: PolicySnapshot?) -> DNSQueryVerdict {
         let host: Observed<FlowHost?> = query.question.map { FlowHost.observed(dnsLabels: $0.name.labels) } ?? .unknown
+        return decide(host: host, application: application, on: snapshot)
+    }
+    
+    /// The decision for one name, as ``decide(_:application:)`` makes it for a question.
+    func decide(name: DNSName, application: FlowApplication) -> DNSQueryVerdict {
+        decide(name: name, application: application, on: store.current)
+    }
+    
+    func decide(name: DNSName, application: FlowApplication, on snapshot: PolicySnapshot?) -> DNSQueryVerdict {
+        decide(host: FlowHost.observed(dnsLabels: name.labels), application: application, on: snapshot)
+    }
+    
+    /// Decides every CNAME target of the answer section for the same application, so an
+    /// allowed name cannot resolve through an alias to a denied one (ADR 0035 D5). The first
+    /// block wins. DNAME needs no case of its own: a resolver also sends the CNAME it
+    /// synthesizes.
+    ///
+    /// The CNAME records are counted first. More than ``DNSProxyLimits/maximumAliases``
+    /// block with no rule pass and no audit record, because a real chain is a handful of
+    /// names and a longer one only spends decisions. The question is not decided again, so
+    /// an audit policy records each alias once and the question once.
+    ///
+    /// This runs on every answer served, cached or not, so a rule change applies at once.
+    public func decide(answer: DNSMessage, application: FlowApplication) -> DNSAnswerVerdict {
+        decide(answer: answer, application: application, on: store.current)
+    }
+    
+    func decide(answer: DNSMessage, application: FlowApplication, on snapshot: PolicySnapshot?) -> DNSAnswerVerdict {
+        let targets = answer.answers.compactMap { record -> DNSName? in
+            if case .cname(let target) = record.data {
+                target
+            } else {
+                nil
+            }
+        }
+        guard targets.count <= DNSProxyLimits.maximumAliases else {
+            return .block(.aliasLimit)
+        }
+        for target in targets {
+            if case .block(let verdict) = decide(name: target, application: application, on: snapshot) {
+                return .block(.policy(verdict))
+            }
+        }
+        return .forward
+    }
+    
+    private func decide(host: Observed<FlowHost?>, application: FlowApplication, on snapshot: PolicySnapshot?) -> DNSQueryVerdict {
         let flow = PolicyFlow(
             application: application,
             host: host,
@@ -63,7 +131,7 @@ public final class DNSQueryDecider: Sendable {
             transport: .known(nil),
             port: .known(nil)
         )
-        let verdict = store.decide(flow)
+        let verdict = store.decide(flow, on: snapshot)
         return switch verdict.appliedAction {
         case .allow: .forward(verdict)
         case .deny: .block(verdict)

@@ -36,15 +36,17 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     private let parameters: NWParameters
     private let statistics: DNSProxyStatistics
     private let budget: DNSExchangeBudget
+    private let answers: DNSResolverAnswers
     private let policy: DNSPolicyGate
     /// The process the system attributes the flow to; `nil` is an unknown application.
     private let auditToken: Data?
     private let tracker = DNSFlowTracker<DNSUpstreamConnection>()
     
-    init(flow: NEAppProxyUDPFlow, statistics: DNSProxyStatistics, budget: DNSExchangeBudget, policy: DNSPolicyGate) {
+    init(flow: NEAppProxyUDPFlow, statistics: DNSProxyStatistics, budget: DNSExchangeBudget, answers: DNSResolverAnswers, policy: DNSPolicyGate) {
         self.flow = flow
         self.statistics = statistics
         self.budget = budget
+        self.answers = answers
         self.policy = policy
         auditToken = flow.metaData.sourceAppAuditToken
         // The flow's metadata attributes the upstream traffic to the app that asked.
@@ -147,23 +149,29 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             reportDrop(error.logName, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
             return
         }
-        guard let verdict = policy.decide(admitted.message, auditToken: auditToken) else {
+        guard let decision = policy.decision(auditToken: auditToken) else {
             reportDrop("policyNotRunning", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
             return
         }
-        if case .block = verdict {
-            await answerBlocked(admitted, to: endpoint)
+        let key: DNSCacheKey<DNSResolver>?
+        switch answers.prepare(admitted, resolver: flow.resolver(endpoint), transport: .datagram, decision: decision) {
+        case .reply(let reply):
+            await write(reply, to: endpoint)
             return
+        case .forward(let missKey, let rejection):
+            if let rejection {
+                reportDrop(rejection.logName, counter: .responsesDropped, statistics: statistics, logger: Self.logger)
+            }
+            key = missKey
         }
+        let checked: DNSCheckedResponse
         do {
-            let response = try await withDeadline(DNSProxyLimits.exchangeTimeout) { [self] in
+            checked = try await withDeadline(DNSProxyLimits.exchangeTimeout) { [self] in
                 try await exchange(wire, query: admitted.identity, endpoint: endpoint)
             }
-            try await flow.writeDatagrams([(Data(response), endpoint)])
-            statistics.count(.answered)
-            tracker.noteActivity()
         } catch is DNSDeadlineExpired {
             statistics.count(.timeouts)
+            return
         } catch is CancellationError {
             return
         } catch {
@@ -171,23 +179,29 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             if !tracker.isClosed {
                 statistics.count(.upstreamFailures)
             }
+            return
         }
+        await write(answers.complete(checked, key: key, query: admitted, decision: decision), to: endpoint)
     }
     
-    private func answerBlocked(_ query: DNSAdmittedQuery, to endpoint: NWEndpoint) async {
-        let response = DNSBlockedResponse.nxdomain(answering: query)
+    /// One reply to the requester: the resolver's answer, a cached one, or NXDOMAIN.
+    private func write(_ reply: DNSAnswerReply, to endpoint: NWEndpoint) async {
+        reportStored(reply.outcome, statistics: statistics)
         do {
-            try await flow.writeDatagrams([(Data(response), endpoint)])
-            reportBlock(statistics: statistics, logger: Self.logger)
+            try await flow.writeDatagrams([(Data(reply.wire), endpoint)])
+            reportServed(reply.outcome, statistics: statistics, logger: Self.logger)
             tracker.noteActivity()
+        } catch is CancellationError {
+            return
         } catch {
+            // After a normal close the write failure is the close itself.
             if !tracker.isClosed {
                 statistics.count(.upstreamFailures)
             }
         }
     }
     
-    private func exchange(_ wire: [UInt8], query: DNSQueryIdentity, endpoint: NWEndpoint) async throws -> [UInt8] {
+    private func exchange(_ wire: [UInt8], query: DNSQueryIdentity, endpoint: NWEndpoint) async throws -> DNSCheckedResponse {
         let connection = DNSUpstreamConnection(endpoint: endpoint, parameters: parameters)
         // Registered before it starts, so `close()` reaches it; a connection `close()` has
         // already passed is refused, never started.
@@ -204,8 +218,7 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
         while true {
             let response = try await [UInt8](connection.receiveMessage())
             do throws(DNSExchangeRejection) {
-                try DNSExchangeCheck.response(response, to: query)
-                return response
+                return try DNSExchangeCheck.response(response, to: query)
             } catch {
                 // An answer that does not match is not the end of the wait: the real one may follow.
                 reportDrop(error.logName, counter: .responsesDropped, statistics: statistics, logger: Self.logger)

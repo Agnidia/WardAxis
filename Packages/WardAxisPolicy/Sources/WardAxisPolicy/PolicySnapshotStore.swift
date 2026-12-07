@@ -39,7 +39,15 @@ public final class PolicySnapshotStore: Sendable {
     /// missing policy nor audit mode without one ever allows (ADR 0022 D4, ADR 0023 D3).
     /// Reads ``current`` once, so one call never sees two policies.
     public func decide(_ flow: PolicyFlow) -> PolicyVerdict {
-        let verdict = current?.decide(flow) ?? Self.noSnapshotVerdict
+        decide(flow, on: current)
+    }
+    
+    /// Decides on a snapshot the caller read earlier, and reports audit-only verdicts as
+    /// ``decide(_:)`` does. A caller that decides two things for one request (a question and
+    /// the aliases of its answer) reads ``current`` once and decides both on it, so a publish
+    /// in between cannot split the request across two revisions. `nil` is the no-snapshot deny.
+    public func decide(_ flow: PolicyFlow, on snapshot: PolicySnapshot?) -> PolicyVerdict {
+        let verdict = snapshot?.decide(flow) ?? Self.noSnapshotVerdict
         if verdict.isAuditOnly {
             onAuditOnly?(verdict)
         }

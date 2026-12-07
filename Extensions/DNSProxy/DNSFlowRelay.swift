@@ -6,7 +6,28 @@
 //
 
 import Foundation
+import Network
+import NetworkExtension
+import WardAxisDNS
+import WardAxisDNSPolicy
 import WardAxisTelemetry
+
+/// Where a query was sent, as far as an answer depends on it. The same private address can
+/// sit behind a VPN and behind the LAN (split DNS), so the interface is part of the key;
+/// `nil` is an interface the system did not report, which only matches itself.
+struct DNSResolver: Hashable, Sendable {
+    let endpoint: NWEndpoint
+    let interface: String?
+}
+
+/// The cache and the order around it, shared by every flow of one provider.
+typealias DNSResolverAnswers = DNSAnswerPath<DNSResolver>
+
+extension NEAppProxyFlow {
+    func resolver(_ endpoint: NWEndpoint) -> DNSResolver {
+        DNSResolver(endpoint: endpoint, interface: networkInterface.map { String(cString: nw_interface_get_name($0)) })
+    }
+}
 
 /// One accepted flow, relayed to the resolver it was addressed to.
 ///
@@ -35,5 +56,28 @@ func reportBlock(statistics: DNSProxyStatistics, logger: Log) {
     statistics.count(.blocked)
     if statistics.firstSighting(of: "blocked") {
         logger.info("DNS query blocked", privacy: .public)
+    }
+}
+
+/// Counts a cache store, whether or not the reply could be written.
+func reportStored(_ outcome: DNSAnswerOutcome, statistics: DNSProxyStatistics) {
+    if outcome.contains(.stored) {
+        statistics.count(.cacheStores)
+    }
+}
+
+/// Counts a reply that reached the requester.
+func reportServed(_ outcome: DNSAnswerOutcome, statistics: DNSProxyStatistics, logger: Log) {
+    if outcome.contains(.answered) {
+        statistics.count(.answered)
+    }
+    if outcome.contains(.cacheHit) {
+        statistics.count(.cacheHits)
+    }
+    if outcome.contains(.aliasBlocked) {
+        statistics.count(.aliasesBlocked)
+    }
+    if !outcome.isDisjoint(with: [.blocked, .aliasBlocked, .policyChanged]) {
+        reportBlock(statistics: statistics, logger: logger)
     }
 }

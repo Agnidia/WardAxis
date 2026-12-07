@@ -146,6 +146,12 @@ public struct DNSMessage: Sendable, Equatable {
     public let authorities: [DNSResourceRecord]
     public let additionals: [DNSResourceRecord]
     
+    /// The wire offset of the TTL field of every record except the OPT pseudo-record, in
+    /// message order. A cache rewrites the TTLs in place at these offsets, because it
+    /// cannot re-serialize a record whose opaque RDATA may hold compression pointers.
+    /// At most ``DNSLimits/maximumRecordCount`` entries, each inside the parsed bytes.
+    let ttlOffsets: [Int]
+    
     /// The EDNS OPT pseudo-record, which only the additional section can hold.
     public var opt: DNSResourceRecord? {
         additionals.first { $0.type == .opt }
@@ -196,9 +202,11 @@ public struct DNSMessage: Sendable, Equatable {
         }
         
         var sawOPT = false
-        let answers = try Self.readRecords(count: answerCount, section: .answer, reader: &reader, sawOPT: &sawOPT)
-        let authorities = try Self.readRecords(count: authorityCount, section: .authority, reader: &reader, sawOPT: &sawOPT)
-        let additionals = try Self.readRecords(count: additionalCount, section: .additional, reader: &reader, sawOPT: &sawOPT)
+        var ttlOffsets: [Int] = []
+        ttlOffsets.reserveCapacity(recordCount)
+        let answers = try Self.readRecords(count: answerCount, section: .answer, reader: &reader, sawOPT: &sawOPT, ttlOffsets: &ttlOffsets)
+        let authorities = try Self.readRecords(count: authorityCount, section: .authority, reader: &reader, sawOPT: &sawOPT, ttlOffsets: &ttlOffsets)
+        let additionals = try Self.readRecords(count: additionalCount, section: .additional, reader: &reader, sawOPT: &sawOPT, ttlOffsets: &ttlOffsets)
         
         guard reader.remaining == 0 else {
             throw .trailingBytes
@@ -220,6 +228,41 @@ public struct DNSMessage: Sendable, Equatable {
         self.answers = answers
         self.authorities = authorities
         self.additionals = additionals
+        self.ttlOffsets = ttlOffsets
+    }
+    
+    private init(header: DNSHeader, question: DNSQuestion?, answers: [DNSResourceRecord], authorities: [DNSResourceRecord], additionals: [DNSResourceRecord], ttlOffsets: [Int]) {
+        self.header = header
+        self.question = question
+        self.answers = answers
+        self.authorities = authorities
+        self.additionals = additionals
+        self.ttlOffsets = ttlOffsets
+    }
+    
+    /// The same message with every non-OPT TTL lowered to at most `limit`. The offsets stay
+    /// valid because only the values change.
+    func cappingTTLs(at limit: UInt32) -> DNSMessage {
+        func capped(_ records: [DNSResourceRecord]) -> [DNSResourceRecord] {
+            records.map { record in
+                var record = record
+                if record.type != .opt {
+                    record.ttl = min(record.ttl, limit)
+                }
+                return record
+            }
+        }
+        return DNSMessage(header: header, question: question, answers: capped(answers), authorities: capped(authorities), additionals: capped(additionals), ttlOffsets: ttlOffsets)
+    }
+    
+    /// Equality of the decoded content. The offsets describe one encoding, not the
+    /// message, so two encodings of the same message stay equal.
+    public static func == (lhs: DNSMessage, rhs: DNSMessage) -> Bool {
+        lhs.header == rhs.header
+            && lhs.question == rhs.question
+            && lhs.answers == rhs.answers
+            && lhs.authorities == rhs.authorities
+            && lhs.additionals == rhs.additionals
     }
 }
 
@@ -234,7 +277,8 @@ private extension DNSMessage {
         count: Int,
         section: Section,
         reader: inout DNSWireReader,
-        sawOPT: inout Bool
+        sawOPT: inout Bool,
+        ttlOffsets: inout [Int]
     ) throws(DNSParseError) -> [DNSResourceRecord] {
         var records: [DNSResourceRecord] = []
         records.reserveCapacity(count)
@@ -242,6 +286,7 @@ private extension DNSMessage {
             let name = try DNSName.read(from: &reader)
             let type = try DNSRecordType(rawValue: reader.readUInt16())
             let recordClass = try DNSRecordClass(rawValue: reader.readUInt16())
+            let ttlOffset = reader.offset
             let ttl = try reader.readUInt32()
             let length = try Int(reader.readUInt16())
             guard length <= reader.remaining else {
@@ -259,6 +304,9 @@ private extension DNSMessage {
             }
             
             let data = try readData(type: type, length: length, reader: &reader)
+            if type != .opt {
+                ttlOffsets.append(ttlOffset)
+            }
             records.append(DNSResourceRecord(name: name, type: type, recordClass: recordClass, ttl: ttl, data: data))
         }
         return records

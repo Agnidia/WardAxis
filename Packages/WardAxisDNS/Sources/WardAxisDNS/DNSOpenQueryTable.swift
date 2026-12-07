@@ -11,7 +11,12 @@
 /// A value type with no clock of its own: every call takes `now`, so a test sets the time
 /// and the relay keeps the table under one lock. A response is matched and removed in one
 /// call, so two answers cannot take the same query.
-public struct DNSOpenQueryTable: Sendable {
+///
+/// `Context` is what the relay needs again when the answer arrives (for example the cache
+/// key and the admitted query), kept with the entry so the answer path never looks it up
+/// by name. It lives and dies with the entry: one per open query, so the per-flow cap
+/// bounds it.
+public struct DNSOpenQueryTable<Context: Sendable>: Sendable {
     /// Why a flow must close, or that it need not.
     public enum Verdict: Sendable, Equatable {
         case keepOpen
@@ -27,6 +32,7 @@ public struct DNSOpenQueryTable: Sendable {
     
     private struct Entry {
         let identity: DNSQueryIdentity
+        let context: Context
         let deadline: ContinuousClock.Instant
     }
     
@@ -58,15 +64,23 @@ public struct DNSOpenQueryTable: Sendable {
     }
     
     /// Records a forwarded query. `false` at the per-flow cap.
-    public mutating func open(_ identity: DNSQueryIdentity, now: ContinuousClock.Instant) -> Bool {
+    public mutating func open(_ identity: DNSQueryIdentity, context: Context, now: ContinuousClock.Instant) -> Bool {
         guard entries.count < inFlightLimit else { return false }
-        entries.append(Entry(identity: identity, deadline: now + exchangeTimeout))
+        entries.append(Entry(identity: identity, context: context, deadline: now + exchangeTimeout))
         return true
     }
     
-    /// Removes the open query `response` answers. A response that answers none counts as a
-    /// rejection and throws why.
-    public mutating func answer(_ response: DNSResponseIdentity) throws(DNSExchangeRejection) {
+    /// `true` when a query with this ID and question is already open. A response carries no
+    /// more than that, so it could not tell the two apart.
+    public func isOpen(_ identity: DNSQueryIdentity) -> Bool {
+        entries.contains { $0.identity == identity }
+    }
+    
+    /// Removes the open query `response` answers and returns the context it was opened
+    /// with, and the response as checked against that query. A response that answers none
+    /// counts as a rejection and throws why.
+    @discardableResult
+    public mutating func answer(_ response: DNSResponseIdentity) throws(DNSExchangeRejection) -> (context: Context, response: DNSCheckedResponse) {
         let index: Int
         do throws(DNSExchangeRejection) {
             index = try response.match(among: entries.map(\.identity))
@@ -74,7 +88,8 @@ public struct DNSOpenQueryTable: Sendable {
             rejected += 1
             throw error
         }
-        entries.remove(at: index)
+        let entry = entries.remove(at: index)
+        return (entry.context, DNSCheckedResponse(wire: response.wire, message: response.message))
     }
     
     /// Counts an answer that never reached ``answer(_:)`` because it did not parse.

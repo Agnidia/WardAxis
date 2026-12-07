@@ -30,4 +30,7 @@ public enum DNSProxyLimits {
     public static let idleTimeout: Duration = .seconds(30)
     /// Answers that fail the exchange check, per UDP exchange or TCP flow, before it is abandoned.
     public static let maximumRejectedResponses = 8
+    /// CNAME records in one answer that policy decides. More is refused: a real chain is a
+    /// handful, and a longer one only spends decisions.
+    public static let maximumAliases = 16
 }

@@ -65,13 +65,66 @@ public struct DNSAdmittedQuery: Sendable, Equatable {
     public let identity: DNSQueryIdentity
 }
 
+/// A response that answers a query: same ID, same question, and bytes that parse to
+/// exactly this message. Only ``DNSExchangeCheck/response(_:to:)`` and
+/// ``DNSOpenQueryTable/answer(_:)`` make one, so the cache, which keeps the bytes and
+/// reads the message, can never be handed a pair that disagrees.
+public struct DNSCheckedResponse: Sendable, Equatable {
+    public let wire: [UInt8]
+    public let message: DNSMessage
+    
+    /// The response with every non-OPT TTL lowered to at most ``DNSCacheLimits/maximumTTL``,
+    /// so a fresh answer reaches the client no longer-lived than a cached one. A resolver
+    /// chooses the TTLs; the proxy does not let one pin a name for a day.
+    public func cappingTTLs() -> DNSCheckedResponse {
+        let limit = DNSCacheLimits.maximumTTL
+        var patched = wire
+        var changed = false
+        for offset in message.ttlOffsets where offset + 4 <= wire.count {
+            if patched.readTTL(at: offset) > limit {
+                patched.writeTTL(limit, at: offset)
+                changed = true
+            }
+        }
+        guard changed else {
+            return self
+        }
+        return DNSCheckedResponse(wire: patched, message: message.cappingTTLs(at: limit))
+    }
+}
+
+extension [UInt8] {
+    /// The 32-bit big-endian TTL field at `offset`; the caller has checked the bounds.
+    func readTTL(at offset: Int) -> UInt32 {
+        UInt32(self[offset]) << 24 | UInt32(self[offset + 1]) << 16 | UInt32(self[offset + 2]) << 8 | UInt32(self[offset + 3])
+    }
+    
+    /// Writes a TTL in place, the one rewrite both a cache hit and a fresh answer get.
+    mutating func writeTTL(_ value: UInt32, at offset: Int) {
+        self[offset] = UInt8(value >> 24)
+        self[offset + 1] = UInt8((value >> 16) & 0xFF)
+        self[offset + 2] = UInt8((value >> 8) & 0xFF)
+        self[offset + 3] = UInt8(value & 0xFF)
+    }
+}
+
 /// What a response says about itself: its ID and its question, parsed once.
 ///
 /// A stream that holds many open queries parses a response here, outside any lock, and
-/// then matches the identity against the open queries under the lock.
+/// then matches the identity against the open queries under the lock. The parse and the
+/// bytes stay with the identity, so a match yields a ``DNSCheckedResponse`` without
+/// parsing again.
 public struct DNSResponseIdentity: Sendable, Equatable {
-    public let id: UInt16
-    public let question: DNSQuestion?
+    let wire: [UInt8]
+    let message: DNSMessage
+    
+    public var id: UInt16 {
+        message.header.id
+    }
+    
+    public var question: DNSQuestion? {
+        message.question
+    }
     
     /// The index of the query this response answers, the first that matches.
     public func match(among queries: [DNSQueryIdentity]) throws(DNSExchangeRejection) -> Int {
@@ -124,8 +177,11 @@ public enum DNSExchangeCheck {
     /// The question must match byte for byte. A resolver echoes the question as
     /// sent (RFC 1035 §4.1.1), and a client that randomizes the case of a name
     /// (DNS 0x20) relies on that echo.
-    public static func response(_ wire: [UInt8], to query: DNSQueryIdentity) throws(DNSExchangeRejection) {
-        _ = try response(wire, among: [query])
+    @discardableResult
+    public static func response(_ wire: [UInt8], to query: DNSQueryIdentity) throws(DNSExchangeRejection) -> DNSCheckedResponse {
+        let identity = try responseIdentity(wire)
+        _ = try identity.match(among: [query])
+        return DNSCheckedResponse(wire: wire, message: identity.message)
     }
     
     /// Accepts a response that answers one of the queries still open on a stream and
@@ -141,7 +197,7 @@ public enum DNSExchangeCheck {
         guard message.header.isResponse else {
             throw .notAResponse
         }
-        return DNSResponseIdentity(id: message.header.id, question: message.question)
+        return DNSResponseIdentity(wire: wire, message: message)
     }
     
     private static func parse(_ wire: [UInt8]) throws(DNSExchangeRejection) -> DNSMessage {

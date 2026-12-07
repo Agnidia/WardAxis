@@ -6,6 +6,8 @@ Accepted on 2026-12-06 (NET-016, #29).
 
 Amended on 2026-12-06 (#30): the provider decides each query against the policy and answers a blocked one locally; the consent text says so. See [ADR 0033](0033-dns-domain-policy.md).
 
+Amended on 2026-12-06 (#31): the provider keeps allowed answers in a bounded in-memory cache, and the consent text says so. See [ADR 0035](0035-dns-answer-cache.md).
+
 ## Context
 
 The DNSProxy system extension has been signed, embedded and entitled since PRE-005, but it was a shell. Its `startProxy` failed ([ADR 0005](0005-extension-shells.md) D2), and nothing in the app could activate it. NET-016 adds its lifecycle and removal, and its acceptance criterion is: *given the DNS proxy enabled, when a query is made, then it is proxied*. Domain policy (NET-018), the cache (NET-019), the choice of upstream resolver (NET-021), retry (NET-022) and DoH or DoT (NET-023) are separate tickets.
@@ -94,7 +96,7 @@ The sandbox blocks outbound sockets, so DNSProxy gets `com.apple.security.networ
 | Item | Owner |
 |---|---|
 | Domain policy and the `labels` → `FlowHost` converter | NET-018, done in [ADR 0033](0033-dns-domain-policy.md) |
-| TTL cache | NET-019 |
+| TTL cache | NET-019, done in [ADR 0035](0035-dns-answer-cache.md) |
 | A chosen upstream resolver instead of the one the app addressed | NET-021 |
 | Retry and per-resolver timeout | NET-022 |
 | DoH and DoT | NET-023 |

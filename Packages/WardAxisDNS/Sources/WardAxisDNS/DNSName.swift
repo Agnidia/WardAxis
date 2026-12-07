@@ -63,6 +63,19 @@ public struct DNSName: Sendable, Equatable {
     public var isRoot: Bool {
         encoded.isEmpty
     }
+    
+    /// Each label as its length octet followed by its bytes, without the root octet, as
+    /// received. A cache writes these bytes back into a message that holds the first name.
+    var wireLabels: [UInt8] {
+        encoded
+    }
+    
+    /// ``wireLabels`` with ASCII `A-Z` folded to lowercase (RFC 4343), the one canonical
+    /// form two names that differ only by case share. Length octets are at most 63, below
+    /// `A`, so folding the whole buffer cannot change one.
+    var foldedWireLabels: [UInt8] {
+        encoded.map { $0 >= 0x41 && $0 <= 0x5A ? $0 | 0x20 : $0 }
+    }
 }
 
 extension DNSName {

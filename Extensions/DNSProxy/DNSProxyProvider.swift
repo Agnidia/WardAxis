@@ -21,7 +21,8 @@ import WardAxisTelemetry
 /// parsed with `WardAxisDNS`, and one that does not parse, or a response that does not answer
 /// its query, is dropped. A query that parses is decided by ``DNSPolicyLifecycle`` on the
 /// name, as the system reports it, and the process that sent it; a denied one is answered
-/// with NXDOMAIN and never leaves the Mac. The provider keeps no cache and chooses no upstream.
+/// with NXDOMAIN and never leaves the Mac. The provider chooses no upstream. It keeps resolver
+/// answers in memory only, bounded in count, size and age, and drops them at stop (ADR 0035).
 /// Fail closed: a flow that is not UDP or TCP, and a flow over the cap, is accepted and then
 /// closed. Returning `false` would hand the decision back to the system, so the provider
 /// closes the flow itself. A configuration that cannot be read, and a document that is
@@ -38,6 +39,7 @@ final class DNSProxyProvider: NEDNSProxyProvider {
     
     private let flows = DNSFlowRegistry(limit: DNSProxyLimits.maximumConcurrentFlows)
     private let budget = DNSExchangeBudget()
+    private let answers = DNSResolverAnswers()
     private let statistics = DNSProxyStatistics()
     private let policy: DNSPolicyGate
     private let drain = DNSAuditDrain()
@@ -57,6 +59,8 @@ final class DNSProxyProvider: NEDNSProxyProvider {
     }
     
     override func startProxy(options _: [String: Any]? = nil, completionHandler: @escaping @Sendable (Error?) -> Void) {
+        // A stop closed the cache; this session starts with it open and empty.
+        answers.reopen()
         session.start(completionHandler: completionHandler)
     }
     
@@ -69,15 +73,16 @@ final class DNSProxyProvider: NEDNSProxyProvider {
             DNSAuditDrain.report(stopped.drain())
         }
         flows.closeAll()
+        answers.removeAll()
         Self.logger.info("DNS proxy stopped: \(statistics.summary)", privacy: .public)
     }
     
     override func handleNewFlow(_ flow: NEAppProxyFlow) -> Bool {
         switch flow {
         case let udp as NEAppProxyUDPFlow:
-            admit(DNSUDPFlowRelay(flow: udp, statistics: statistics, budget: budget, policy: policy), refusing: udp)
+            admit(DNSUDPFlowRelay(flow: udp, statistics: statistics, budget: budget, answers: answers, policy: policy), refusing: udp)
         case let tcp as NEAppProxyTCPFlow:
-            admit(DNSTCPFlowRelay(flow: tcp, statistics: statistics, budget: budget, policy: policy), refusing: tcp)
+            admit(DNSTCPFlowRelay(flow: tcp, statistics: statistics, budget: budget, answers: answers, policy: policy), refusing: tcp)
         default:
             refuse(flow)
         }
