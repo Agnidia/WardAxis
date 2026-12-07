@@ -14,11 +14,9 @@ import WardAxisCore
 
 /// One upgraded `GET /v1/config/stream` connection, from admission to close.
 ///
-/// One task writes every frame, so frames leave in version order and the current version
-/// needs no lock. A sibling task drains `inbound`: the library answers pings and records
-/// pongs only while something iterates it, so without the drain the idle timer would
-/// close a healthy connection. When the client goes away the drain ends, and so does the
-/// session.
+/// One task writes every frame, so frames leave in version order without a lock. A sibling
+/// task drains `inbound`: pongs are recorded only while something iterates it, so without
+/// the drain the idle timer closes a healthy connection.
 struct ConfigStreamSession {
     // Every close code comes from the contract, so the server cannot send a code the
     // client routes differently (ADR 0019 D1).
@@ -254,11 +252,10 @@ struct ConfigStreamSession {
         try await write(frame.text, entryCount: frame.entryCount, to: outbound)
     }
     
-    /// Writes `text` only when the client would accept it: the same ``BoundedJSON``
-    /// scan and the same entry-count bound, at the same ``ConfigStreamLimits``.
+    /// Writes `text` only when the client would accept it: the same ``BoundedJSON`` scan and
+    /// the same ``ConfigStreamLimits`` bounds the client applies.
     ///
-    /// - Parameter entryCount: The largest entry list in the frame: a snapshot's
-    ///   values, or a delta's changed or removed keys. The client refuses each past
+    /// - Parameter entryCount: The largest entry list in the frame, checked against
     ///   ``ConfigStreamLimits/maximumEntryCount``.
     /// - Throws: ``FrameOutOfBounds`` before anything is written, or the writer's error.
     private func write(_ text: String, entryCount: Int, to outbound: WebSocketOutboundWriter) async throws {

@@ -13,10 +13,9 @@ import WardAxisAPIServer
 
 /// Turns every error thrown inside the router into an `ErrorResponse` body.
 ///
-/// The only renderer of `ErrorResponse`, so one place guarantees the `requestId` and the
-/// `Cache-Control: no-store` header (an error answer is never worth caching), and that no
-/// body carries a type name, SQL, a stack trace or an error's text. The log line carries
-/// the error's type and the request ID, never its description.
+/// The only renderer of `ErrorResponse`, so one place guarantees the `requestId` and
+/// `Cache-Control: no-store`. No body carries a type name, SQL, a stack trace or error text.
+/// The log line carries the error's type and request ID, never its description.
 package struct ErrorHandlingMiddleware: RouterMiddleware {
     package typealias Context = AppRequestContext
     

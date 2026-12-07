@@ -10,14 +10,10 @@ import ServiceLifecycle
 
 /// Moves committed configuration changes from the store to every open config stream.
 ///
-/// A notifier wake-up and a periodic poll both trigger one catch-up: a read of every
-/// change after the last one relayed, in version order. A lost notification or a
-/// silently dead LISTEN connection therefore delays a change by at most one poll
-/// interval and never drops it. Each change is encoded once and handed to the hub.
+/// A wake-up or a poll triggers one catch-up: a read of every change after the last one
+/// relayed. A lost notification delays a change by one poll interval and never drops it.
 ///
-/// Runs as an application service. It starts while the start-up migrations may still
-/// run, so it retries its first read until the config tables exist. Config streams wait
-/// for that first read (``ConfigConnectionHub/markRelayReady()``) before their snapshot.
+/// Streams wait for the first read (``ConfigConnectionHub/markRelayReady()``) before a snapshot.
 package struct ConfigChangeRelay: Service {
     private let store: any ConfigStore
     private let notifier: any ConfigChangeNotifier

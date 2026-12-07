@@ -8,13 +8,11 @@
 import Hummingbird
 import Logging
 
-/// Logs one line per request from an allow-list: method, matched route template,
-/// status and duration.
+/// Logs one line per request from an allow-list: method, route template, status and duration.
 ///
-/// Headers, bodies, query strings and raw paths are never logged, so a credential cannot
-/// reach the log through a header or a path segment. The template (`/users/:id`) is
-/// bounded by the routes; an unmatched request logs `NotFound`. Runs inside
-/// ``RequestIDMiddleware``, so each line carries `request.id`.
+/// Headers, bodies, query strings and raw paths are never logged, so a credential cannot reach
+/// the log through a header or a path segment. An unmatched request logs `NotFound`. Runs
+/// inside ``RequestIDMiddleware``, so each line carries `request.id`.
 package struct RequestLoggingMiddleware: RouterMiddleware {
     package typealias Context = AppRequestContext
     

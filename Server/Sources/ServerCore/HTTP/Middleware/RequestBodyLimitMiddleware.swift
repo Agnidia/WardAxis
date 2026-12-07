@@ -9,14 +9,11 @@ import Hummingbird
 
 /// Rejects a request body larger than its route's limit with `413 Content Too Large`.
 ///
-/// Hummingbird's `maxUploadSize` applies only to its own `request.decode`, so a route
-/// that reads the body another way would read it without any size bound. This
-/// middleware collects the body first, up to the limit, and stores the bounded buffer
-/// back on the request, so every later reader sees at most that many bytes.
+/// `maxUploadSize` applies only to Hummingbird's own `request.decode`, so this middleware
+/// collects the body up to the limit first and stores the bounded buffer back on the request.
 ///
-/// It runs before routing, so an override matches the exact method and path text; any
-/// other spelling of a path (a trailing slash, a different case) gets the default, which
-/// is the stricter limit.
+/// It runs before routing, so an override matches the exact method and path text. Any other
+/// spelling of a path gets the default, which is the stricter limit.
 package struct RequestBodyLimitMiddleware: RouterMiddleware {
     package typealias Context = AppRequestContext
     

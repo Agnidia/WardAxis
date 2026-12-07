@@ -16,10 +16,8 @@ package struct ConfigStreamPolicy: Sendable, Equatable {
     package var idleTimeout: Duration
     /// The longest a stream stays open before the server closes it with 1000 `lifetime`.
     ///
-    /// The client certificate is checked only in the TLS handshake. This cap forces a new
-    /// handshake, so a certificate that the server stops trusting (a rotated device CA
-    /// bundle, or revocation once the handshake checks it) loses the feed within this
-    /// bound rather than keeping a stream open indefinitely.
+    /// The certificate is checked only in the TLS handshake. This cap forces a new handshake,
+    /// so a certificate the server stops trusting loses the feed within this bound.
     package var maximumConnectionLifetime: Duration
     /// Up to this much is taken off ``maximumConnectionLifetime`` at random per stream, so
     /// streams opened together, as after a restart, do not all reconnect together.

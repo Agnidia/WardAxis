@@ -7,10 +7,9 @@
 
 /// Wakes the relay when the configuration may have changed.
 ///
-/// A wake-up carries no data: the relay reads the store, which is the source of truth,
-/// so a coalesced or lost wake-up costs latency, never a change. An implementation also
-/// wakes once after every (re)connect, because changes can commit while it is not
-/// listening.
+/// A wake-up carries no data: the relay reads the store, the source of truth. A lost or
+/// coalesced wake-up costs latency, never a change. Implementations also wake once after
+/// every reconnect, since changes can commit while they are not listening.
 package protocol ConfigChangeNotifier: Sendable {
     /// A stream of wake-ups that stops its producer when the consumer stops iterating.
     func wakeUps() -> AsyncStream<Void>

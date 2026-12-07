@@ -10,11 +10,10 @@ package enum MigrationPlanner {
     /// Returns the migrations in `all` that are not yet applied, in code order.
     ///
     /// - Parameters:
-    ///   - all: Every migration the binary knows: versions 1, 2, 3, … in order, with no gap.
+    ///   - all: Every migration the binary knows, versions 1, 2, 3, … with no gap.
     ///   - applied: The rows recorded in `schema_migrations`, in any order.
-    /// - Throws: ``MigrationError`` when the code list has a gap or is out of order, when
-    ///   the database holds a version the code renamed or does not know, or when a pending
-    ///   migration sorts below one the database already applied.
+    /// - Throws: ``MigrationError`` on a gap in `all`, drift, an unknown database version, or a
+    ///   pending migration below an applied one.
     package static func pending(
         all: [Migration],
         applied: [AppliedMigration]

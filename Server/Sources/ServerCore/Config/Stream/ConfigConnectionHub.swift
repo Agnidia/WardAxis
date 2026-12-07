@@ -33,16 +33,10 @@ package struct ConfigSubscription: Sendable {
 /// The open config streams of this process: the per-client connection cap and the delta
 /// fan-out. One instance per process, so the cap counts per instance.
 ///
-/// A locked class with a synchronous API rather than an actor, so a session releases its
-/// slot in a `defer`, which cannot await; with an actor a cancelled session could leak
-/// its slot. Each subscription keeps only the newest deltas: a slow reader loses the
-/// oldest, and its session refetches the gap from the store, so memory stays bounded
-/// and the client still sees every version.
+/// A locked class, not an actor, so a session can release its slot in a `defer`. Each
+/// subscription keeps only the newest deltas; a slow reader refetches the gap from the store.
 ///
-/// The hub also carries the relay's readiness. The relay publishes every version above
-/// the one it read at start, so a snapshot read before that read could predate it, and the
-/// versions in between would reach no client. Sessions therefore read their snapshot only
-/// once ``isRelayReady`` is true.
+/// Sessions read their snapshot only once ``isRelayReady`` is true, so no version is missed.
 package final class ConfigConnectionHub: Sendable {
     private struct Subscriber {
         let client: ConfigStreamClient

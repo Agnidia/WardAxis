@@ -37,17 +37,12 @@ package enum ServerTLS {
     /// Security accepts. TLS 1.3 negotiates its own suites, which are all of that kind.
     package static let cipherSuites: String = "ECDHE+AESGCM:ECDHE+CHACHA20"
     
-    /// Loads the chain, the key and the optional device CA bundle, and checks them with one
-    /// TLS context, so a bad file fails start-up before the listener binds.
+    /// Loads and checks the chain, the key and the optional device CA bundle, so a bad file
+    /// fails start-up. With a device CA, every handshake must present a certificate chaining
+    /// to it; host names are not checked, because a device certificate names a device.
     ///
-    /// With a device CA, every handshake must present a client certificate that chains to
-    /// it; a client without one, or with one from another CA, fails the handshake and never
-    /// reaches HTTP. Host names are not checked (`noHostnameVerification`), because a
-    /// device certificate names a device, not a host; the chain to the CA is the check.
-    ///
-    /// - Throws: ``ConfigurationError/invalid(variable:reason:)`` naming the variable whose
-    ///   file is unreadable, malformed or does not match. The reason never quotes the path
-    ///   or the file's bytes.
+    /// - Throws: ``ConfigurationError/invalid(variable:reason:)`` naming the variable. The
+    ///   reason never quotes the path or the file's bytes.
     package static func configuration(for files: TLSFiles) throws(ConfigurationError) -> TLSConfiguration {
         let chainVariable = AppConfiguration.Variable.tlsCertificateChainPath
         let keyVariable = AppConfiguration.Variable.tlsPrivateKeyPath

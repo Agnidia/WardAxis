@@ -13,17 +13,12 @@ import NIOWebSocket
 
 /// The HTTP/1 and WebSocket upgrade channel, with a deadline for the first request.
 ///
-/// `HTTP1WebSocketUpgradeChannel` installs the HTTP idle timeout only once a complete
-/// first request head arrives without an upgrade. Until then nothing would close a client
-/// that sends nothing, or part of a head, and each such socket holds a slot under the
-/// listener's connection cap. This channel closes a connection that has not finished
-/// negotiating `timeout` after accept. From then on the HTTP idle timeout, or the
-/// WebSocket auto-ping after an upgrade, decides when the connection is idle.
+/// The base channel starts its idle timeout only after a complete first request head, so a
+/// silent client would hold a connection slot forever. This channel closes a connection that
+/// has not negotiated `timeout` after accept.
 ///
-/// Graceful shutdown waits until every open connection closes, and the HTTP handler that
-/// closes idle connections at shutdown is not in the pipeline yet. So a connection that has
-/// not negotiated when shutdown starts is closed then, not at its deadline; otherwise one
-/// silent client holds the shutdown for the full `timeout`.
+/// Shutdown closes unnegotiated connections at once, not at their deadline, so one silent
+/// client cannot hold the shutdown for the full `timeout`.
 struct FirstRequestDeadlineChannel: ServerChildChannel {
     typealias Value = HTTP1WebSocketUpgradeChannel.Value
     
@@ -51,10 +46,9 @@ struct FirstRequestDeadlineChannel: ServerChildChannel {
         await base.handle(value: value, logger: logger)
     }
     
-    /// Whether the pipeline holds the HTTP/1 connection handler or the WebSocket frame
-    /// encoder. The upgrade channel adds the first when it serves plain HTTP and the
-    /// second when it upgrades. A pipeline with neither is still waiting for the first
-    /// request, so an unknown pipeline shape closes at the deadline rather than staying open.
+    /// Whether the pipeline holds an HTTP/1 connection handler or a WebSocket frame encoder.
+    /// A pipeline with neither still awaits its first request, so an unknown shape closes at
+    /// the deadline.
     ///
     /// Call it on the channel's event loop only: the synchronous pipeline view needs it.
     fileprivate static func hasNegotiated(_ channel: any Channel) -> Bool {
@@ -64,12 +58,10 @@ struct FirstRequestDeadlineChannel: ServerChildChannel {
     }
 }
 
-/// Closes a connection that has not negotiated when the server starts its graceful
-/// shutdown; passes every other event on.
+/// Closes a connection that has not negotiated when graceful shutdown starts; passes other
+/// events on.
 ///
-/// A WebSocket handshake still in flight is closed too. Its client must reconnect to
-/// another instance either way, as it must after the close an upgraded stream gets at
-/// shutdown.
+/// A WebSocket handshake in flight is closed too. Its client reconnects elsewhere either way.
 private final class CloseUnnegotiatedOnShutdownHandler: ChannelInboundHandler, RemovableChannelHandler {
     typealias InboundIn = NIOAny
     

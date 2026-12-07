@@ -14,14 +14,13 @@ import NIOCore
 import PostgresNIO
 import ServiceLifecycle
 
-/// Builds the runnable application: the application core, the database client and
-/// start-up migrations.
+/// Builds the runnable application: the server core, the database client and start-up
+/// migrations.
 ///
-/// Migrations run in `beforeServerStarts`, so the listener binds only after the
-/// schema is current. A migration error ends `runService()` with that error.
+/// Migrations run in `beforeServerStarts`, so the listener binds only after the schema is
+/// current. A migration error ends `runService()` with that error.
 ///
-/// - Throws: ``ConfigurationError`` when ``AppConfiguration/tls`` names files that do not
-///   load, before anything starts.
+/// - Throws: ``ConfigurationError`` when ``AppConfiguration/tls`` names files that do not load.
 package func buildApplication(
     configuration: AppConfiguration,
     dependencies: ServerDependencies,
@@ -45,26 +44,17 @@ package func buildApplication(
 }
 
 /// Builds the HTTP and WebSocket server and the config change relay, without a database
-/// client, so live tests can run it on in-memory stores.
+/// client, so live tests run on in-memory stores.
 ///
-/// One router serves both plain HTTP and WebSocket upgrades. Every connection must finish
-/// its first request head within `httpIdleTimeout` of accept (`FirstRequestDeadlineChannel`).
-/// After that, a plain HTTP connection closes after `httpIdleTimeout` with no traffic, and
-/// an upgraded one is closed by the WebSocket auto-ping instead. With the connection cap,
-/// these bound how long silent or idle clients hold a connection. They do not bound a
-/// client that keeps sending slowly; a reverse proxy still owns per-client limits and
-/// read timeouts.
+/// Each connection must finish its first request head within `httpIdleTimeout` of accept
+/// (``FirstRequestDeadlineChannel``). These limits do not bound a client that sends slowly:
+/// the reverse proxy still owns per-client limits and read timeouts.
 ///
 /// - Parameters:
-///   - services: Services the relay depends on, such as the database client. They start
-///     before the relay and, because shutdown runs in reverse order, stop after it.
-///   - httpIdleTimeout: Closes a connection that has no complete first request head this
-///     long after accept, and an HTTP connection that sends nothing for this long. With
-///     TLS the same deadline also bounds the handshake.
-///   - tlsConfiguration: Serves TLS on the listener when set; plain HTTP when `nil`. The
-///     config stream is mounted only when it requires client certificates
-///     (``ServerTLS/requiresClientCertificates(_:)``); otherwise start-up logs once that
-///     the feed is disabled.
+///   - services: Services the relay depends on. They start first and stop last.
+///   - httpIdleTimeout: Bounds the first request head and any idle HTTP connection.
+///   - tlsConfiguration: Serves TLS when set, plain HTTP when `nil`. The config stream is
+///     mounted only with client certificates (``ServerTLS/requiresClientCertificates(_:)``).
 package func buildApplicationCore(
     dependencies: ServerDependencies,
     address: BindAddress,
@@ -125,7 +115,6 @@ package func buildApplicationCore(
     return application
 }
 
-/// Connection limits for the HTTP listener.
 package enum HTTPServerLimits {
     /// Closes a connection with no complete first request head this long after accept,
     /// and an HTTP connection that sends nothing for this long.

@@ -10,14 +10,11 @@ import Hummingbird
 import NIOSSL
 
 /// Admits `GET /v1/config/stream` only on a connection whose TLS handshake verified a
-/// client certificate, and records that certificate as the stream's slot key.
+/// client certificate, and keys the stream's slot by that certificate.
 ///
-/// Trust boundary: the TLS layer. The listener refuses a handshake without a certificate
-/// that chains to the device CA, so this check is the second gate, not the first: it
-/// fails closed if the route is ever mounted on a listener that does not verify clients
-/// (plain HTTP, or TLS without `TLS_CLIENT_CA_PATH`). No header is read, so no
-/// `Authorization`, forwarded-certificate or device-ID header can stand in for the
-/// handshake.
+/// Trust boundary: the TLS layer. The listener verifies the certificate; this check is the
+/// second gate and fails closed on a listener that does not verify clients. No header is
+/// read, so no `Authorization` or forwarded-certificate header can stand in for the handshake.
 package struct ConfigStreamAdmissionMiddleware: RouterMiddleware {
     package typealias Context = AppRequestContext
     

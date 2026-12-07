@@ -11,12 +11,11 @@ import Hummingbird
 import Logging
 import WardAxisCore
 
-/// Gives every request an ID, puts it in the request logger's metadata and echoes it
-/// in the `X-Request-ID` response header, error responses included.
+/// Gives every request an ID, puts it in the logger metadata and echoes it in the
+/// `X-Request-ID` response header, error responses included.
 ///
-/// An inbound `X-Request-ID` is kept for cross-proxy correlation only when it is a
-/// short token of `[A-Za-z0-9._-]`; anything else is replaced, so a client cannot
-/// write arbitrary text into the logs.
+/// An inbound `X-Request-ID` is kept only when it is a short `[A-Za-z0-9._-]` token, so a
+/// client cannot write arbitrary text into the logs.
 package struct RequestIDMiddleware: RouterMiddleware {
     package typealias Context = AppRequestContext
     
