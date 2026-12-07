@@ -24,7 +24,9 @@ import WardAxisTelemetry
 /// connection exists. ``DNSStreamFramer`` bounds each direction's buffer, a query over the
 /// size cap or one that fails ``DNSExchangeCheck`` is dropped, and a response is written
 /// back only when it answers a query still open on this flow. A framing error leaves no
-/// known message boundary, so it closes the flow. The open queries, and the verdict to
+/// known message boundary, so it closes the flow. An answer that matches an open query but
+/// does not fit its question (the answer-shape check) is final on a stream, so that query alone gets
+/// a SERVFAIL and the flow goes on. The open queries, and the verdict to
 /// close on a timeout, an idle flow or too many bad answers, are ``DNSOpenQueryTable``.
 ///
 /// `@unchecked Sendable`: `NEAppProxyTCPFlow` is not `Sendable` in Swift, but its header
@@ -42,7 +44,7 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     }
     
     /// What the answer path needs again once the resolver replies: the query to build an
-    /// NXDOMAIN for, where its answer is cached, and the policy the question was decided on.
+    /// NXDOMAIN or SERVFAIL for, where its answer is cached, and the policy the question was decided on.
     private struct OpenQuery: Sendable {
         let admitted: DNSAdmittedQuery
         let key: DNSCacheKey<DNSResolver>?
@@ -270,6 +272,24 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
         return nil
     }
     
+    /// Tells the client its query failed, through the one write gate. The resolver's answer
+    /// matched the query but did not fit the question: nothing of it is stored, forwarded or
+    /// alias-checked, and the rest of the flow goes on. Returns the ending when the flow
+    /// failed; `nil` when the reply is done.
+    private func writeServerFailure(for open: OpenQuery) async -> Ending? {
+        guard let framed = DNSStreamFramer.frame(DNSBlockedResponse.servfail(answering: open.admitted)) else {
+            reportDrop("unframeable", counter: .responsesDropped, statistics: statistics, logger: Self.logger)
+            return nil
+        }
+        do {
+            try await writeFlow(Data(framed))
+        } catch {
+            return .flowFailed
+        }
+        table.withLock { $0.noteFrame(now: .now) }
+        return nil
+    }
+    
     // MARK: - Resolver to client
     
     private func upstreamToClient(_ connection: DNSUpstreamConnection) async -> Ending {
@@ -299,6 +319,10 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                     if let ending = await write(reply) {
                         return ending
                     }
+                case .unfit(let open):
+                    if let ending = await writeServerFailure(for: open) {
+                        return ending
+                    }
                 }
             }
         }
@@ -307,20 +331,22 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     
     private enum Answer {
         case answered(OpenQuery, DNSCheckedResponse)
+        /// The resolver's answer matched this query but does not fit its question.
+        case unfit(OpenQuery)
         case rejected
         case rejectionLimit
     }
     
     /// Parses outside the lock, then matches and removes the open query inside one lock.
     private func takeAnswered(by response: [UInt8]) -> Answer {
-        let outcome: Result<(OpenQuery, DNSCheckedResponse), DNSExchangeRejection>
+        let outcome: Result<DNSOpenQueryTable<OpenQuery>.Answer, DNSExchangeRejection>
         do throws(DNSExchangeRejection) {
             let identity = try DNSExchangeCheck.responseIdentity(response)
             outcome = table.withLock { table in
                 do throws(DNSExchangeRejection) {
-                    let answered = try table.answer(identity)
+                    let answer = try table.answer(identity)
                     table.noteFrame(now: .now)
-                    return .success((answered.context, answered.response))
+                    return .success(answer)
                 } catch {
                     return .failure(error)
                 }
@@ -331,9 +357,15 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
         }
         let rejection: DNSExchangeRejection
         switch outcome {
-        case .success((let open, let checked)):
+        case .success(.answered(let open, let checked)):
             budget.release()
             return .answered(open, checked)
+        case .success(.unfit(let open)):
+            // The query is closed, so it gives its reservation back like an answered one.
+            // Not a rejection: the flow's limit counts answers that matched nothing.
+            budget.release()
+            reportDrop(DNSExchangeRejection.unexpectedAnswer.logName, counter: .responsesDropped, statistics: statistics, logger: Self.logger)
+            return .unfit(open)
         case .failure(let error):
             rejection = error
         }
