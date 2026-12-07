@@ -4,6 +4,8 @@
 
 Accepted on 2026-12-06 (NET-018, #30).
 
+Amended on 2026-12-06 (#31): the proxy now decides every CNAME target in an answer, so the alias gap below is closed. See [ADR 0035](0035-dns-answer-cache.md) D5.
+
 ## Context
 
 The DNS proxy of [ADR 0032](0032-dns-proxy-lifecycle.md) passes every query on. It enforces no policy. NET-018 must decide each query against the policy snapshot with the host matching of NET-009, and its acceptance criterion is: *given a blocked domain, when it is queried, then a blocked response is returned*. ADR 0031 and ADR 0032 D6 hand two items to this ticket: the `DNSName.labels` → `FlowHost` converter and the treatment of underscore labels.
@@ -123,7 +125,7 @@ The provider counts blocks (`DNSProxyStatistics.blocked`) and logs the fixed mes
 - The DNS proxy now enforces domain policy. Release builds save no policy document yet, so the provider runs the audit baseline and blocks nothing until a policy source ships. The routing switch still has no second confirmation (ADR 0032 D3). The ticket that first saves an enforcing policy in Release revisits that.
 - After a refused or removed policy the lifecycle starts a fresh store, so the next accepted revision may be lower than the one refused. This is the same as `FilterLifecycle` ([ADR 0028](0028-filter-policy-updates.md)).
 - Which process the audit token names for a lookup (the app, or `mDNSResponder` on its behalf) decides whether application rules can apply to lookups at all. The VM run records it. When the token names `mDNSResponder`, application rules match only rules written for it, and host rules carry domain policy.
-- An allowed name whose answer is a CNAME or DNAME to a denied name resolves: the proxy does not read answers. This is a known gap; the owner is NET-019, which parses answers for the cache.
+- An allowed name whose answer is a CNAME or DNAME to a denied name resolved, because the proxy did not read answers. NET-019 closed this gap for CNAME and DNAME: [ADR 0035](0035-dns-answer-cache.md) D5 decides every CNAME target. The TargetName of an SVCB or HTTPS record stays open.
 - `DNSPolicyLifecycle` repeats the swap logic of `FilterLifecycle` (a refused or removed policy swaps in a new store). One generic provider lifecycle in `WardAxisPolicy` is a follow-up; until then both share `ProviderPolicyLoader` and the same tests.
 - ADR 0027 F7 stays open: a host allow rule in the filter still trusts the name the process chose. Tying connection names to the proxy's answers needs answer-to-flow correlation, which is not in this ticket.
 - The proxy still trusts the resolver each app addressed (NET-021) and sees no DoH or DoT (NET-023). An app with its own resolver bypasses the block.

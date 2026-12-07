@@ -84,7 +84,7 @@ Platform-specific extensions only. Before you add code here, check whether `Sour
 
 ## `Extensions/` and `Services/`
 
-The embedded components ([ADR 0005](adr/0005-extension-shells.md)). Each one is a shell that refuses to work until its phase adds real logic. NetworkFilter (content filter, [ADR 0027](adr/0027-content-filter-provider.md)) and DNSProxy (DNS proxy with domain policy, [ADR 0032](adr/0032-dns-proxy-lifecycle.md), [ADR 0033](adr/0033-dns-domain-policy.md)) already have it.
+The embedded components ([ADR 0005](adr/0005-extension-shells.md)). Each one is a shell that refuses to work until its phase adds real logic. NetworkFilter (content filter, [ADR 0027](adr/0027-content-filter-provider.md)) and DNSProxy (DNS proxy with domain policy and an answer cache, [ADR 0032](adr/0032-dns-proxy-lifecycle.md), [ADR 0033](adr/0033-dns-domain-policy.md), [ADR 0035](adr/0035-dns-answer-cache.md)) already have it.
 
 | Folder | Target | Kind | Platforms |
 |---|---|---|---|
