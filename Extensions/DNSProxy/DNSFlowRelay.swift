@@ -29,7 +29,8 @@ extension NEAppProxyFlow {
     }
 }
 
-/// One accepted flow, relayed to the resolver it was addressed to.
+/// One accepted flow, relayed to the resolver the policy names or else the one it was
+/// addressed to.
 ///
 /// The relays hold only what needs NetworkExtension or Network: the flow and its upstream
 /// connections. The rules that bound them (caps, admission, timeouts) live in `WardAxisDNS`.

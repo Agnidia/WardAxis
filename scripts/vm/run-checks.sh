@@ -1,13 +1,13 @@
 #!/bin/bash
 # Guides the system extension and filter configuration checks in the macOS test VM
-# (docs/TEST-DEVICES.md, steps 4 to 10, with the curl and live update checks of step 8 and the DNS checks and domain policy of step 10). For each step it says what to do in the app or
+# (docs/TEST-DEVICES.md, steps 4 to 10, with the curl and live update checks of step 8 and the DNS checks, domain policy and upstream resolver of step 10). For each step it says what to do in the app or
 # System Settings, waits for Return, then checks what it can read from the shell and
 # asks about the rest. Ends with a summary; exits 1 when any step failed.
 # Runs inside the VM after install-build.sh, from the folder that holds the other
 # scripts. Changes nothing itself: every change is a step the tester takes.
 #
 # Usage: run-checks.sh [--from STEP]
-#   --from STEP   Start at step STEP (1 to 16), for example after a restart.
+#   --from STEP   Start at step STEP (1 to 17), for example after a restart.
 
 set -uo pipefail
 
@@ -52,12 +52,12 @@ confirm() {
     if [[ "$answer" == "y" ]]; then record "pass" "$2"; else record "FAIL" "$2"; fi
 }
 
-# relaunch_with_demo_policy [argument]: reopens WardAxis with a DEBUG demo policy, so nobody
-# has to type the launch argument. The default is the demo deny policy.
+# relaunch_with_demo_policy [arguments]: reopens WardAxis with a DEBUG demo policy, so nobody
+# has to type the launch arguments. The default is the demo deny policy.
 relaunch_with_demo_policy() {
     pkill -x WardAxis 2>/dev/null || true
     for _ in {1..20}; do pgrep -x WardAxis >/dev/null || break; sleep 0.5; done
-    open -a WardAxis --args "${1:--WardAxisDemoFilterPolicy}"
+    if (($#)); then open -a WardAxis --args "$@"; else open -a WardAxis --args -WardAxisDemoFilterPolicy; fi
 }
 
 # expect_curl_dropped "title": records whether the demo rule drops curl.
@@ -332,7 +332,49 @@ if step "Turn on DNS protection" "WardAxis -> DNS Protection: Turn On DNS Protec
     fi
 fi
 
-if step "Turn off DNS protection" "WardAxis -> DNS Protection: Turn Off DNS Protection. Approve the removal if macOS asks."; then
+if step "Upstream resolver" "Leave DNS protection on. The script reopens WardAxis with the demo policy that names resolver 1.1.1.1 (revision 4); open DNS Protection and do not touch the switch."; then
+    # UNROUTED is TEST-NET-1 (RFC 5737), which no host answers. A lookup sent there is
+    # answered only when the proxy hands it to the configured resolver instead (ADR 0036 D3).
+    UNROUTED="192.0.2.1"
+    if lookup_answers "@$UNROUTED" || lookup_answers +tcp "@$UNROUTED"; then
+        record "FAIL" "control: a lookup to $UNROUTED gets no answer before the resolver policy"
+    else
+        record "pass" "control: a lookup to $UNROUTED gets no answer before the resolver policy"
+    fi
+    dns_pid_before="$(dns_provider_pid)"
+    relaunch_with_demo_policy -WardAxisDemoFilterPolicy -WardAxisDemoUpstreamResolver
+    printf 'Open DNS Protection and wait until Routing reads On, then press Return.\n'
+    read -r
+    answered=false
+    for _ in {1..15}; do
+        lookup_answers "@$UNROUTED" && { answered=true; break; }
+        sleep 1
+    done
+    if $answered; then
+        record "pass" "lookup addressed to $UNROUTED is answered by the configured resolver"
+    else
+        record "FAIL" "lookup addressed to $UNROUTED is answered by the configured resolver"
+    fi
+    if lookup_answers +tcp "@$UNROUTED"; then
+        record "pass" "TCP lookup addressed to $UNROUTED is answered by the configured resolver"
+    else
+        record "FAIL" "TCP lookup addressed to $UNROUTED is answered by the configured resolver"
+    fi
+    # The rules and the resolver come from one snapshot: the denied name stays blocked.
+    if wait_for_block "@$UNROUTED" && wait_for_block +tcp "@$UNROUTED"; then
+        record "pass" "denied name still answered by the proxy under the resolver policy"
+    else
+        record "FAIL" "denied name still answered by the proxy under the resolver policy ($(summarize_reply "$(denied_reply "@$UNROUTED")"))"
+    fi
+    dns_pid_after="$(dns_provider_pid)"
+    if [[ -n "$dns_pid_before" && "$dns_pid_before" == "$dns_pid_after" ]]; then
+        record "pass" "DNS provider took up revision 4 without a restart (pid $dns_pid_after)"
+    else
+        record "FAIL" "DNS provider took up revision 4 without a restart (pid ${dns_pid_before:-none} -> ${dns_pid_after:-none})"
+    fi
+fi
+
+if step "Turn off DNS protection""WardAxis -> DNS Protection: Turn Off DNS Protection. Approve the removal if macOS asks."; then
     expect "DNS configuration removed with the extension" --component dns --extension none --filter none
     if lookup_answers; then
         record "pass" "system DNS works after removal"

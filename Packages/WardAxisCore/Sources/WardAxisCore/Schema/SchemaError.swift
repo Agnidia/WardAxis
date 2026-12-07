@@ -46,6 +46,7 @@ public struct SchemaViolation: Error, Sendable, Equatable {
         case malformedTeamIdentifier
         case malformedHost
         case malformedNetwork
+        case malformedAddress
         case outOfRange
         case tooMany
         case duplicate

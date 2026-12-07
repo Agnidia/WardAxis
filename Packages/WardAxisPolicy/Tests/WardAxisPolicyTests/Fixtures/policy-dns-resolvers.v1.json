@@ -1,0 +1,51 @@
+{
+  "schema": "wardaxis.security-policy",
+  "schemaVersion": 1,
+  "body": {
+    "identifier": "office-network",
+    "revision": 7,
+    "mode": "enforce",
+    "defaultAction": "deny",
+    "rules": [
+      {
+        "identifier": "browser-web",
+        "priority": 100,
+        "enabled": true,
+        "audit": false,
+        "action": "allow",
+        "match": {
+          "application": {
+            "signingIdentifier": "com.example.browser",
+            "teamIdentifier": "EXAMPLE001",
+            "isPlatformBinary": false
+          },
+          "destinationHosts": [
+            "example.com",
+            "*.example.org"
+          ],
+          "transport": "tcp",
+          "destinationPorts": [
+            {
+              "first": 443,
+              "last": 443
+            },
+            {
+              "first": 8000,
+              "last": 8099
+            }
+          ]
+        }
+      }
+    ],
+    "dnsResolvers": [
+      {
+        "address": "9.9.9.9",
+        "port": 53
+      },
+      {
+        "address": "2620:fe::fe",
+        "port": 53
+      }
+    ]
+  }
+}

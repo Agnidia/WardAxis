@@ -16,6 +16,9 @@ public struct PolicySnapshot: Sendable {
     public let mode: PolicyMode
     public let defaultAction: PolicyAction
     
+    /// Copied from the validated policy, so the resolver and the rules are one revision.
+    public let dnsResolvers: [DNSResolverEndpoint]?
+    
     /// Enabled rules in the ADR 0021 D1 order. The first that applies is recorded; the
     /// first not in audit that applies is enforced (ADR 0023 D5).
     let orderedRules: [PolicyRule]
@@ -32,6 +35,7 @@ public struct PolicySnapshot: Sendable {
         revision = policy.revision
         mode = policy.mode
         defaultAction = policy.defaultAction
+        dnsResolvers = policy.dnsResolvers
         orderedRules = policy.rules
             .filter(\.enabled)
             .sorted { $0.outranks($1) }

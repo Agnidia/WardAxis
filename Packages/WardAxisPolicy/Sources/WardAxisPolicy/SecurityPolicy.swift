@@ -31,12 +31,26 @@ public struct SecurityPolicy: SchemaBody {
     /// and the resolution order of ADR 0021 D1.
     public let rules: [PolicyRule]
     
-    public init(identifier: String, revision: Int64, mode: PolicyMode, defaultAction: PolicyAction, rules: [PolicyRule]) {
+    /// Upstream resolvers in preference order. An enforcing DNS proxy sends every query to the
+    /// first one and never falls back to the resolver the application addressed; later entries
+    /// are reserved for failover. An audit policy records and never changes traffic (ADR 0023),
+    /// so it applies none. Absent means the proxy keeps the resolver the application addressed.
+    public let dnsResolvers: [DNSResolverEndpoint]?
+    
+    public init(
+        identifier: String,
+        revision: Int64,
+        mode: PolicyMode,
+        defaultAction: PolicyAction,
+        rules: [PolicyRule],
+        dnsResolvers: [DNSResolverEndpoint]? = nil
+    ) {
         self.identifier = identifier
         self.revision = revision
         self.mode = mode
         self.defaultAction = defaultAction
         self.rules = rules
+        self.dnsResolvers = dnsResolvers
     }
     
     public init(from decoder: any Decoder) throws {
@@ -47,6 +61,7 @@ public struct SecurityPolicy: SchemaBody {
         mode = try container.decode(PolicyMode.self, forKey: .mode)
         defaultAction = try container.decode(PolicyAction.self, forKey: .defaultAction)
         rules = try container.decode([PolicyRule].self, forKey: .rules)
+        dnsResolvers = try container.decodeIfPresent([DNSResolverEndpoint].self, forKey: .dnsResolvers)
     }
     
     public func validate() throws(SchemaViolation) {
@@ -63,6 +78,29 @@ public struct SecurityPolicy: SchemaBody {
             // The rule identifier is the last tie-breaker of precedence, so it must be unique.
             guard seen.insert(rule.identifier).inserted else {
                 throw SchemaViolation(path: PolicyRule.identifierPath(at: path), reason: .duplicate)
+            }
+        }
+        try validateResolvers()
+    }
+    
+    /// An empty list is refused rather than read as "no resolver configured": absence is the only way to say that.
+    private func validateResolvers() throws(SchemaViolation) {
+        guard let dnsResolvers else {
+            return
+        }
+        let path = SchemaPath.member(SchemaPath.body, CodingKeys.dnsResolvers)
+        guard !dnsResolvers.isEmpty else {
+            throw SchemaViolation(path: path, reason: .missingRequired)
+        }
+        guard dnsResolvers.count <= PolicyLimits.maximumDNSResolvers else {
+            throw SchemaViolation(path: path, reason: .tooMany)
+        }
+        var seen = Set<DNSResolverEndpoint>()
+        for (index, resolver) in dnsResolvers.enumerated() {
+            let entryPath = SchemaPath.index(path, index)
+            try resolver.validate(at: entryPath)
+            guard seen.insert(resolver).inserted else {
+                throw SchemaViolation(path: entryPath, reason: .duplicate)
             }
         }
     }

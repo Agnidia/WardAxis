@@ -11,9 +11,11 @@ import NetworkExtension
 import Synchronization
 import WardAxisDNS
 import WardAxisDNSPolicy
+import WardAxisPolicy
 import WardAxisTelemetry
 
-/// Relays one TCP flow to the resolver it was addressed to, unless policy denies the name.
+/// Relays one TCP flow to the resolver the policy names or else the one it was addressed to,
+/// unless policy denies the name.
 ///
 /// Trust boundary: TB10. The stream is an untrusted, length-prefixed byte sequence. A flow not
 /// addressed to port 53 closes before any upstream connection. A query must be a standard
@@ -22,6 +24,15 @@ import WardAxisTelemetry
 /// interleave. A response is written only when it answers a query still open on this flow.
 /// A framing error closes the flow. A matched answer that does not fit its question gets
 /// SERVFAIL for that query alone (ADR 0035 D7). Open queries are ``DNSOpenQueryTable``.
+///
+/// The upstream connection opens lazily, on the first query that must be forwarded, and the
+/// flow is pinned to that query's ``DNSUpstreamChoice``. A denied name, a cached answer and a
+/// query that cannot be sent are answered or dropped with no connection, so an unreachable
+/// resolver never blocks a local answer. A policy update never moves an open flow: a query
+/// whose choice differs from the pinned one is dropped and the flow closed, so the client
+/// reconnects on the new policy. No query is ever sent to the application's resolver once
+/// the policy names another. Only the client loop creates the connection and pins the flow; it
+/// hands the connection to the resolver loop, which does not start before then.
 ///
 /// `@unchecked Sendable`: `NEAppProxyTCPFlow` is documented thread safe, so one reader loop,
 /// one writer loop and `close()` may share it.
@@ -43,6 +54,14 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
         let admitted: DNSAdmittedQuery
         let key: DNSCacheKey<DNSResolver>?
         let decision: DNSQueryDecision
+    }
+    
+    /// The one connection of the flow and the choice it was opened for, fixed by the first
+    /// forwarded query. Owned by the client loop alone.
+    private struct Pinned {
+        let choice: DNSUpstreamChoice
+        let endpoint: NWEndpoint
+        let connection: DNSUpstreamConnection
     }
     
     private static let logger = Log(category: .dns)
@@ -111,24 +130,27 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             closeFlow()
             return
         }
-        let connection = DNSUpstreamConnection(endpoint: flow.remoteFlowEndpoint, parameters: parameters)
-        guard tracker.register(connection) != nil else {
-            connection.cancel()
-            return
-        }
         do {
             try await flow.open(withLocalFlowEndpoint: nil)
-            try await withDeadline(DNSProxyLimits.exchangeTimeout) { try await connection.start() }
         } catch {
             end(counting: .upstreamFailures)
             return
         }
+        // One element at most: the connection, once the client loop has opened it. The stream
+        // ends without one when the client loop does, so the resolver loop never waits for ever.
+        let (connections, announce) = AsyncStream.makeStream(of: DNSUpstreamConnection.self, bufferingPolicy: .bufferingNewest(1))
         await withTaskGroup(of: Bool.self) { group in
             group.addTask { [self] in
-                await conclude(clientToUpstream(connection))
+                let ending = await clientToUpstream(announcing: announce)
+                announce.finish()
+                return conclude(ending)
             }
             group.addTask { [self] in
-                await conclude(upstreamToClient(connection))
+                for await connection in connections {
+                    return await conclude(upstreamToClient(connection))
+                }
+                // No query needed a resolver: there is nothing to relay back, and the flow goes on.
+                return false
             }
             group.addTask { [self] in
                 await watch()
@@ -142,6 +164,22 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             }
         }
         closeFlow()
+    }
+    
+    /// Opens and starts the one upstream connection. `nil` when the flow closed first or the
+    /// resolver did not become ready within the deadline.
+    private func connect(to endpoint: NWEndpoint) async -> DNSUpstreamConnection? {
+        let connection = DNSUpstreamConnection(endpoint: endpoint, parameters: parameters)
+        guard tracker.register(connection) != nil else {
+            connection.cancel()
+            return nil
+        }
+        do {
+            try await withDeadline(DNSProxyLimits.exchangeTimeout) { try await connection.start() }
+        } catch {
+            return nil
+        }
+        return connection
     }
     
     /// Counts how a loop ended. `true` when the flow is over.
@@ -166,9 +204,11 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     
     // MARK: - Client to resolver
     
-    private func clientToUpstream(_ connection: DNSUpstreamConnection) async -> Ending {
-        let port = flow.remoteFlowEndpoint.dnsPort
+    private func clientToUpstream(announcing announce: AsyncStream<DNSUpstreamConnection>.Continuation) async -> Ending {
+        let addressed = flow.remoteFlowEndpoint
+        let port = addressed.dnsPort
         var framer = DNSStreamFramer()
+        var pinned: Pinned?
         while !Task.isCancelled {
             let chunk: Data?
             do {
@@ -199,13 +239,29 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                     reportDrop("policyNotRunning", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
                     continue
                 }
+                let choice = decision.upstreamChoice
+                // Before `prepare`: its cache key names the resolver this query will use. A query
+                // that the policy now sends elsewhere cannot go on the open connection, and
+                // falling back to this one would bypass the policy.
+                if let pinned, !choice.canShare(pinned.choice) {
+                    reportDrop("upstreamChanged", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+                    return .finished
+                }
+                let candidate = pinned?.endpoint ?? choice.endpoint(addressed: addressed, configured: { NWEndpoint($0) })
+                // A configured resolver that cannot be used drops the query: no cache key or answer
+                // of another resolver may stand in for it. `.none` has no resolver either, and its
+                // decision blocks, so `prepare` answers it and the forward case below is not reached.
+                if candidate == nil, choice != .none {
+                    reportDrop("upstreamUnusable", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+                    continue
+                }
                 // Only this loop adds entries, so a `true` that the other loop has since answered costs an extra
                 // bypass, and a `false` can never hide a query that is open.
                 let identityIsOpen = table.withLock { $0.isOpen(admitted.identity) }
                 let key: DNSCacheKey<DNSResolver>?
                 switch answers.prepare(
                     admitted,
-                    resolver: flow.resolver(flow.remoteFlowEndpoint),
+                    resolver: flow.resolver(candidate ?? addressed),
                     transport: .stream,
                     decision: decision,
                     identityIsOpen: identityIsOpen
@@ -225,6 +281,23 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                 guard let framed = DNSStreamFramer.frame(frame) else {
                     reportDrop("unframeable", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
                     continue
+                }
+                guard let endpoint = candidate else {
+                    reportDrop("upstreamUnusable", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+                    continue
+                }
+                let connection: DNSUpstreamConnection
+                if let pinned {
+                    connection = pinned.connection
+                } else {
+                    // The first forwarded query pins the flow, before it takes budget or a table entry,
+                    // so a resolver that never answers holds nothing but this flow.
+                    guard let fresh = await connect(to: endpoint) else {
+                        return tracker.isClosed ? .finished : .flowFailed
+                    }
+                    pinned = Pinned(choice: choice, endpoint: endpoint, connection: fresh)
+                    announce.yield(fresh)
+                    connection = fresh
                 }
                 guard budget.reserve() else {
                     reportDrop("overGlobalBudget", counter: .queriesDropped, statistics: statistics, logger: Self.logger)

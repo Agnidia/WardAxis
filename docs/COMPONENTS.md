@@ -22,7 +22,7 @@ Terms:
 |---|---|---|---|---|
 | WardAxis (app) | App | macOS, iOS, tvOS | User, App Sandbox | Works. On macOS it manages two extensions |
 | NetworkFilter | System extension, `filter-data` | macOS | Root, App Sandbox | Works: decides every new socket flow ([ADR 0027](adr/0027-content-filter-provider.md)) |
-| DNSProxy | System extension, `dns-proxy` | macOS | Root, App Sandbox | Works: checks every DNS query against the policy ([ADR 0032](adr/0032-dns-proxy-lifecycle.md), [ADR 0033](adr/0033-dns-domain-policy.md)) |
+| DNSProxy | System extension, `dns-proxy` | macOS | Root, App Sandbox | Works: checks every DNS query against the policy and sends it to the resolver the policy configures ([ADR 0032](adr/0032-dns-proxy-lifecycle.md), [ADR 0033](adr/0033-dns-domain-policy.md), [ADR 0036](adr/0036-upstream-resolver-configuration.md)) |
 | TransparentProxy | System extension, `app-proxy` | macOS | Root | Shell: refuses to start |
 | URLFilter | ExtensionKit | macOS, iOS | System | Shell: refuses to start |
 | PacketTunnel | App extension | iOS, tvOS | System | Shell: refuses to start |
@@ -96,6 +96,7 @@ Rules that both tabs share:
 |---|---|
 | Release | None. Both providers run on the audit baseline |
 | DEBUG with `-WardAxisDemoFilterPolicy` | `DemoFilterPolicy`, revision 3: drops the flows of `/usr/bin/curl` and answers `blocked.wardaxis.test` with NXDOMAIN |
+| DEBUG with `-WardAxisDemoFilterPolicy -WardAxisDemoUpstreamResolver` | The same policy at revision 4 with `dnsResolvers` `1.1.1.1:53`: the DNS proxy sends every query there ([ADR 0036](adr/0036-upstream-resolver-configuration.md)) |
 | DEBUG with `-WardAxisDemoRefusedFilterPolicy` | A document of schema version 999. The providers refuse it: the filter drops every flow, the DNS proxy blocks every query |
 
 The same document goes into both configurations. The server configuration feed does not deliver a policy to the providers yet.
@@ -518,7 +519,7 @@ No bundle accepts incoming connections. The macOS App Group is `<team>.com.agnid
 | Whether DNSProxy can read its own `NEDNSProxyManager` and receives `NEDNSProxyConfigurationDidChange` is not yet verified on the VM | If the read does not work, every query on the Mac is blocked, Release builds included. The DNS step of `scripts/vm/run-checks.sh` checks it | NET-018, VM check |
 | Whose audit token a DNS flow carries: the app's or `mDNSResponder`'s | An application rule for DNS may not apply as expected | VM check |
 | The proxy reads no answers: a CNAME or DNAME to a denied name resolves | The filter still decides the connection by address | NET-019 |
-| An app with its own resolver (DoH, DoT, a hard-coded server) bypasses the proxy | Domain policy does not apply to it | NET-021, NET-023 |
+| Without a configured upstream ([ADR 0036](adr/0036-upstream-resolver-configuration.md)), the proxy trusts the answers of the resolver each app addressed; DoH and DoT bypass the proxy either way | Domain policy does not apply to it | NET-023 |
 | A host allow in the filter trusts the name the process chose ([ADR 0027](adr/0027-content-filter-provider.md) F7) | A hostile process can connect to any address under an allowed name | Open |
 | The DNS caps are shared by every process | One process can exhaust them and deny DNS to the others | Open: per-process caps |
 | Audit verdicts do not reach the app | Visible in the unified log only | Future work |

@@ -14,15 +14,16 @@ import WardAxisFilter
 import WardAxisPolicy
 import WardAxisTelemetry
 
-/// A DNS proxy that enforces the domain policy: each query goes to the resolver it was
-/// addressed to, unless the policy denies its name (ADR 0033).
+/// A DNS proxy that enforces the domain policy: each query goes to the resolver the policy
+/// names, or else the one it was addressed to, unless the policy denies its name (ADR 0033).
 ///
 /// Trust boundary: TB10, every DNS query on the Mac. A message that does not parse, or a
 /// response that does not answer its query, is dropped. A denied query is answered with
-/// NXDOMAIN and never leaves the Mac. The provider chooses no upstream and keeps resolver
-/// answers in memory only, bounded and cleared at stop (ADR 0035). Fail closed: a flow that
-/// is neither UDP nor TCP, or one over the cap, is closed here, because `false` would hand it
-/// back to the system. An unreadable or refused configuration denies every query.
+/// NXDOMAIN and never leaves the Mac. A configured resolver is never replaced by the
+/// addressed one, and the provider keeps resolver answers in memory only, bounded and cleared
+/// at stop (ADR 0035). Fail closed: a flow that is neither UDP nor TCP, or one over the cap,
+/// is closed here, because `false` would hand it back to the system. An unreadable or refused
+/// configuration denies every query.
 ///
 /// The policy follows the saved configuration, or the audit baseline when none is saved
 /// (ADR 0033 D6). Logs carry counters and fixed reason names only, never a name or address.

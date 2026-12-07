@@ -23,6 +23,20 @@ private func curlPolicy(_ mode: PolicyMode, revision: Int64 = 2) -> SecurityPoli
     SecurityPolicy(identifier: "test-app-deny", revision: revision, mode: mode, defaultAction: .allow, rules: [denyCurl])
 }
 
+private func resolverPolicy(_ resolvers: [DNSResolverEndpoint]?, revision: Int64 = 2) -> SecurityPolicy {
+    SecurityPolicy(
+        identifier: "test-app-deny",
+        revision: revision,
+        mode: .enforce,
+        defaultAction: .allow,
+        rules: [denyCurl],
+        dnsResolvers: resolvers
+    )
+}
+
+private let cloudflare = DNSResolverEndpoint(address: "1.1.1.1", port: 53)
+private let quad9 = DNSResolverEndpoint(address: "9.9.9.9", port: 53)
+
 private func saved(_ value: Any) -> ProviderPolicyDocument {
     ProviderPolicyDocument(providerConfiguration: [ProviderPolicyConfiguration.policyKey: value])
 }
@@ -192,5 +206,139 @@ struct ProviderPolicyLoaderTests {
         
         #expect(ProviderPolicyLoader.update(.absent, into: store) == .unchanged)
         #expect(ProviderPolicyLoader.update(.absent, into: PolicySnapshotStore()) == .resetToBaseline)
+    }
+    
+    // MARK: - Upstream resolvers (ADR 0036 D1)
+    
+    @Test
+    func `A load puts the resolvers of the saved policy into the current snapshot`() throws {
+        let store = PolicySnapshotStore()
+        
+        let outcome = try ProviderPolicyLoader.load(saved(encoding: resolverPolicy([cloudflare, quad9])), into: store)
+        
+        #expect(outcome == .saved(identifier: "test-app-deny", revision: 2))
+        #expect(store.current?.dnsResolvers == [cloudflare, quad9])
+    }
+    
+    @Test
+    func `A saved policy without resolvers and the baseline name none`() throws {
+        let plain = PolicySnapshotStore()
+        let baseline = PolicySnapshotStore()
+        
+        try ProviderPolicyLoader.load(saved(encoding: resolverPolicy(nil)), into: plain)
+        ProviderPolicyLoader.load(.absent, into: baseline)
+        
+        #expect(plain.current?.dnsResolvers == nil)
+        #expect(baseline.current?.dnsResolvers == nil)
+    }
+    
+    @Test
+    func `An update with a higher revision changes the resolver together with the revision`() throws {
+        let store = PolicySnapshotStore()
+        try ProviderPolicyLoader.load(saved(encoding: resolverPolicy([cloudflare], revision: 2)), into: store)
+        
+        let outcome = try ProviderPolicyLoader.update(saved(encoding: resolverPolicy([quad9], revision: 3)), into: store)
+        
+        #expect(outcome == .saved(identifier: "test-app-deny", revision: 3))
+        #expect(store.current?.dnsResolvers == [quad9])
+        #expect(store.current?.revision == 3)
+    }
+    
+    @Test
+    func `An update can add and remove the resolvers`() throws {
+        let store = PolicySnapshotStore()
+        try ProviderPolicyLoader.load(saved(encoding: resolverPolicy(nil, revision: 2)), into: store)
+        
+        let added = try ProviderPolicyLoader.update(saved(encoding: resolverPolicy([cloudflare], revision: 3)), into: store)
+        #expect(added == .saved(identifier: "test-app-deny", revision: 3))
+        #expect(store.current?.dnsResolvers == [cloudflare])
+        
+        let removed = try ProviderPolicyLoader.update(saved(encoding: resolverPolicy(nil, revision: 4)), into: store)
+        #expect(removed == .saved(identifier: "test-app-deny", revision: 4))
+        #expect(store.current?.dnsResolvers == nil)
+    }
+    
+    @Test
+    func `The same revision with another resolver is unchanged and keeps the old resolver`() throws {
+        let store = PolicySnapshotStore()
+        try ProviderPolicyLoader.load(saved(encoding: resolverPolicy([cloudflare])), into: store)
+        
+        let outcome = try ProviderPolicyLoader.update(saved(encoding: resolverPolicy([quad9])), into: store)
+        
+        #expect(outcome == .unchanged)
+        #expect(store.current?.dnsResolvers == [cloudflare])
+    }
+    
+    @Test
+    func `A lower revision is refused as a replay and keeps the old resolver`() throws {
+        let store = PolicySnapshotStore()
+        try ProviderPolicyLoader.load(saved(encoding: resolverPolicy([cloudflare], revision: 5)), into: store)
+        
+        let outcome = try ProviderPolicyLoader.update(saved(encoding: resolverPolicy([quad9], revision: 4)), into: store)
+        
+        #expect(outcome == .replayRefused(activeRevision: 5, offeredRevision: 4))
+        #expect(store.current?.dnsResolvers == [cloudflare])
+    }
+    
+    @Test
+    func `A load that meets a store with a newer snapshot keeps its resolver`() throws {
+        let store = PolicySnapshotStore()
+        try store.publish(resolverPolicy([cloudflare], revision: 7))
+        
+        let outcome = try ProviderPolicyLoader.load(saved(encoding: resolverPolicy([quad9], revision: 3)), into: store)
+        
+        #expect(outcome == .unchanged(.stale(activeRevision: 7, offeredRevision: 3)))
+        #expect(store.current?.dnsResolvers == [cloudflare])
+    }
+    
+    @Test
+    func `A snapshot taken before an update keeps its own resolver`() throws {
+        let store = PolicySnapshotStore()
+        try ProviderPolicyLoader.load(saved(encoding: resolverPolicy([cloudflare], revision: 2)), into: store)
+        let before = try #require(store.current)
+        
+        let outcome = try ProviderPolicyLoader.update(saved(encoding: resolverPolicy([quad9], revision: 3)), into: store)
+        
+        #expect(outcome == .saved(identifier: "test-app-deny", revision: 3))
+        #expect(before.dnsResolvers == [cloudflare])
+        #expect(store.current?.dnsResolvers == [quad9])
+    }
+    
+    @Test(arguments: [
+        "{\"address\":\"resolver.example.com\",\"port\":53}",
+        "{\"address\":\"0.0.0.0\",\"port\":53}",
+        "{\"address\":\"1.1.1.1\",\"port\":0}",
+        "{\"address\":\"::ffff:1.2.3.4\",\"port\":53}"
+    ])
+    func `An update with a refused resolver is refused whole, whatever its revision`(entry: String) throws {
+        let store = PolicySnapshotStore()
+        try ProviderPolicyLoader.load(saved(encoding: resolverPolicy([cloudflare], revision: 2)), into: store)
+        let json = try #require(String(data: SchemaCodec.encode(resolverPolicy([cloudflare], revision: 9)), encoding: .utf8))
+        let tampered = json.replacingOccurrences(of: "{\"address\":\"1.1.1.1\",\"port\":53}", with: entry)
+        try #require(tampered != json)
+        
+        let outcome = ProviderPolicyLoader.update(saved(Data(tampered.utf8)), into: store)
+        
+        guard case .refused(.invalid(.invalid)) = outcome else {
+            Issue.record("Expected a refused document, got \(outcome)")
+            return
+        }
+        // A store keeps its snapshot; the caller replaces it with an empty one, which denies every flow.
+        #expect(store.current?.dnsResolvers == [cloudflare])
+        #expect(store.current?.revision == 2)
+    }
+    
+    @Test
+    func `A load with a refused resolver publishes nothing, so no resolver and no allow path`() throws {
+        let store = PolicySnapshotStore()
+        let json = try #require(String(data: SchemaCodec.encode(resolverPolicy([cloudflare])), encoding: .utf8))
+        let tampered = json.replacingOccurrences(of: "\"dnsResolvers\":[{\"address\":\"1.1.1.1\",\"port\":53}]", with: "\"dnsResolvers\":[]")
+        try #require(tampered != json)
+        
+        let outcome = ProviderPolicyLoader.load(saved(Data(tampered.utf8)), into: store)
+        
+        #expect(outcome == .refused(.invalid(.invalid(.invalid(SchemaViolation(path: "$.body.dnsResolvers", reason: .missingRequired))))))
+        #expect(store.current == nil)
+        #expect(store.decide(PolicyFlow()).appliedAction == .deny)
     }
 }

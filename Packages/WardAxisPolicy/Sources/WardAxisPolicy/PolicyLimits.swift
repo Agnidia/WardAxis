@@ -18,6 +18,10 @@ public enum PolicyLimits {
     
     public static let maximumPortRangesPerRule = 32
     
+    /// Upstream resolvers one policy may list. Only the first is used until failover exists,
+    /// so a longer list adds no behavior.
+    public static let maximumDNSResolvers = 4
+    
     /// A reported host name above this many UTF-8 bytes is refused before
     /// IDNA mapping, so a hostile name cannot buy unbounded work per flow
     /// (ADR 0017 D1). Four times the 253-byte DNS limit leaves room for

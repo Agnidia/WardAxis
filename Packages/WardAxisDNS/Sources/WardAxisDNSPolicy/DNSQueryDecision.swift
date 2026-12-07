@@ -30,6 +30,19 @@ public struct DNSQueryDecision: Sendable {
         current = isCurrent
     }
     
+    /// Where this query may go, from the snapshot that decided it, so the rules and the resolver
+    /// are one revision. An audit policy records and never changes traffic (ADR 0023), so the
+    /// resolver of one is not applied.
+    public var upstreamChoice: DNSUpstreamChoice {
+        guard let snapshot else {
+            return .none
+        }
+        guard snapshot.mode != .audit, let resolver = snapshot.dnsResolvers?.first else {
+            return .addressed
+        }
+        return .configured(resolver)
+    }
+    
     /// `false` once the lifecycle that made this decision has replaced its decider or stopped.
     public var isCurrent: Bool {
         current()

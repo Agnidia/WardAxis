@@ -8,6 +8,8 @@ Amended on 2026-11-27 (NET-010, #16): D4 also refuses an IPv6 network inside `::
 
 Amended on 2026-11-28 (NET-012, #18): D3 puts a deny over an allow before the identifier and defines specificity. See [D3](#d3-resolution-order-t2) and [ADR 0021](0021-priority-rule-resolution.md).
 
+Amended on 2026-12-07 (NET-021, #33): D2 adds the optional `dnsResolvers` list. See [D2](#d2-the-fields-of-a-policy-t1-t4-t5) and [ADR 0036](0036-upstream-resolver-configuration.md).
+
 Amended on 2026-11-28 (NET-014, #20): D2 adds the required rule field `audit`. See [D2](#d2-the-fields-of-a-policy-t1-t4-t5) and [ADR 0023](0023-audit-only-mode.md) D4.
 
 ## Context
@@ -37,7 +39,7 @@ Trust boundary: TB4 (device and management server) today. TB2 and TB10 use the s
 
 ### D1: `WardAxisPolicy` owns the policy models (T6)
 
-`Packages/WardAxisPolicy` holds `SecurityPolicy`, `PolicyMode`, `PolicyRule`, `PolicyMatch`, `PortRange`, `PolicyLimits` and `PolicySourceProtocol`. `FixturePolicySource` is in the `WardAxisPolicyTestSupport` product, for tests and previews only.
+`Packages/WardAxisPolicy` holds `SecurityPolicy`, `PolicyMode`, `PolicyRule`, `PolicyMatch`, `PortRange`, `DNSResolverEndpoint`, `PolicyLimits` and `PolicySourceProtocol`. `FixturePolicySource` is in the `WardAxisPolicyTestSupport` product, for tests and previews only.
 
 `WardAxisCore` keeps the parts that other schemas share: the envelope, `SchemaCodec`, `SchemaError`, `SchemaPath`, `FieldRules`, `ApplicationMatcher`, `TransportProtocol`, `PolicyAction` and `PolicyReference`. Events report a `PolicyAction` and a `PolicyReference`, so they stay in core.
 
@@ -60,6 +62,7 @@ Trust boundary: TB4 (device and management server) today. TB2 and TB10 use the s
 | `match.destinationNetworks` | Canonical CIDR (D4), 1 to 64, no duplicates |
 | `match.transport` | `tcp` or `udp` |
 | `match.destinationPorts` | Inclusive `{first, last}` ranges in `1...65535` with `first <= last`, 1 to 32, no duplicates |
+| `dnsResolvers` | Optional. 1 to 4 `{address, port}` entries in preference order, canonical IP literals, no duplicates; absent means the DNS proxy keeps the resolver the app addressed ([ADR 0036](0036-upstream-resolver-configuration.md) D2) |
 
 A list that is present must not be empty. Leaving a criterion out is the only way to say "any", so an empty list never widens a rule. A `match` with only `transport` or only ports is allowed: "deny all UDP" is a valid rule.
 

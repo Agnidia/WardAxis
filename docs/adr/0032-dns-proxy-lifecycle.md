@@ -8,6 +8,8 @@ Amended on 2026-12-06 (#30): the provider decides each query against the policy 
 
 Amended on 2026-12-06 (#31): the provider keeps allowed answers in a bounded in-memory cache, and the consent text says so. See [ADR 0035](0035-dns-answer-cache.md).
 
+Amended on 2026-12-07 (#33): a policy can name the upstream resolver, which then replaces the one the app addressed in D5, and the consent text says so. See [ADR 0036](0036-upstream-resolver-configuration.md).
+
 Amended on 2026-12-07 (#32): an A or AAAA answer must also fit its question; over TCP one that does not fit gets SERVFAIL. See [ADR 0035](0035-dns-answer-cache.md) D7.
 
 ## Context
@@ -67,7 +69,7 @@ The DNS proxy gets its own macOS-only tab (`AppCoordinator.Tab.dnsProxy`), not a
 
 ### D5: The provider is a fail-closed pass-through (T4, T5, T6, T7, T8)
 
-`startProxy` succeeds. Each query goes to the resolver the app addressed, over a new `NWConnection`. `flow.setMetadata(on:)` keeps the traffic attributed to the app.
+`startProxy` succeeds. Each query goes to the resolver the app addressed, or to the one the policy names ([ADR 0036](0036-upstream-resolver-configuration.md)), over a new `NWConnection`. `flow.setMetadata(on:)` keeps the traffic attributed to the app.
 
 | Rule | Value |
 |---|---|
@@ -99,7 +101,7 @@ The sandbox blocks outbound sockets, so DNSProxy gets `com.apple.security.networ
 |---|---|
 | Domain policy and the `labels` → `FlowHost` converter | NET-018, done in [ADR 0033](0033-dns-domain-policy.md) |
 | TTL cache | NET-019, done in [ADR 0035](0035-dns-answer-cache.md) |
-| A chosen upstream resolver instead of the one the app addressed | NET-021 |
+| A chosen upstream resolver instead of the one the app addressed | NET-021, [ADR 0036](0036-upstream-resolver-configuration.md) |
 | Retry and per-resolver timeout | NET-022 |
 | DoH and DoT | NET-023 |
 | Per-process caps | Open; today one process can fill the shared caps (see THREAT-MODEL known gaps) |
@@ -117,7 +119,7 @@ The sandbox blocks outbound sockets, so DNSProxy gets `com.apple.security.networ
 
 - DNSProxy links `WardAxisDNS` and `WardAxisTelemetry`. `docs/PROJECT-STRUCTURE.md` lists it.
 - The VM check (`scripts/vm/run-checks.sh`) gets a DNS step: activate, approve, turn on, a lookup succeeds while the provider runs, turn off removes both.
-- Until NET-021, the proxy trusts the resolver each app chose. THREAT-MODEL lists this as a known gap. Domain policy is in [ADR 0033](0033-dns-domain-policy.md).
+- Without a configured resolver, the proxy trusts the resolver each app chose. A policy can name the upstream instead ([ADR 0036](0036-upstream-resolver-configuration.md)). Domain policy is in [ADR 0033](0033-dns-domain-policy.md).
 - `PRIVACY.md` and the consent text described a pass-through. NET-018 updated both when blocking started.
 
 ## Validation

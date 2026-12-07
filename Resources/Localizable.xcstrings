@@ -976,13 +976,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WardAxis sees the domain names that apps on this Mac look up, and it passes each one on to the DNS server the app chose. It blocks the lookups that your policy denies. To answer repeated lookups faster, it keeps the answers in memory for up to an hour, never writes them to disk, and clears them when it stops. macOS asks you to allow the WardAxis DNS extension in System Settings. You can turn it off here at any time."
+            "value" : "WardAxis sees the domain names that apps on this Mac look up, and it passes each one on to the DNS server your policy names or, if it names none, to the one the app chose. It blocks the lookups that your policy denies. To answer repeated lookups faster, it keeps the answers in memory for up to an hour, never writes them to disk, and clears them when it stops. macOS asks you to allow the WardAxis DNS extension in System Settings. You can turn it off here at any time."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WardAxis бачить доменні імена, які шукають програми на цьому Mac, і передає кожне з них DNS-серверу, який обрала програма. Він блокує запити, які забороняє ваша політика. Щоб швидше відповідати на повторні запити, він тримає відповіді в пам’яті до години, ніколи не записує їх на диск і очищає їх, коли зупиняється. macOS попросить дозволити розширення DNS від WardAxis у Системних параметрах. Ви можете вимкнути його тут будь-коли."
+            "value" : "WardAxis бачить доменні імена, які шукають програми на цьому Mac, і передає кожне з них DNS-серверу, який задає ваша політика, а якщо вона його не задає, то серверу, який обрала програма. Він блокує запити, які забороняє ваша політика. Щоб швидше відповідати на повторні запити, він тримає відповіді в пам’яті до години, ніколи не записує їх на диск і очищає їх, коли зупиняється. macOS попросить дозволити розширення DNS від WardAxis у Системних параметрах. Ви можете вимкнути його тут будь-коли."
           }
         }
       }
