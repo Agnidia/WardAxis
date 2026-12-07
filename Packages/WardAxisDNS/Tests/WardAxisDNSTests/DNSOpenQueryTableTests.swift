@@ -21,8 +21,8 @@ private func response(id: UInt16, label: String = "example") throws -> DNSRespon
 struct DNSOpenQueryTableTests {
     private let start = ContinuousClock.now
     
-    private func table(inFlightLimit: Int = 32) -> DNSOpenQueryTable {
-        DNSOpenQueryTable(now: start, inFlightLimit: inFlightLimit)
+    private func table(inFlightLimit: Int = 32) -> DNSOpenQueryTable<Void> {
+        DNSOpenQueryTable<Void>(now: start, inFlightLimit: inFlightLimit)
     }
     
     // MARK: Cap and matching
@@ -31,16 +31,16 @@ struct DNSOpenQueryTableTests {
     func `The per-flow cap refuses the query over it`() throws {
         var table = table(inFlightLimit: 2)
         
-        #expect(try table.open(identity(id: 1), now: start))
-        #expect(try table.open(identity(id: 2), now: start))
-        #expect(try !table.open(identity(id: 3), now: start))
+        #expect(try table.open(identity(id: 1), context: (), now: start))
+        #expect(try table.open(identity(id: 2), context: (), now: start))
+        #expect(try !table.open(identity(id: 3), context: (), now: start))
         #expect(table.count == 2)
     }
     
     @Test
     func `An answer removes its query and a second answer for it is rejected`() throws {
         var table = table()
-        _ = try table.open(identity(id: 7), now: start)
+        _ = try table.open(identity(id: 7), context: (), now: start)
         
         try table.answer(response(id: 7))
         #expect(table.count == 0)
@@ -52,7 +52,7 @@ struct DNSOpenQueryTableTests {
     @Test
     func `A response with a known ID and another question is rejected and leaves the query open`() throws {
         var table = table()
-        _ = try table.open(identity(id: 7), now: start)
+        _ = try table.open(identity(id: 7), context: (), now: start)
         
         #expect(throws: DNSExchangeRejection.questionMismatch) {
             try table.answer(response(id: 7, label: "other"))
@@ -63,11 +63,92 @@ struct DNSOpenQueryTableTests {
     @Test
     func `removeAll returns how many queries were open`() throws {
         var table = table()
-        _ = try table.open(identity(id: 1), now: start)
-        _ = try table.open(identity(id: 2), now: start)
+        _ = try table.open(identity(id: 1), context: (), now: start)
+        _ = try table.open(identity(id: 2), context: (), now: start)
         
         #expect(table.removeAll() == 2)
         #expect(table.removeAll() == 0)
+    }
+    
+    // MARK: Context (ADR 0035 D1)
+    
+    @Test
+    func `An answer returns the context its query was opened with, whatever the order of the answers`() throws {
+        var table = DNSOpenQueryTable<String>(now: start)
+        for (id, label) in [(UInt16(1), "one"), (2, "two"), (3, "three")] {
+            #expect(try table.open(identity(id: id, label: label), context: "context-\(label)", now: start))
+        }
+        
+        #expect(try table.answer(response(id: 3, label: "three")).context == "context-three")
+        #expect(try table.answer(response(id: 1, label: "one")).context == "context-one")
+        #expect(table.count == 1)
+        #expect(try table.answer(response(id: 2, label: "two")).context == "context-two")
+        #expect(table.count == 0)
+    }
+    
+    @Test
+    func `A reused ID returns the context of the query whose question matches`() throws {
+        var table = DNSOpenQueryTable<String>(now: start)
+        _ = try table.open(identity(id: 7, label: "first"), context: "context-first", now: start)
+        _ = try table.open(identity(id: 7, label: "second"), context: "context-second", now: start)
+        
+        #expect(try table.answer(response(id: 7, label: "second")).context == "context-second")
+        #expect(try table.answer(response(id: 7, label: "first")).context == "context-first")
+    }
+    
+    @Test
+    func `A refused response gives no context and leaves the context for the real answer`() throws {
+        var table = DNSOpenQueryTable<String>(now: start)
+        _ = try table.open(identity(id: 7), context: "context-seven", now: start)
+        
+        #expect(throws: DNSExchangeRejection.questionMismatch) {
+            try table.answer(response(id: 7, label: "evil"))
+        }
+        #expect(throws: DNSExchangeRejection.idMismatch) {
+            try table.answer(response(id: 8))
+        }
+        
+        #expect(try table.answer(response(id: 7)).context == "context-seven")
+        #expect(throws: DNSExchangeRejection.idMismatch) {
+            try table.answer(response(id: 7))
+        }
+    }
+    
+    @Test
+    func `The context is the admitted query and its identity, as the relay keeps it`() throws {
+        var table = DNSOpenQueryTable<DNSAdmittedQuery>(now: start)
+        let wire = DNSWireBuilder.header(id: 9, flags: 0x0100, qd: 1) + DNSWireBuilder.question(DNSWireBuilder.name(["example", "com"]), type: .a)
+        let admitted = try DNSExchangeCheck.query(wire)
+        _ = table.open(admitted.identity, context: admitted, now: start)
+        
+        let context = try table.answer(response(id: 9)).context
+        
+        #expect(context == admitted)
+        #expect(context.identity.id == 9)
+    }
+    
+    @Test
+    func `An answer carries the checked response, with the bytes and the parse the identity held`() throws {
+        var table = DNSOpenQueryTable<String>(now: start)
+        _ = try table.open(identity(id: 4), context: "four", now: start)
+        let identity = try response(id: 4)
+        
+        let answered = try table.answer(identity)
+        
+        #expect(answered.response.message == identity.message)
+        #expect(try DNSMessage(wire: answered.response.wire) == answered.response.message)
+    }
+    
+    @Test
+    func `A query is open by its ID and question, whatever its context`() throws {
+        var table = DNSOpenQueryTable<String>(now: start)
+        _ = try table.open(identity(id: 7), context: "first", now: start)
+        
+        #expect(try table.isOpen(identity(id: 7)))
+        #expect(try !table.isOpen(identity(id: 8)))
+        #expect(try !table.isOpen(identity(id: 7, label: "other")))
+        try table.answer(response(id: 7))
+        #expect(try !table.isOpen(identity(id: 7)))
     }
     
     // MARK: Verdicts
@@ -80,8 +161,8 @@ struct DNSOpenQueryTableTests {
     @Test
     func `The oldest query times out after 5 seconds`() throws {
         var table = table()
-        _ = try table.open(identity(id: 1), now: start)
-        _ = try table.open(identity(id: 2), now: start + .seconds(3))
+        _ = try table.open(identity(id: 1), context: (), now: start)
+        _ = try table.open(identity(id: 2), context: (), now: start + .seconds(3))
         
         #expect(table.verdict(now: start + .seconds(4)) == .keepOpen)
         #expect(table.verdict(now: start + .seconds(5)) == .queryTimedOut)
@@ -90,7 +171,7 @@ struct DNSOpenQueryTableTests {
     @Test
     func `A timed-out query wins over an idle flow`() throws {
         var table = table()
-        _ = try table.open(identity(id: 1), now: start)
+        _ = try table.open(identity(id: 1), context: (), now: start)
         
         #expect(table.verdict(now: start + .seconds(600)) == .queryTimedOut)
     }
@@ -98,7 +179,7 @@ struct DNSOpenQueryTableTests {
     @Test
     func `An answered table with no traffic is idle after 30 seconds`() throws {
         var table = table()
-        _ = try table.open(identity(id: 1), now: start)
+        _ = try table.open(identity(id: 1), context: (), now: start)
         try table.answer(response(id: 1))
         table.noteFrame(now: start + .seconds(1))
         
@@ -117,7 +198,7 @@ struct DNSOpenQueryTableTests {
     
     @Test
     func `Only a complete message advances the idle clock`() {
-        var table = table()
+        let table = table()
         
         // The relay calls noteFrame per frame, never per chunk, so a trickle of partial
         // chunks leaves lastActivity at its start and the flow goes idle on schedule.
@@ -127,7 +208,7 @@ struct DNSOpenQueryTableTests {
     @Test
     func `A finished client with every query answered ends the flow at once`() throws {
         var table = table()
-        _ = try table.open(identity(id: 1), now: start)
+        _ = try table.open(identity(id: 1), context: (), now: start)
         table.noteClientFinished()
         
         #expect(table.verdict(now: start + .seconds(1)) == .keepOpen)
@@ -139,7 +220,7 @@ struct DNSOpenQueryTableTests {
     @Test
     func `A finished client does not end the flow while a query is open`() throws {
         var table = table()
-        _ = try table.open(identity(id: 1), now: start)
+        _ = try table.open(identity(id: 1), context: (), now: start)
         table.noteClientFinished()
         
         #expect(table.verdict(now: start + .seconds(2)) == .keepOpen)
@@ -150,7 +231,7 @@ struct DNSOpenQueryTableTests {
     @Test
     func `Eight rejected responses end the flow`() throws {
         var table = table()
-        _ = try table.open(identity(id: 1), now: start)
+        _ = try table.open(identity(id: 1), context: (), now: start)
         
         for _ in 1...8 {
             _ = try? table.answer(response(id: 99))
@@ -162,7 +243,7 @@ struct DNSOpenQueryTableTests {
     @Test
     func `Seven rejected responses leave the flow open`() throws {
         var table = table()
-        _ = try table.open(identity(id: 1), now: start)
+        _ = try table.open(identity(id: 1), context: (), now: start)
         for _ in 0..<7 {
             _ = try? table.answer(response(id: 99))
         }
@@ -183,7 +264,7 @@ struct DNSOpenQueryTableTests {
     @Test
     func `The rejection limit wins over every other verdict`() throws {
         var table = table()
-        _ = try table.open(identity(id: 1), now: start)
+        _ = try table.open(identity(id: 1), context: (), now: start)
         for _ in 0..<8 {
             table.noteRejection()
         }

@@ -89,9 +89,23 @@ public final class DNSPolicyLifecycle: Sendable {
         }
     }
     
+    /// The policy for one query from `application`, or `nil` when the provider is not
+    /// running; the caller drops the query. Build it once per query and decide the
+    /// question and the answer's aliases on it.
+    public func decision(for application: FlowApplication) -> DNSQueryDecision? {
+        guard let decider = active.withLock({ $0 }) else {
+            return nil
+        }
+        // Current while this decider is the one in force: a refused or reset policy installs
+        // another, and a stop installs none.
+        return DNSQueryDecision(decider: decider, application: application) { [self] in
+            active.withLock { $0 === decider }
+        }
+    }
+    
     /// `nil` when the provider is not running; the caller drops the query.
     public func decide(_ query: DNSMessage, application: FlowApplication) -> DNSQueryVerdict? {
-        active.withLock { $0 }?.decide(query, application: application)
+        decision(for: application)?.decide(query)
     }
     
     /// Call with `control` held, after `decider` holds its policy: queries switch to it at once.

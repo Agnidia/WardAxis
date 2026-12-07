@@ -475,6 +475,75 @@ struct DNSPolicyLifecycleTests {
         #expect(try verdict(of: lifecycle, otherName, application: .unknown)?.isBlock == true)
     }
     
+    // MARK: - Aliases (ADR 0035 D5)
+    
+    private let aliasedAnswer = Result { try answerMessage(["app", "example"], cnames: [["blocked", "wardaxis", "test"]], addresses: 1) }
+    
+    @Test
+    func `A decision is nil before start and after stop, so the caller drops the query`() throws {
+        let lifecycle = lifecycle()
+        #expect(lifecycle.decision(for: .unknown) == nil)
+        
+        try lifecycle.start(configuration(enforcing(denying: "blocked.wardaxis.test")))
+        #expect(lifecycle.decision(for: .unknown) != nil)
+        lifecycle.stop()
+        #expect(lifecycle.decision(for: .unknown) == nil)
+    }
+    
+    @Test
+    func `A policy update applies to the aliases of the next answer at once`() throws {
+        let lifecycle = lifecycle()
+        let answer = try aliasedAnswer.get()
+        try lifecycle.start(configuration(enforcing(denying: "other.wardaxis.test", revision: 2)))
+        #expect(try #require(lifecycle.decision(for: .unknown)).decide(answer: answer) == .forward)
+        
+        try lifecycle.update(configuration(enforcing(denying: "blocked.wardaxis.test", revision: 3)))
+        
+        #expect(try #require(lifecycle.decision(for: .unknown)).decide(answer: answer).blockedVerdict != nil)
+    }
+    
+    @Test(arguments: RefusedConfiguration.allCases)
+    func `A refused document blocks the aliases of every answer`(refused: RefusedConfiguration) throws {
+        let lifecycle = lifecycle()
+        lifecycle.start(refused.configuration)
+        
+        let decision = try #require(lifecycle.decision(for: .unknown))
+        #expect(try decision.decide(answer: aliasedAnswer.get()).blockedVerdict != nil)
+    }
+    
+    @Test
+    func `A decision keeps the decider it was made on when the policy is swapped under it`() throws {
+        let lifecycle = lifecycle()
+        let answer = try answerMessage(["app", "example"], cnames: [["edge", "example", "com"]])
+        try lifecycle.start(configuration(enforcing(denying: "blocked.wardaxis.test")))
+        let before = try #require(lifecycle.decision(for: .unknown))
+        #expect(before.decide(answer: answer) == .forward)
+        
+        lifecycle.update(configuration("not data"))
+        
+        #expect(before.decide(answer: answer) == .forward)
+        #expect(try before.decide(query(otherName)).isForward)
+        let after = try #require(lifecycle.decision(for: .unknown))
+        #expect(after.decide(answer: answer).blockedVerdict != nil)
+        #expect(try after.decide(query(otherName)).isBlock)
+    }
+    
+    @Test
+    func `The application of a decision is the one it was made for`() throws {
+        let denyCurl = rule(.deny, match: PolicyMatch(application: curlMatcher), identifier: "deny-curl")
+        let lifecycle = lifecycle()
+        try lifecycle.start(configuration(policy([denyCurl])))
+        let answer = try aliasedAnswer.get()
+        
+        let curl = try #require(lifecycle.decision(for: curlApplication))
+        let safari = try #require(lifecycle.decision(for: safariApplication))
+        
+        #expect(try curl.decide(query(otherName)).isBlock)
+        #expect(curl.decide(answer: answer).blockedVerdict != nil)
+        #expect(try safari.decide(query(otherName)).isForward)
+        #expect(safari.decide(answer: answer) == .forward)
+    }
+    
     // MARK: - Concurrency
     
     @Test

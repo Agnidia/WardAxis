@@ -63,6 +63,42 @@ func denyHost(_ pattern: String, identifier: String = "deny-host") -> PolicyRule
     rule(.deny, match: PolicyMatch(destinationHosts: [pattern]), identifier: identifier)
 }
 
+/// A response to a query for `labels` that follows `cnames` hop by hop and ends in `addresses`
+/// A records, as a resolver sends it. Every name is written out, so the bytes are easy to read.
+func answerWire(_ labels: [String], cnames: [[String]], addresses: Int = 0) -> [UInt8] {
+    func name(_ labels: [String]) -> [UInt8] {
+        labels.flatMap { [UInt8($0.utf8.count)] + Array($0.utf8) } + [0]
+    }
+    func record(_ owner: [String], type: UInt8, rdata: [UInt8]) -> [UInt8] {
+        name(owner) + [0, type, 0, 1, 0, 0, 0, 60, UInt8(rdata.count >> 8), UInt8(rdata.count & 0xFF)] + rdata
+    }
+    let count = UInt16(cnames.count + addresses)
+    var wire: [UInt8] = [0x12, 0x34, 0x81, 0x80, 0, 1, UInt8(count >> 8), UInt8(count & 0xFF), 0, 0, 0, 0]
+    wire += name(labels) + [0, 1, 0, 1]
+    var owner = labels
+    for target in cnames {
+        wire += record(owner, type: 5, rdata: name(target))
+        owner = target
+    }
+    for _ in 0..<addresses {
+        wire += record(owner, type: 1, rdata: [192, 0, 2, 1])
+    }
+    return wire
+}
+
+func answerMessage(_ labels: [String], cnames: [[String]], addresses: Int = 0) throws -> DNSMessage {
+    try DNSMessage(wire: answerWire(labels, cnames: cnames, addresses: addresses))
+}
+
+extension DNSAnswerVerdict {
+    var blockedVerdict: PolicyVerdict? {
+        if case .block(.policy(let verdict)) = self {
+            return verdict
+        }
+        return nil
+    }
+}
+
 extension DNSQueryVerdict {
     var isBlock: Bool {
         if case .block = self {
@@ -374,6 +410,222 @@ struct DNSQueryDeciderTests {
         
         #expect(decider.auditBuffer === buffer)
         #expect(buffer.drain().verdicts.count == 1)
+    }
+    
+    // MARK: - Aliases (ADR 0035 D5, C6)
+    
+    @Test
+    func `An allowed name whose answer is a CNAME to a denied name is blocked`() throws {
+        let decider = try decider(policy([denyHost("blocked.wardaxis.test")]))
+        let answer = try answerMessage(["allowed", "example"], cnames: [["blocked", "wardaxis", "test"]], addresses: 1)
+        
+        #expect(try decider.decide(query(["allowed", "example"]), application: .unknown).isForward)
+        let blocked = try #require(decider.decide(answer: answer, application: .unknown).blockedVerdict)
+        
+        #expect(blocked.decision.ruleIdentifier == "deny-host")
+        #expect(blocked.appliedAction == .deny)
+    }
+    
+    @Test(arguments: [["BLOCKED", "WardAxis", "TEST"], ["blocked", "wardaxis", "test"], ["bLoCkEd", "WARDAXIS", "test"]])
+    func `A CNAME target that differs only by case from a denied name is blocked`(target: [String]) throws {
+        let decider = try decider(policy([denyHost("blocked.wardaxis.test")]))
+        
+        #expect(try decider.decide(answer: answerMessage(["allowed", "example"], cnames: [target]), application: .unknown).blockedVerdict != nil)
+    }
+    
+    @Test
+    func `A chain of allowed aliases is forwarded`() throws {
+        let decider = try decider(policy([denyHost("blocked.wardaxis.test")]))
+        let chain = [["www", "example", "com"], ["edge", "cdn", "test"], ["node", "cdn", "test"]]
+        
+        #expect(try decider.decide(answer: answerMessage(["app", "example"], cnames: chain, addresses: 2), application: .unknown) == .forward)
+    }
+    
+    @Test
+    func `A denied name in the middle of a chain blocks the whole answer`() throws {
+        let decider = try decider(policy([denyHost("blocked.wardaxis.test")]))
+        let chain = [["www", "example", "com"], ["blocked", "wardaxis", "test"], ["node", "cdn", "test"]]
+        
+        let verdict = try decider.decide(answer: answerMessage(["app", "example"], cnames: chain, addresses: 1), application: .unknown)
+        
+        #expect(verdict.blockedVerdict?.decision.ruleIdentifier == "deny-host")
+    }
+    
+    @Test
+    func `The first denied alias decides, not a later one`() throws {
+        let rules = [denyHost("first.wardaxis.test", identifier: "deny-first"), denyHost("second.wardaxis.test", identifier: "deny-second")]
+        let decider = try decider(policy(rules))
+        let chain = [["ok", "example"], ["first", "wardaxis", "test"], ["second", "wardaxis", "test"]]
+        
+        let verdict = try decider.decide(answer: answerMessage(["app", "example"], cnames: chain), application: .unknown)
+        
+        #expect(verdict.blockedVerdict?.decision.ruleIdentifier == "deny-first")
+    }
+    
+    @Test
+    func `A wildcard rule on the target blocks every name below the apex but not the apex`() throws {
+        let decider = try decider(policy([denyHost("*.tracker.test")]))
+        
+        #expect(try decider.decide(answer: answerMessage(["app", "example"], cnames: [["cdn", "tracker", "test"]]), application: .unknown).blockedVerdict != nil)
+        #expect(try decider.decide(answer: answerMessage(["app", "example"], cnames: [["a", "b", "tracker", "test"]]), application: .unknown).blockedVerdict != nil)
+        #expect(try decider.decide(answer: answerMessage(["app", "example"], cnames: [["tracker", "test"]]), application: .unknown) == .forward)
+        #expect(try decider.decide(answer: answerMessage(["app", "example"], cnames: [["cdn", "xtracker", "test"]]), application: .unknown) == .forward)
+    }
+    
+    @Test
+    func `An answer without a CNAME decides no name, so even a deny-by-default policy forwards it`() throws {
+        let decider = try decider(policy([], defaultAction: .deny))
+        
+        #expect(try decider.decide(query(["example", "com"]), application: .unknown).isBlock)
+        #expect(try decider.decide(answer: answerMessage(["example", "com"], cnames: [], addresses: 3), application: .unknown) == .forward)
+        #expect(try decider.decide(answer: answerMessage(["example", "com"], cnames: []), application: .unknown) == .forward)
+    }
+    
+    @Test
+    func `A decider with no published policy blocks an answer that holds an alias`() throws {
+        let decider = DNSQueryDecider()
+        
+        #expect(try decider.decide(answer: answerMessage(["example", "com"], cnames: [["edge", "example", "com"]]), application: .unknown).blockedVerdict != nil)
+    }
+    
+    @Test
+    func `An answer with 16 CNAME records is forwarded and one with 17 is blocked`() throws {
+        let decider = try decider(policy([denyHost("blocked.wardaxis.test")]))
+        let targets = (0..<17).map { ["hop\($0)", "example"] }
+        
+        #expect(DNSProxyLimits.maximumAliases == 16)
+        #expect(try decider.decide(answer: answerMessage(["app", "example"], cnames: Array(targets.prefix(16)), addresses: 1), application: .unknown) == .forward)
+        
+        #expect(try decider.decide(answer: answerMessage(["app", "example"], cnames: targets), application: .unknown) == .block(.aliasLimit))
+    }
+    
+    @Test
+    func `Only CNAME records count toward the alias limit`() throws {
+        let decider = try decider(policy([]))
+        let targets = (0..<16).map { ["hop\($0)", "example"] }
+        
+        #expect(try decider.decide(answer: answerMessage(["app", "example"], cnames: targets, addresses: 40), application: .unknown) == .forward)
+    }
+    
+    @Test
+    func `Under an audit policy 17 CNAME records still block and record nothing`() throws {
+        let decider = try decider(policy([denyHost("*.watched.test")], mode: .audit))
+        let targets = (0..<17).map { ["hop\($0)", "watched", "test"] }
+        
+        #expect(try decider.decide(answer: answerMessage(["app", "example"], cnames: targets), application: .unknown) == .block(.aliasLimit))
+        #expect(decider.auditBuffer.drain().verdicts.isEmpty)
+        
+        #expect(try decider.decide(answer: answerMessage(["app", "example"], cnames: Array(targets.prefix(16))), application: .unknown) == .forward)
+        #expect(decider.auditBuffer.drain().verdicts.count == 16)
+    }
+    
+    @Test
+    func `The alias limit leaves no audit record, because it is not a rule decision`() throws {
+        let decider = try decider(policy([denyHost("blocked.wardaxis.test")]))
+        let targets = (0..<17).map { ["hop\($0)", "example"] }
+        
+        _ = try decider.decide(answer: answerMessage(["app", "example"], cnames: targets), application: .unknown)
+        
+        #expect(decider.auditBuffer.drain().verdicts.isEmpty)
+    }
+    
+    @Test
+    func `Under an app rule, an unknown application blocks the alias and a known one is decided on its own identity`() throws {
+        let denyCurl = rule(.deny, match: PolicyMatch(application: curlMatcher), identifier: "deny-curl")
+        let decider = try decider(policy([denyCurl]))
+        let answer = try answerMessage(["app", "example"], cnames: [["edge", "example", "com"]])
+        
+        let unknown = decider.decide(answer: answer, application: .unknown)
+        
+        #expect(unknown.blockedVerdict?.decision.ruleIdentifier == "deny-curl")
+        #expect(decider.decide(answer: answer, application: curlApplication).blockedVerdict?.decision.ruleIdentifier == "deny-curl")
+        #expect(decider.decide(answer: answer, application: safariApplication) == .forward)
+    }
+    
+    @Test
+    func `An allow rule for an application does not carry over to an unknown one at the alias`() throws {
+        let allowCurl = rule(.allow, match: PolicyMatch(application: curlMatcher), identifier: "allow-curl")
+        let decider = try decider(policy([allowCurl], defaultAction: .deny))
+        let answer = try answerMessage(["app", "example"], cnames: [["edge", "example", "com"]])
+        
+        #expect(decider.decide(answer: answer, application: curlApplication) == .forward)
+        #expect(decider.decide(answer: answer, application: .unknown).blockedVerdict != nil)
+        #expect(decider.decide(answer: answer, application: safariApplication).blockedVerdict != nil)
+    }
+    
+    // MARK: - Aliases in audit mode (ADR 0023, ADR 0035 D5)
+    
+    @Test
+    func `An audit policy forwards the answer and records one verdict per alias, and none for the question`() throws {
+        let decider = try decider(policy([denyHost("*.watched.test")], mode: .audit))
+        let chain = [["a", "watched", "test"], ["b", "watched", "test"]]
+        let answer = try answerMessage(["q", "watched", "test"], cnames: chain, addresses: 1)
+        
+        #expect(decider.decide(answer: answer, application: .unknown) == .forward)
+        
+        let drain = decider.auditBuffer.drain()
+        #expect(drain.verdicts.count == 2)
+        #expect(drain.verdicts.allSatisfy { $0.isAuditOnly })
+        #expect(drain.dropped == 0)
+    }
+    
+    @Test
+    func `An answer to a denied question with no alias records nothing in audit mode`() throws {
+        let decider = try decider(policy([denyHost("*.watched.test")], mode: .audit))
+        
+        #expect(try decider.decide(answer: answerMessage(["q", "watched", "test"], cnames: [], addresses: 1), application: .unknown) == .forward)
+        
+        #expect(decider.auditBuffer.drain().verdicts.isEmpty)
+    }
+    
+    @Test
+    func `The question and its alias are each recorded once when both are decided`() throws {
+        let decider = try decider(policy([denyHost("*.watched.test")], mode: .audit))
+        let question = try query(["q", "watched", "test"])
+        let answer = try answerMessage(["q", "watched", "test"], cnames: [["a", "watched", "test"]])
+        
+        #expect(decider.decide(question, application: .unknown).isForward)
+        #expect(decider.decide(answer: answer, application: .unknown) == .forward)
+        
+        #expect(decider.auditBuffer.drain().verdicts.count == 2)
+    }
+    
+    @Test
+    func `An audit rule on an alias forwards and records while an enforced rule on another blocks`() throws {
+        let auditing = rule(.deny, match: PolicyMatch(destinationHosts: ["watched.wardaxis.test"]), identifier: "watch", audit: true)
+        let decider = try decider(policy([auditing, denyHost("blocked.wardaxis.test")]))
+        
+        let watched = try answerMessage(["app", "example"], cnames: [["watched", "wardaxis", "test"]])
+        let blocked = try answerMessage(["app", "example"], cnames: [["blocked", "wardaxis", "test"]])
+        
+        #expect(decider.decide(answer: watched, application: .unknown) == .forward)
+        #expect(decider.decide(answer: blocked, application: .unknown).blockedVerdict?.decision.ruleIdentifier == "deny-host")
+        #expect(decider.auditBuffer.drain().verdicts.map(\.decision.ruleIdentifier) == ["watch"])
+    }
+    
+    // MARK: - decide(name:)
+    
+    private static let namesDecided: [[String]] = [
+        ["blocked", "wardaxis", "test"],
+        ["BLOCKED", "WardAxis", "TEST"],
+        ["example", "com"],
+        ["a.b", "example"],
+        ["ünïcode", "example"],
+        ["_x", "blocked", "wardaxis", "test"],
+        ["1", "2", "3", "4"],
+        ["ads", "example"]
+    ]
+    
+    @Test(arguments: namesDecided)
+    func `Deciding a name gives the verdict of deciding a query for it, for every application`(labels: [String]) throws {
+        let denyCurlHost = rule(.deny, match: PolicyMatch(application: curlMatcher, destinationHosts: ["example.com"]), identifier: "deny-curl-example")
+        let decider = try decider(policy([denyHost("blocked.wardaxis.test"), denyHost("ads.example", identifier: "deny-ads"), denyCurlHost, denyHost("*.blocked.wardaxis.test", identifier: "deny-wild")]))
+        let question = try query(labels)
+        let name = try #require(question.question?.name)
+        
+        for application in [FlowApplication.unknown, curlApplication, safariApplication] {
+            #expect(decider.decide(name: name, application: application) == decider.decide(question, application: application))
+        }
     }
     
     // MARK: - No policy

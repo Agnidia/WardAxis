@@ -192,6 +192,18 @@ struct PolicySnapshotTests {
         #expect(store.decide(exampleFlow).decision == PolicyDecision(action: .deny, reason: .ruleMatched, ruleIdentifier: "block"))
     }
     
+    @Test
+    func `A decision on a held snapshot ignores a newer publish, and nil is the no-snapshot deny`() throws {
+        let store = try publishedStore()
+        let held = try #require(store.current)
+        try store.publish(policy(revision: 2, rules: [.fixture(.deny, match: exampleHost, identifier: "block")]))
+        
+        #expect(store.decide(exampleFlow, on: held).decision == PolicyDecision(action: .allow, reason: .ruleMatched, ruleIdentifier: "r1"))
+        #expect(store.decide(exampleFlow, on: held).revision == 1)
+        #expect(store.decide(exampleFlow).revision == 2)
+        #expect(store.decide(exampleFlow, on: nil).decision == PolicyDecision(action: .deny, reason: .noActivePolicy, ruleIdentifier: nil))
+    }
+    
     static let revisionCount: Int64 = 64
     
     /// Each revision carries its number in every field, so a torn snapshot would mix two numbers.

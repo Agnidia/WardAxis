@@ -192,6 +192,54 @@ struct DNSExchangeCheckTests {
         try DNSExchangeCheck.response(response(flags: 0x8380), to: asked)
     }
     
+    // MARK: The parse the check was made on (ADR 0035 D1)
+    
+    private func answered(id: UInt16 = 0x1234, labels: [String] = ["example", "com"]) -> [UInt8] {
+        Wire.header(id: id, flags: responseFlags, qd: 1, an: 1)
+            + Wire.question(Wire.name(labels), type: .a)
+            + Wire.record(Wire.pointer(12), type: .a, ttl: 300, rdata: Wire.Sample.ipv4Address)
+    }
+    
+    @Test
+    func `An accepted response returns the message it parsed, answers included`() throws {
+        let asked = try identity(of: query())
+        let wire = answered()
+        
+        let checked = try DNSExchangeCheck.response(wire, to: asked)
+        let message = checked.message
+        
+        #expect(checked.wire == wire)
+        #expect(try message == DNSMessage(wire: wire))
+        #expect(message.header.id == asked.id)
+        #expect(message.question == asked.question)
+        #expect(message.answers.map(\.ttl) == [300])
+        #expect(message.answers.first?.data == .a(Wire.Sample.ipv4Value))
+    }
+    
+    @Test
+    func `A refused response returns no message`() throws {
+        let asked = try identity(of: query())
+        
+        #expect(throws: DNSExchangeRejection.idMismatch) {
+            try DNSExchangeCheck.response(answered(id: 0x4321), to: asked)
+        }
+        #expect(throws: DNSExchangeRejection.questionMismatch) {
+            try DNSExchangeCheck.response(answered(labels: ["evil", "example", "com"]), to: asked)
+        }
+    }
+    
+    @Test
+    func `A response identity carries the message its ID and question were read from`() throws {
+        let wire = answered(id: 0x0042, labels: ["eXaMpLe", "com"])
+        
+        let identity = try DNSExchangeCheck.responseIdentity(wire)
+        
+        #expect(try identity.message == DNSMessage(wire: wire))
+        #expect(identity.id == identity.message.header.id)
+        #expect(identity.question == identity.message.question)
+        #expect(identity.message.answers.count == 1)
+    }
+    
     // MARK: Pipelined queries
     
     private func pipeline() throws -> [DNSQueryIdentity] {
