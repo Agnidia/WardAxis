@@ -41,23 +41,33 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
         case flowFailed
     }
     
+    /// What the answer path needs again once the resolver replies: the query to build an
+    /// NXDOMAIN for, where its answer is cached, and the policy the question was decided on.
+    private struct OpenQuery: Sendable {
+        let admitted: DNSAdmittedQuery
+        let key: DNSCacheKey<DNSResolver>?
+        let decision: DNSQueryDecision
+    }
+    
     private static let logger = Log(category: .dns)
     
     private let flow: NEAppProxyTCPFlow
     private let parameters: NWParameters
     private let statistics: DNSProxyStatistics
     private let budget: DNSExchangeBudget
+    private let answers: DNSResolverAnswers
     private let policy: DNSPolicyGate
     /// The process the system attributes the flow to; `nil` is an unknown application.
     private let auditToken: Data?
     private let tracker = DNSFlowTracker<DNSUpstreamConnection>()
-    private let table = Mutex(DNSOpenQueryTable(now: .now))
+    private let table = Mutex(DNSOpenQueryTable<OpenQuery>(now: .now))
     private let writeGate = DNSSerialGate()
     
-    init(flow: NEAppProxyTCPFlow, statistics: DNSProxyStatistics, budget: DNSExchangeBudget, policy: DNSPolicyGate) {
+    init(flow: NEAppProxyTCPFlow, statistics: DNSProxyStatistics, budget: DNSExchangeBudget, answers: DNSResolverAnswers, policy: DNSPolicyGate) {
         self.flow = flow
         self.statistics = statistics
         self.budget = budget
+        self.answers = answers
         self.policy = policy
         auditToken = flow.metaData.sourceAppAuditToken
         // The flow's metadata attributes the upstream traffic to the app that asked.
@@ -189,15 +199,32 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                     reportDrop(error.logName, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
                     continue
                 }
-                guard let verdict = policy.decide(admitted.message, auditToken: auditToken) else {
+                guard let decision = policy.decision(auditToken: auditToken) else {
                     reportDrop("policyNotRunning", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
                     continue
                 }
-                if case .block = verdict {
-                    if let ending = await answerBlocked(admitted) {
+                // Only this loop adds entries, so a `true` that the other loop has since answered costs an extra
+                // bypass, and a `false` can never hide a query that is open.
+                let identityIsOpen = table.withLock { $0.isOpen(admitted.identity) }
+                let key: DNSCacheKey<DNSResolver>?
+                switch answers.prepare(
+                    admitted,
+                    resolver: flow.resolver(flow.remoteFlowEndpoint),
+                    transport: .stream,
+                    decision: decision,
+                    identityIsOpen: identityIsOpen
+                ) {
+                case .reply(let reply):
+                    // Answered here, so it takes no budget and opens no table entry.
+                    if let ending = await write(reply) {
                         return ending
                     }
                     continue
+                case .forward(let missKey, let rejection):
+                    if let rejection {
+                        reportDrop(rejection.logName, counter: .responsesDropped, statistics: statistics, logger: Self.logger)
+                    }
+                    key = missKey
                 }
                 guard let framed = DNSStreamFramer.frame(frame) else {
                     reportDrop("unframeable", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
@@ -209,7 +236,7 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                 }
                 let opened = table.withLock { table in
                     table.noteFrame(now: .now)
-                    return table.open(admitted.identity, now: .now)
+                    return table.open(admitted.identity, context: OpenQuery(admitted: admitted, key: key, decision: decision), now: .now)
                 }
                 guard opened else {
                     budget.release()
@@ -225,19 +252,20 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
         return .finished
     }
     
-    /// Answers a denied query itself. Takes no budget and opens no table entry, as nothing
-    /// is in flight. Returns the ending when the flow failed; `nil` when the query is done.
-    private func answerBlocked(_ query: DNSAdmittedQuery) async -> Ending? {
-        guard let framed = DNSStreamFramer.frame(DNSBlockedResponse.nxdomain(answering: query)) else {
-            reportDrop("unanswerable", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+    /// One reply to the client, through the one write gate. Returns the ending when the flow
+    /// failed; `nil` when the reply is done.
+    private func write(_ reply: DNSAnswerReply) async -> Ending? {
+        guard let framed = DNSStreamFramer.frame(reply.wire) else {
+            reportDrop("unframeable", counter: .responsesDropped, statistics: statistics, logger: Self.logger)
             return nil
         }
+        reportStored(reply.outcome, statistics: statistics)
         do {
             try await writeFlow(Data(framed))
         } catch {
             return .flowFailed
         }
-        reportBlock(statistics: statistics, logger: Self.logger)
+        reportServed(reply.outcome, statistics: statistics, logger: Self.logger)
         table.withLock { $0.noteFrame(now: .now) }
         return nil
     }
@@ -266,18 +294,11 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                     return .overCap
                 case .rejected:
                     continue
-                case .answered:
-                    break
-                }
-                guard let framed = DNSStreamFramer.frame(frame) else {
-                    reportDrop("unframeable", counter: .responsesDropped, statistics: statistics, logger: Self.logger)
-                    continue
-                }
-                do {
-                    try await writeFlow(Data(framed))
-                    statistics.count(.answered)
-                } catch {
-                    return .flowFailed
+                case .answered(let open, let checked):
+                    let reply = answers.complete(checked, key: open.key, query: open.admitted, decision: open.decision)
+                    if let ending = await write(reply) {
+                        return ending
+                    }
                 }
             }
         }
@@ -285,32 +306,36 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     }
     
     private enum Answer {
-        case answered
+        case answered(OpenQuery, DNSCheckedResponse)
         case rejected
         case rejectionLimit
     }
     
     /// Parses outside the lock, then matches and removes the open query inside one lock.
     private func takeAnswered(by response: [UInt8]) -> Answer {
-        let rejection: DNSExchangeRejection?
+        let outcome: Result<(OpenQuery, DNSCheckedResponse), DNSExchangeRejection>
         do throws(DNSExchangeRejection) {
             let identity = try DNSExchangeCheck.responseIdentity(response)
-            rejection = table.withLock { table -> DNSExchangeRejection? in
+            outcome = table.withLock { table in
                 do throws(DNSExchangeRejection) {
-                    try table.answer(identity)
+                    let answered = try table.answer(identity)
                     table.noteFrame(now: .now)
-                    return nil
+                    return .success((answered.context, answered.response))
                 } catch {
-                    return error
+                    return .failure(error)
                 }
             }
         } catch {
             table.withLock { $0.noteRejection() }
-            rejection = error
+            outcome = .failure(error)
         }
-        guard let rejection else {
+        let rejection: DNSExchangeRejection
+        switch outcome {
+        case .success((let open, let checked)):
             budget.release()
-            return .answered
+            return .answered(open, checked)
+        case .failure(let error):
+            rejection = error
         }
         reportDrop(rejection.logName, counter: .responsesDropped, statistics: statistics, logger: Self.logger)
         let verdict = table.withLock { $0.verdict(now: .now) }

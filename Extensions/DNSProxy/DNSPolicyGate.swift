@@ -22,8 +22,9 @@ struct DNSPolicyGate: Sendable {
     let lifecycle: DNSPolicyLifecycle
     let identities: AuditTokenIdentityResolver
     
-    /// `nil` when the provider is not running; the caller drops the query.
-    func decide(_ query: DNSMessage, auditToken: Data?) -> DNSQueryVerdict? {
-        lifecycle.decide(query, application: identities.application(auditToken: auditToken))
+    /// The policy for one query, with the sending application resolved once. `nil` when the
+    /// provider is not running; the caller drops the query.
+    func decision(auditToken: Data?) -> DNSQueryDecision? {
+        lifecycle.decision(for: identities.application(auditToken: auditToken))
     }
 }
