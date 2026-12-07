@@ -30,6 +30,15 @@ public struct DNSOpenQueryTable<Context: Sendable>: Sendable {
         case idle
     }
     
+    /// What a response did to the open queries.
+    public enum Answer: Sendable {
+        /// The response answers the query it matched, which is now closed.
+        case answered(Context, DNSCheckedResponse)
+        /// The query matched and is closed, but the answers do not fit. A stream can't be
+        /// spoofed off-path, so that query fails alone; not counted as a rejection.
+        case unfit(Context)
+    }
+    
     private struct Entry {
         let identity: DNSQueryIdentity
         let context: Context
@@ -76,23 +85,28 @@ public struct DNSOpenQueryTable<Context: Sendable>: Sendable {
         entries.contains { $0.identity == identity }
     }
     
-    /// Removes the open query `response` answers and returns the context it was opened
-    /// with, and the response as checked against that query. A response that answers none
-    /// counts as a rejection and throws why.
+    /// Removes the open query `response` answers and returns its context, with the checked
+    /// response or as ``Answer/unfit(_:)``. A response that matches no open query counts as
+    /// a rejection and throws why. The shape check is bounded, so it may run under a lock.
     @discardableResult
-    public mutating func answer(_ response: DNSResponseIdentity) throws(DNSExchangeRejection) -> (context: Context, response: DNSCheckedResponse) {
+    public mutating func answer(_ response: DNSResponseIdentity) throws(DNSExchangeRejection) -> Answer {
         let index: Int
         do throws(DNSExchangeRejection) {
-            index = try response.match(among: entries.map(\.identity))
+            index = try response.matchQuestion(among: entries.map(\.identity))
         } catch {
             rejected += 1
             throw error
         }
         let entry = entries.remove(at: index)
-        return (entry.context, DNSCheckedResponse(wire: response.wire, message: response.message))
+        do throws(DNSExchangeRejection) {
+            try DNSAnswerShape.validate(response.message)
+        } catch {
+            return .unfit(entry.context)
+        }
+        return .answered(entry.context, DNSCheckedResponse(wire: response.wire, message: response.message))
     }
     
-    /// Counts an answer that never reached ``answer(_:)`` because it did not parse.
+    /// Counts a frame that never reached ``answer(_:)``: it did not parse or was no response.
     public mutating func noteRejection() {
         rejected += 1
     }

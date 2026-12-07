@@ -4,6 +4,8 @@
 
 Accepted on 2026-12-06 (NET-019, #31).
 
+Amended on 2026-12-07 (#32): an A or AAAA answer must fit its question, and a TCP answer that does not fit gets SERVFAIL. See [D7](#d7-the-answer-section-of-an-a-or-aaaa-answer-fits-its-question-c10).
+
 ## Context
 
 The DNS proxy of [ADR 0032](0032-dns-proxy-lifecycle.md) sends every allowed query upstream, and [ADR 0033](0033-dns-domain-policy.md) decides policy on the question only. NET-019 adds a bounded answer cache. Its acceptance criterion is: *given a cached answer, when its TTL expires, then the next query goes upstream*. ADR 0033 names NET-019 as the owner of one known gap: an allowed name whose answer is a CNAME to a denied name still resolves. The cache must parse answers anyway, so this ADR closes that gap too.
@@ -31,6 +33,7 @@ Trust boundary: TB10 (network flows and NE providers). See [THREAT-MODEL.md](../
 | C7: A client-bound answer reaches another client | An answer that carries a DNS cookie or an ECS scope for app A is served to app B |
 | C8: A side channel between apps | App B times its own lookup of a name and learns that app A looked it up a moment ago |
 | C9: A cached answer breaks the client's checks | The cached question has a different case than a DNS 0x20 query, or the cached answer is larger than the client's UDP buffer |
+| C10: The answer does not fit the question | An answer with the right ID and question carries A records for an AAAA query, or an address for an owner outside the CNAME chain; the client uses it, and the cache serves it under the AAAA key |
 
 ## Decision
 
@@ -96,6 +99,29 @@ The clock is `ContinuousClock`: it is monotonic and advances during sleep, so ne
 
 The cache is shared across applications and keyed by resolver. On macOS, `mDNSResponder` already keeps one system-wide cache in front of the proxy, so a per-app partition would hide little that the system does not already show, and it would cost hit rate. The timing side channel C8 is an accepted risk in [THREAT-MODEL.md](../THREAT-MODEL.md#known-gaps).
 
+### D7: The answer section of an A or AAAA answer fits its question (C10)
+
+NET-020 (#32) asks that an AAAA query get its IPv6 answer. The relays need no family-specific path: `NWConnection` reaches an IPv4 or an IPv6 resolver alike, the parser holds A as 4 bytes and AAAA as 16 ([ADR 0031](0031-dns-wire-parsing.md)), and the cache key carries the type (D2). What was missing is a check that the answer holds what was asked.
+
+For a question of type A or AAAA, the exchange check builds the chain: the question name, then the target of each CNAME record whose owner is already in it, to a fixpoint. Names compare case-folded. Each answer record must then have the question's class and be one of these:
+
+- The asked type, with its owner in the chain.
+- A CNAME, with its owner in the chain.
+- A DNAME whose owner is the same as, or an ancestor of, a chain name, on label boundaries (RFC 6672). A DNAME at the root never qualifies: it would rewrite every name.
+- An RRSIG whose owner is in the chain or is an accepted DNAME owner.
+
+Any other record, or more than 16 DNAME records (`DNSProxyLimits.maximumAliases`), rejects the whole answer as `DNSExchangeRejection.unexpectedAnswer`. The authority and additional sections are not checked: the cache never looks up by their owners (C1). The RCODE is not checked, so NXDOMAIN and NODATA pass. Other question types are unchanged.
+
+The work is bounded. The chain build is linear in the answer count. The DNAME walk hashes a suffix of a chain name only when its length equals that of a DNAME owner, and at most 16 DNAMEs are allowed, so a crafted answer cannot make the check cost much more than the parse.
+
+The check runs in `DNSResponseIdentity.match(among:)`, after the ID and the question match, so a spoofed datagram is still counted as `idMismatch` or `questionMismatch`. One rule covers every path:
+
+| Path | An answer that matches but does not fit |
+|---|---|
+| UDP exchange | Dropped and counted as `responsesDropped`, like a spoofed answer. The exchange keeps waiting for the real answer, up to 8 rejections, so one spoofed datagram cannot deny the lookup |
+| TCP stream | Final, because a TCP answer cannot be spoofed off-path. The open query is removed, its budget released, and the client gets `DNSBlockedResponse.servfail(answering:)` (RCODE 2, no EDE). It does not count toward the flow's rejection limit, so the other pipelined queries go on |
+| Cache hit | The self-check runs the same rule, so a stored entry is checked again on every hit. Only answers that fit are stored |
+
 ## Alternatives considered
 
 - **A cache per application.** It closes C8. But `mDNSResponder` already shares answers across apps, the hit rate drops, and a flow without an audit token would get no cache. Rejected (cost without a real gain).
@@ -104,6 +130,10 @@ The cache is shared across applications and keyed by resolver. On macOS, `mDNSRe
 - **Wall-clock expiry (`Date`).** It is simpler to read in logs. But a clock change extends or shortens every entry. Rejected (C4).
 - **Cache negative answers (RFC 2308).** It saves upstream exchanges for repeated NXDOMAIN. But it needs SOA MINIMUM parsing from opaque RDATA and its own bounds. Deferred.
 - **Check aliases only on fresh answers, and store only allowed ones.** It is one check fewer per hit. But the cache is shared, and the check depends on the app and the policy in force. Rejected (C5, C6).
+- **Strip the records that do not fit, and forward the rest.** The client gets an answer sooner. But stripping re-encodes the message, and opaque RDATA can hold compression pointers. Rejected (C9).
+- **Answer SERVFAIL at once on a UDP answer that does not fit.** The client learns at once that the lookup failed. But one spoofed datagram would then deny a lookup that the real answer, still on its way, would serve. Rejected for UDP (C10); TCP does it, because its answer cannot be spoofed off-path.
+- **Check the answer before the ID match.** It needs no candidate query. But a spoofed datagram would then be counted as the resolver's fault, and it would pay the full check. Rejected.
+- **Apply D7 to every question type.** It closes C10 for MX, SRV and the rest. But each type has its own legitimate extras, which need their own tests. Deferred.
 - **Serve stale answers when the resolver fails (RFC 8767).** It gives better availability. But the acceptance criterion says an expired answer goes upstream. Rejected.
 
 ## Consequences
@@ -114,7 +144,8 @@ The cache is shared across applications and keyed by resolver. On macOS, `mDNSRe
 - `WardAxisPolicy` gains `PolicySnapshotStore.decide(_:on:)`, which decides on a snapshot the caller holds and still reports audit-only verdicts.
 - `DNSExchangeCheck.response(_:to:)` returns the parsed message, `DNSResponseIdentity` carries it, and `DNSOpenQueryTable` keeps each query's cache key and admitted query: one parse per response serves the match, the cache and the alias check.
 - The stop summary adds `cacheHits`, `cacheStores` and `aliasesBlocked`.
-- Open items: negative caching (deferred); a VM step that shows a falling TTL on a repeated lookup.
+- A resolver that adds unrelated records to the answer section of an A or AAAA answer is no longer usable through the proxy (D7): over UDP its answers are dropped and the lookup times out after 5 s, over TCP the client gets SERVFAIL. Standard resolvers never do this. A captive portal that answers AAAA queries with A records now stalls each AAAA lookup over UDP instead of being ignored by the client. A server that sends a DNAME without its synthesized CNAME (not RFC 6672 conforming) is rejected too.
+- Open items: negative caching (deferred); D7 for types other than A and AAAA (deferred); a VM step that shows a falling TTL on a repeated lookup.
 
 ## Validation
 
@@ -125,4 +156,5 @@ The cache is shared across applications and keyed by resolver. On macOS, `mDNSRe
 | `DNSExchangeCheckTests`, `DNSOpenQueryTableTests` | Test | The returned message; the stored key and query | D1 |
 | `DNSQueryDeciderTests`, `DNSPolicyLifecycleTests` | Test | A CNAME to a denied name blocks; an allowed chain forwards; a wildcard on the target blocks; audit mode forwards and records; 17 CNAMEs block with no record, also in audit mode; an app rule without a token blocks; a decision keeps its snapshot across a saved update; a refused, reset or stopped policy answers a pending query NXDOMAIN | D1, D5 |
 | `DNSAnswerPathTests` | Test | A denied question never reads the cache; a fresh answer is stored even when its alias is blocked, then served to an allowed app; a hit runs the alias check and a rule change needs no flush; a failed self-check evicts; a duplicate open TCP identity bypasses; a fresh 86,400 s answer is served with 3,600 s; no store after stop until reopen | D1, D3, D4 |
+| `DNSAnswerShapeTests`, `DNSAnswerPathTests`, `DNSOpenQueryTableTests`, `DNSServerFailureResponseTests`, `DNSParserFuzzTests` | Test | The #32 acceptance case: an AAAA query gets its IPv6 answer, fresh and from the cache; A and AAAA for one name are separate entries; A in an AAAA answer, AAAA for an unrelated owner, a CNAME outside the chain, a foreign type and a DNAME that is not an ancestor are rejected; CNAME chains, case changes, DNAME, RRSIG, NODATA and NXDOMAIN pass; a CNAME loop ends; other types are unchanged; a wrong ID is still `idMismatch`; another class and 17 DNAMEs are rejected; the worst-case DNAME input stays bounded; a matched TCP answer that does not fit removes its query without a rejection count, and SERVFAIL has the expected bytes; the fuzz entry runs the check | D7 |
 | `scripts/vm/run-checks.sh` | Manual | Not yet: a repeated `dig example.com` shows a lower TTL on the second answer (open item) | D4 |

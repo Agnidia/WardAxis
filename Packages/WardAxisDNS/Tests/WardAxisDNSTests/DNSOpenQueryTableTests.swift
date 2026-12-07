@@ -16,6 +16,32 @@ private func response(id: UInt16, label: String = "example") throws -> DNSRespon
     try DNSExchangeCheck.responseIdentity(DNSWireBuilder.header(id: id, flags: 0x8180, qd: 1) + DNSWireBuilder.question(DNSWireBuilder.name([label, "com"]), type: .a))
 }
 
+private func aaaaIdentity(id: UInt16, label: String = "example") throws -> DNSQueryIdentity {
+    try DNSExchangeCheck.query(DNSWireBuilder.header(id: id, flags: 0x0100, qd: 1) + DNSWireBuilder.question(DNSWireBuilder.name([label, "com"]), type: .aaaa)).identity
+}
+
+/// An answer to an AAAA question whose one record is `type` with `rdata`, owned by the question name.
+private func aaaaQuestionResponse(id: UInt16, label: String = "example", type: DNSRecordType, rdata: [UInt8]) -> [UInt8] {
+    DNSWireBuilder.header(id: id, flags: 0x8180, qd: 1, an: 1)
+        + DNSWireBuilder.question(DNSWireBuilder.name([label, "com"]), type: .aaaa)
+        + DNSWireBuilder.record(DNSWireBuilder.pointer(12), type: type, rdata: rdata)
+}
+
+extension DNSOpenQueryTable.Answer {
+    /// The context of the query the response closed, whether or not the answer fitted.
+    var context: Context {
+        switch self {
+        case .answered(let context, _), .unfit(let context): context
+        }
+    }
+    
+    /// The checked response, or nil for an answer that did not fit.
+    var response: DNSCheckedResponse? {
+        guard case .answered(_, let response) = self else { return nil }
+        return response
+    }
+}
+
 /// TB10: the watch decision for a TCP flow is a pure function of the table and the time.
 @Suite("DNS open query table")
 struct DNSOpenQueryTableTests {
@@ -133,10 +159,10 @@ struct DNSOpenQueryTableTests {
         _ = try table.open(identity(id: 4), context: "four", now: start)
         let identity = try response(id: 4)
         
-        let answered = try table.answer(identity)
+        let answered = try #require(table.answer(identity).response)
         
-        #expect(answered.response.message == identity.message)
-        #expect(try DNSMessage(wire: answered.response.wire) == answered.response.message)
+        #expect(answered.message == identity.message)
+        #expect(try DNSMessage(wire: answered.wire) == answered.message)
     }
     
     @Test
@@ -149,6 +175,92 @@ struct DNSOpenQueryTableTests {
         #expect(try !table.isOpen(identity(id: 7, label: "other")))
         try table.answer(response(id: 7))
         #expect(try !table.isOpen(identity(id: 7)))
+    }
+    
+    // MARK: Answer shape (TB10)
+    
+    @Test
+    func `A matched answer that does not fit closes its query and returns its context`() throws {
+        var table = DNSOpenQueryTable<String>(now: start)
+        _ = try table.open(aaaaIdentity(id: 7), context: "context-seven", now: start)
+        _ = try table.open(aaaaIdentity(id: 8), context: "context-eight", now: start)
+        let wrong = aaaaQuestionResponse(id: 7, type: .a, rdata: DNSWireBuilder.Sample.ipv4Address)
+        
+        let answer = try table.answer(DNSExchangeCheck.responseIdentity(wrong))
+        
+        guard case .unfit(let context) = answer else {
+            Issue.record("a wrong record type was taken as an answer")
+            return
+        }
+        #expect(context == "context-seven")
+        #expect(table.count == 1)
+        #expect(try !table.isOpen(aaaaIdentity(id: 7)))
+        #expect(try table.isOpen(aaaaIdentity(id: 8)))
+    }
+    
+    @Test
+    func `A second answer for a query that closed as unfit matches nothing`() throws {
+        var table = DNSOpenQueryTable<String>(now: start)
+        _ = try table.open(aaaaIdentity(id: 7), context: "context-seven", now: start)
+        let wrong = aaaaQuestionResponse(id: 7, type: .a, rdata: DNSWireBuilder.Sample.ipv4Address)
+        let right = aaaaQuestionResponse(id: 7, type: .aaaa, rdata: DNSWireBuilder.Sample.ipv6Address)
+        
+        _ = try table.answer(DNSExchangeCheck.responseIdentity(wrong))
+        
+        #expect(throws: DNSExchangeRejection.idMismatch) {
+            try table.answer(DNSExchangeCheck.responseIdentity(right))
+        }
+    }
+    
+    @Test
+    func `A matched answer that fits is answered with the checked response`() throws {
+        var table = DNSOpenQueryTable<String>(now: start)
+        _ = try table.open(aaaaIdentity(id: 7), context: "context-seven", now: start)
+        let right = aaaaQuestionResponse(id: 7, type: .aaaa, rdata: DNSWireBuilder.Sample.ipv6Address)
+        
+        let answer = try table.answer(DNSExchangeCheck.responseIdentity(right))
+        
+        #expect(answer.context == "context-seven")
+        #expect(answer.response?.wire == right)
+        #expect(table.count == 0)
+    }
+    
+    @Test
+    func `Unfit answers do not count toward the rejection limit, and a response that matches nothing still does`() throws {
+        let limit = DNSProxyLimits.maximumRejectedResponses
+        var table = table()
+        for id in 1...UInt16(limit + 1) {
+            _ = try table.open(aaaaIdentity(id: id), context: (), now: start)
+        }
+        
+        for id in 1...UInt16(limit + 1) {
+            let wrong = aaaaQuestionResponse(id: id, type: .a, rdata: DNSWireBuilder.Sample.ipv4Address)
+            guard case .unfit = try table.answer(DNSExchangeCheck.responseIdentity(wrong)) else {
+                Issue.record("answer \(id) was not unfit")
+                return
+            }
+        }
+        #expect(table.count == 0)
+        #expect(table.verdict(now: start) != .tooManyRejections)
+        
+        for _ in 1...limit {
+            #expect(throws: DNSExchangeRejection.idMismatch) {
+                try table.answer(DNSExchangeCheck.responseIdentity(aaaaQuestionResponse(id: 99, type: .aaaa, rdata: DNSWireBuilder.Sample.ipv6Address)))
+            }
+        }
+        #expect(table.verdict(now: start) == .tooManyRejections)
+    }
+    
+    @Test
+    func `A wrong ID with a bad shape is an ID mismatch and counts as a rejection`() throws {
+        var table = table()
+        _ = try table.open(aaaaIdentity(id: 7), context: (), now: start)
+        let spoof = aaaaQuestionResponse(id: 8, type: .a, rdata: DNSWireBuilder.Sample.ipv4Address)
+        
+        #expect(throws: DNSExchangeRejection.idMismatch) {
+            try table.answer(DNSExchangeCheck.responseIdentity(spoof))
+        }
+        #expect(table.count == 1)
     }
     
     // MARK: Verdicts

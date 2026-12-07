@@ -140,6 +140,27 @@ extension DNSWireBuilder {
             return wire
         }()
         
+        /// a.example.com AAAA: a DNAME at example.com, the CNAME a resolver synthesizes from it, and the AAAA at the target.
+        static let dnameResponse: [UInt8] = {
+            var wire = header(flags: 0x8180, qd: 1, an: 3)
+            let questionOffset = wire.count
+            wire += question(name(["a", "example", "com"]), type: .aaaa)
+            wire += record(pointer(questionOffset + 2), type: .dname, ttl: 300, rdata: name(["example", "net"]))
+            let targetOffset = wire.count + 2 + recordFixedLength
+            wire += record(pointer(questionOffset), type: .cname, ttl: 300, rdata: name(["a", "example", "net"]))
+            wire += record(pointer(targetOffset), type: .aaaa, ttl: 60, rdata: ipv6Address)
+            return wire
+        }()
+        
+        /// www.example.com AAAA with its signature, as a DO query gets it: the RRSIG RDATA is opaque filler.
+        static let rrsigResponse: [UInt8] = {
+            var wire = header(flags: 0x81A0, qd: 1, an: 2)
+            wire += question(name(["www", "example", "com"]), type: .aaaa)
+            wire += record(pointer(12), type: .aaaa, ttl: 60, rdata: ipv6Address)
+            wire += record(pointer(12), type: .rrsig, ttl: 60, rdata: be16(DNSRecordType.aaaa.rawValue) + [UInt8](repeating: 0xAB, count: 24))
+            return wire
+        }()
+        
         static let ptrResponse: [UInt8] = {
             var wire = header(flags: 0x8180, qd: 1, an: 1)
             let questionOffset = wire.count
@@ -190,6 +211,8 @@ extension DNSWireBuilder {
             aQuery,
             rootNSQuery,
             cnameChainResponse,
+            dnameResponse,
+            rrsigResponse,
             nsResponse,
             ptrResponse,
             nxdomainResponse,
