@@ -12,16 +12,17 @@ import WardAxisDNS
 import WardAxisDNSPolicy
 import WardAxisTelemetry
 
-/// Relays the datagrams of one UDP flow, each to the resolver it names, unless policy denies
-/// the name.
+/// Relays the datagrams of one UDP flow, each to the resolver the policy names or else the
+/// one the datagram is addressed to, unless policy denies the name.
 ///
 /// Trust boundary: TB10. Any local process may send a query, and any host on the path to the
 /// resolver may send a response. A datagram is forwarded only to port 53 and within the size
 /// cap (``DNSQueryAdmission``). It must be a standard query of class IN with one question
 /// (``DNSExchangeCheck/query(_:)``). A denied name is answered with NXDOMAIN here and never
-/// reaches a resolver (ADR 0033 D8). Each query gets its own upstream socket, and only an
-/// answer with the query's ID and question is written back. A bad datagram is dropped and
-/// counted; the flow stays open.
+/// reaches a resolver (ADR 0033 D8). A policy that names a resolver gets every query, and a
+/// query is never sent to another one if that resolver cannot be used. Each query gets its
+/// own upstream socket, and only an answer with the query's ID and question is written back.
+/// A bad datagram is dropped and counted; the flow stays open.
 ///
 /// `@unchecked Sendable`: `NEAppProxyUDPFlow` is documented thread safe, so the reader, the
 /// concurrent writers and `close()` may share it.
@@ -149,8 +150,19 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             reportDrop("policyNotRunning", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
             return
         }
+        let choice = decision.upstreamChoice
+        let upstream = choice.endpoint(addressed: endpoint, configured: { NWEndpoint($0) })
+        // A configured resolver that cannot be used drops the query: no cache key or answer of
+        // another resolver may stand in for it. `.none` has no resolver either, and its decision
+        // blocks, so `prepare` answers it here and nothing below runs.
+        if upstream == nil, choice != .none {
+            reportDrop("upstreamUnusable", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+            return
+        }
         let key: DNSCacheKey<DNSResolver>?
-        switch answers.prepare(admitted, resolver: flow.resolver(endpoint), transport: .datagram, decision: decision) {
+        // The cache is keyed by the resolver actually asked: an answer is reused only for a
+        // query that goes to the same resolver.
+        switch answers.prepare(admitted, resolver: flow.resolver(upstream ?? endpoint), transport: .datagram, decision: decision) {
         case .reply(let reply):
             await write(reply, to: endpoint)
             return
@@ -160,10 +172,14 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             }
             key = missKey
         }
+        guard let upstream else {
+            reportDrop("upstreamUnusable", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+            return
+        }
         let checked: DNSCheckedResponse
         do {
             checked = try await withDeadline(DNSProxyLimits.exchangeTimeout) { [self] in
-                try await exchange(wire, query: admitted.identity, endpoint: endpoint)
+                try await exchange(wire, query: admitted.identity, upstream: upstream)
             }
         } catch is DNSDeadlineExpired {
             statistics.count(.timeouts)
@@ -197,8 +213,8 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
         }
     }
     
-    private func exchange(_ wire: [UInt8], query: DNSQueryIdentity, endpoint: NWEndpoint) async throws -> DNSCheckedResponse {
-        let connection = DNSUpstreamConnection(endpoint: endpoint, parameters: parameters)
+    private func exchange(_ wire: [UInt8], query: DNSQueryIdentity, upstream: NWEndpoint) async throws -> DNSCheckedResponse {
+        let connection = DNSUpstreamConnection(endpoint: upstream, parameters: parameters)
         // Registered before it starts, so `close()` reaches it; a connection `close()` has
         // already passed is refused, never started.
         guard let token = tracker.register(connection) else {

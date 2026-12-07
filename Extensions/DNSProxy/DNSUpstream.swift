@@ -8,7 +8,9 @@
 import Foundation
 import Network
 import Synchronization
+import WardAxisCore
 import WardAxisDNS
+import WardAxisPolicy
 
 enum DNSUpstreamError: Error, Sendable {
     case connectionFailed
@@ -25,7 +27,28 @@ extension NWEndpoint {
     }
 }
 
-/// An `NWConnection` to the resolver a flow was addressed to, as async calls.
+extension NWEndpoint {
+    /// The endpoint of a resolver that a policy names. `nil` for anything but a canonical IP
+    /// literal and a valid port; the caller then drops the query, so a configured resolver is
+    /// never replaced by another one. The canonical check comes first because Network's parsers
+    /// accept short, octal and zoned forms that validation refuses, and a value built without
+    /// validation must not reach them.
+    init?(_ resolver: DNSResolverEndpoint) {
+        guard let rawPort = UInt16(exactly: resolver.port), rawPort != 0, let port = NWEndpoint.Port(rawValue: rawPort) else {
+            return nil
+        }
+        if FieldRules.isCanonicalIPv4(resolver.address), let address = IPv4Address(resolver.address) {
+            self = .hostPort(host: .ipv4(address), port: port)
+        } else if FieldRules.isCanonicalIPv6(resolver.address), let address = IPv6Address(resolver.address) {
+            self = .hostPort(host: .ipv6(address), port: port)
+        } else {
+            return nil
+        }
+    }
+}
+
+/// An `NWConnection` to one resolver, as async calls: the one the policy names, or else the one
+/// the flow was addressed to.
 ///
 /// `close()` may run before the connection starts. A connection cancelled before it starts is
 /// never started. Every wait ends when its task is cancelled, and callers bound the total
