@@ -22,7 +22,7 @@
 |---|---|---|---|---|
 | WardAxis (застосунок) | Застосунок | macOS, iOS, tvOS | Користувач, App Sandbox | Працює. На macOS керує двома розширеннями |
 | NetworkFilter | Системне розширення, `filter-data` | macOS | Root, App Sandbox | Працює: вирішує кожен новий сокет-потік ([ADR 0027](adr/0027-content-filter-provider.md)) |
-| DNSProxy | Системне розширення, `dns-proxy` | macOS | Root, App Sandbox | Працює: перевіряє кожен DNS-запит за політикою ([ADR 0032](adr/0032-dns-proxy-lifecycle.md), [ADR 0033](adr/0033-dns-domain-policy.md)) |
+| DNSProxy | Системне розширення, `dns-proxy` | macOS | Root, App Sandbox | Працює: перевіряє кожен DNS-запит за політикою і надсилає його до резолвера, який задає політика ([ADR 0032](adr/0032-dns-proxy-lifecycle.md), [ADR 0033](adr/0033-dns-domain-policy.md), [ADR 0036](adr/0036-upstream-resolver-configuration.md)) |
 | TransparentProxy | Системне розширення, `app-proxy` | macOS | Root | Оболонка: відмовляє на старті |
 | URLFilter | ExtensionKit | macOS, iOS | Система | Оболонка: відмовляє на старті |
 | PacketTunnel | App extension | iOS, tvOS | Система | Оболонка: відмовляє на старті |
@@ -96,6 +96,7 @@
 |---|---|
 | Release | Жодного. Обидва провайдери працюють на базовій лінії аудиту |
 | DEBUG з `-WardAxisDemoFilterPolicy` | `DemoFilterPolicy`, ревізія 3: блокує потоки `/usr/bin/curl` і відповідає NXDOMAIN на `blocked.wardaxis.test` |
+| DEBUG з `-WardAxisDemoFilterPolicy -WardAxisDemoUpstreamResolver` | Та сама політика з ревізією 4 і `dnsResolvers` `1.1.1.1:53`: DNS-проксі надсилає туди кожен запит ([ADR 0036](adr/0036-upstream-resolver-configuration.md)) |
 | DEBUG з `-WardAxisDemoRefusedFilterPolicy` | Документ зі схемою 999. Провайдери його відхиляють: фільтр відкидає всі потоки, DNS-проксі блокує всі запити |
 
 Один і той самий документ іде в обидві конфігурації. Канал конфігурації з сервером ще не доставляє політику провайдерам.
@@ -518,7 +519,7 @@ iOS і tvOS: жодного активного розширення. Засто�
 | Чи може DNSProxy прочитати власний `NEDNSProxyManager` і чи отримує `NEDNSProxyConfigurationDidChange`, на VM ще не перевірено | Якщо читання не працює, кожен запит на Mac блокується, і в Release теж. Перевіряє крок DNS у `scripts/vm/run-checks.sh` | NET-018, перевірка на VM |
 | Чий audit token несе DNS-потік: застосунку чи `mDNSResponder` | Правило застосунку для DNS може не спрацювати як очікується | Перевірка на VM |
 | Проксі не читає відповідей: CNAME або DNAME на заборонене ім'я розв'язується | Фільтр усе одно вирішує з'єднання за адресою | NET-019 |
-| Застосунок з власним резолвером (DoH, DoT, жорстко заданий сервер) обходить проксі | Доменна політика не діє для нього | NET-021, NET-023 |
+| Без налаштованого вихідного резолвера ([ADR 0036](adr/0036-upstream-resolver-configuration.md)) проксі довіряє відповідям резолвера, який обрав кожен застосунок; DoH і DoT обходять проксі в будь-якому разі | Доменна політика не діє для нього | NET-023 |
 | Дозвіл за хостом у фільтрі довіряє імені, яке обрав процес ([ADR 0027](adr/0027-content-filter-provider.md) F7) | Ворожий процес може з'єднатися з будь-якою адресою під дозволеним іменем | Відкрито |
 | Ліміти DNS спільні для всіх процесів | Один процес може вичерпати їх і позбавити DNS інших | Відкрито: ліміти на процес |
 | Вердикти аудиту не доходять до застосунку | Видно тільки в unified log | Майбутня робота |

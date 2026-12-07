@@ -128,7 +128,7 @@ The provider counts blocks (`DNSProxyStatistics.blocked`) and logs the fixed mes
 - An allowed name whose answer is a CNAME or DNAME to a denied name resolved, because the proxy did not read answers. NET-019 closed this gap for CNAME and DNAME: [ADR 0035](0035-dns-answer-cache.md) D5 decides every CNAME target. The TargetName of an SVCB or HTTPS record stays open.
 - `DNSPolicyLifecycle` repeats the swap logic of `FilterLifecycle` (a refused or removed policy swaps in a new store). One generic provider lifecycle in `WardAxisPolicy` is a follow-up; until then both share `ProviderPolicyLoader` and the same tests.
 - ADR 0027 F7 stays open: a host allow rule in the filter still trusts the name the process chose. Tying connection names to the proxy's answers needs answer-to-flow correlation, which is not in this ticket.
-- The proxy still trusts the resolver each app addressed (NET-021) and sees no DoH or DoT (NET-023). An app with its own resolver bypasses the block.
+- Without a configured resolver ([ADR 0036](0036-upstream-resolver-configuration.md)), the proxy trusts the resolver each app addressed. It sees no DoH or DoT (NET-023). An app with its own resolver bypasses the block.
 - `PRIVACY.md` and the consent text `dnsProxy.confirm.message` state that the provider blocks lookups the policy denies.
 - The DNSProxy target links `WardAxisDNSPolicy`, `WardAxisPolicy`, `WardAxisFilter` (for the audit token resolver) and `WardAxisCore` in addition to ADR 0032's set.
 
