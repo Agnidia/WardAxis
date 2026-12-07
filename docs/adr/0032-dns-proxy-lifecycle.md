@@ -8,6 +8,8 @@ Amended on 2026-12-06 (#30): the provider decides each query against the policy 
 
 Amended on 2026-12-06 (#31): the provider keeps allowed answers in a bounded in-memory cache, and the consent text says so. See [ADR 0035](0035-dns-answer-cache.md).
 
+Amended on 2026-12-07 (#32): an A or AAAA answer must also fit its question; over TCP one that does not fit gets SERVFAIL. See [ADR 0035](0035-dns-answer-cache.md) D7.
+
 ## Context
 
 The DNSProxy system extension has been signed, embedded and entitled since PRE-005, but it was a shell. Its `startProxy` failed ([ADR 0005](0005-extension-shells.md) D2), and nothing in the app could activate it. NET-016 adds its lifecycle and removal, and its acceptance criterion is: *given the DNS proxy enabled, when a query is made, then it is proxied*. Domain policy (NET-018), the cache (NET-019), the choice of upstream resolver (NET-021), retry (NET-022) and DoH or DoT (NET-023) are separate tickets.
@@ -70,7 +72,7 @@ The DNS proxy gets its own macOS-only tab (`AppCoordinator.Tab.dnsProxy`), not a
 | Rule | Value |
 |---|---|
 | A query goes to remote port 53, is at most 4,096 bytes, parses with `DNSMessage(wire:)`, has `QR = 0` and exactly one question (`DNSQueryAdmission`, `DNSExchangeCheck.query`) | Otherwise the query is dropped and counted. A TCP flow to another port is closed before any upstream connection |
-| A response must parse, have `QR = 1`, the same ID and a byte-identical question (`DNSExchangeCheck.response`) | Otherwise it is dropped and the wait continues |
+| A response must parse, have `QR = 1`, the same ID and a byte-identical question (`DNSExchangeCheck.response`); an A or AAAA answer must also fit its question ([ADR 0035](0035-dns-answer-cache.md) D7) | Otherwise it is dropped and the wait continues; a TCP answer that matches but does not fit gets SERVFAIL |
 | Rejected answers per UDP exchange or TCP flow | 8, then the exchange or flow is abandoned |
 | UDP: one upstream connection per query, with a fresh source port. A connection is never cancelled before it starts, and every wait ends at its deadline (`withDeadline`) | — |
 | TCP: two-byte length framing in both directions (`DNSStreamFramer`); zero length or a framing error closes the flow; buffer at most 2 + 65,535 bytes | — |
