@@ -213,3 +213,40 @@ struct AppCoordinatorTests {
         #expect(coordinator.navigationPath.count == 1)
     }
 }
+
+#if DEBUG
+@Suite("Initial tab launch argument")
+struct InitialTabLaunchArgumentTests {
+    private static let name = InitialTabLaunchArgument.name
+    
+    @Test
+    func `The value after the argument names the tab`() {
+        #expect(InitialTabLaunchArgument.tab(arguments: ["WardAxis", Self.name, "settings"]) == .settings)
+        #expect(InitialTabLaunchArgument.tab(arguments: ["WardAxis", "-WardAxisDemoFilterPolicy", Self.name, "decisions"]) == .decisions)
+    }
+    
+    @Test
+    func `Without the argument the app keeps its usual tab`() {
+        #expect(InitialTabLaunchArgument.tab(arguments: ["WardAxis"]) == nil)
+        #expect(InitialTabLaunchArgument.tab(arguments: ["WardAxis", "-WardAxisInitialTabX", "settings"]) == nil)
+    }
+    
+    @Test
+    func `A missing, unknown or differently cased value is ignored`() {
+        #expect(InitialTabLaunchArgument.tab(arguments: ["WardAxis", Self.name]) == nil)
+        #expect(InitialTabLaunchArgument.tab(arguments: ["WardAxis", Self.name, "admin"]) == nil)
+        #expect(InitialTabLaunchArgument.tab(arguments: ["WardAxis", Self.name, "Settings"]) == nil)
+        #expect(InitialTabLaunchArgument.tab(arguments: ["WardAxis", Self.name, String(repeating: "x", count: 10_000)]) == nil)
+    }
+    
+    @Test
+    func `A tab this platform does not show is ignored`() {
+        let dnsProxy = InitialTabLaunchArgument.tab(arguments: ["WardAxis", Self.name, "dnsProxy"])
+#if os(macOS)
+        #expect(dnsProxy == .dnsProxy)
+#else
+        #expect(dnsProxy == nil)
+#endif
+    }
+}
+#endif

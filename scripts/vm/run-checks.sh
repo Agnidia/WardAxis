@@ -1,10 +1,15 @@
 #!/bin/bash
 # Guides the system extension and filter configuration checks in the macOS test VM
-# (docs/TEST-DEVICES.md, steps 4 to 10, with the curl and live update checks of step 8 and the DNS checks, domain policy and upstream resolver of step 10). For each step it says what to do in the app or
-# System Settings, waits for Return, then checks what it can read from the shell and
-# asks about the rest. Ends with a summary; exits 1 when any step failed.
+# (docs/TEST-DEVICES.md, steps 4 to 10, with the curl and live update checks of step 8 and
+# the DNS checks, domain policy and upstream resolver of step 10). Each step starts on
+# Return. With Accessibility (wardaxis-ax, enable-ssh.sh) the script takes the in-app
+# actions and reads the app's rows itself; without it, it asks the tester to. It always
+# asks the tester for System Settings, macOS prompts and passwords, checks what it can
+# read from the shell, and ends with a summary; exits 1 when any step failed.
 # Runs inside the VM after install-build.sh, from the folder that holds the other
-# scripts. Changes nothing itself: every change is a step the tester takes.
+# scripts, in Terminal or over ssh from the Mac (vm-ssh.sh). It changes no setting
+# itself; it presses only WardAxis controls, as the tester would, and brings WardAxis,
+# Safari or a System Settings pane to the front.
 #
 # Usage: run-checks.sh [--from STEP]
 #   --from STEP   Start at step STEP (1 to 17), for example after a restart.
@@ -19,7 +24,7 @@ from=1
 if [[ "${1:-}" == "--from" && "${2:-}" =~ ^[0-9]+$ ]]; then
     from="$2"
 elif (($#)); then
-    sed -n '9,10p' "$0" >&2
+    sed -n '14,15p' "$0" >&2
     exit 2
 fi
 
@@ -33,14 +38,39 @@ require_vm
 results=()
 step_number=0
 
-# step "title" "what to do"; returns 1 when the step is skipped by --from.
+# show WHERE: brings the window the tester acts in to the front, so nobody has to find it.
+# WHERE is app (WardAxis), app:TAB (WardAxis on TAB, a raw value of AppCoordinator.Tab; only
+# when WardAxis is not running yet, as a running app keeps its tab), login-items (Login
+# Items & Extensions), network (Network, which holds Filters & Proxies) or a URL for Safari.
+# Only opens a window; changes no setting.
+show() {
+    case "$1" in
+        app) open -a WardAxis ;;
+        app:*) open -a WardAxis --args -WardAxisInitialTab "${1#app:}" ;;
+        login-items) open "x-apple.systempreferences:com.apple.LoginItems-Settings.extension" ;;
+        network) open "x-apple.systempreferences:com.apple.Network-Settings.extension" ;;
+        https://*) open -a Safari "$1" ;;
+        *) return 1 ;;
+    esac
+}
+
+# step "title" "what to do" [WHERE]; returns 1 when the step is skipped by --from.
+# With WHERE, shows that window (see show) once the instructions are printed.
 step() {
     step_number=$((step_number + 1))
     ((step_number >= from)) || return 1
     printf '\n\033[1m%s. %s\033[0m\n%s\n' "$step_number" "$1" "$2"
-    read -r -p "Press Return when done (s to skip) " answer
+    [[ -n "${3:-}" ]] && show "$3"
+    ask "Press Return to start (s to skip) " answer
     [[ "$answer" == "s" ]] && { record "skip" "$1"; return 1; }
     return 0
+}
+
+# ask PROMPT VAR: read -p prints its prompt only to a terminal; vm-ssh.sh feeds answers
+# through a pipe, so the prompt is printed here instead.
+ask() {
+    printf '%s' "$1"
+    IFS= read -r "$2"
 }
 
 record() { results+=("$(printf '%-5s %s. %s' "$1" "$step_number" "$2")"); }
@@ -48,16 +78,134 @@ record() { results+=("$(printf '%-5s %s. %s' "$1" "$step_number" "$2")"); }
 # confirm "question" "title": asks the tester about what only the screen shows.
 confirm() {
     local answer
-    read -r -p "$1 [y/n] " answer
+    ask "$1 [y/n] " answer
     if [[ "$answer" == "y" ]]; then record "pass" "$2"; else record "FAIL" "$2"; fi
 }
 
-# relaunch_with_demo_policy [arguments]: reopens WardAxis with a DEBUG demo policy, so nobody
-# has to type the launch arguments. The default is the demo deny policy.
+# relaunch_with_demo_policy TAB [arguments]: reopens WardAxis on TAB with a DEBUG demo policy,
+# so nobody has to type the launch arguments or pick the tab. The default is the demo deny
+# policy. The tab saves the policy as it loads.
 relaunch_with_demo_policy() {
+    local tab="$1"
+    shift
     pkill -x WardAxis 2>/dev/null || true
     for _ in {1..20}; do pgrep -x WardAxis >/dev/null || break; sleep 0.5; done
-    if (($#)); then open -a WardAxis --args "$@"; else open -a WardAxis --args -WardAxisDemoFilterPolicy; fi
+    (($#)) || set -- -WardAxisDemoFilterPolicy
+    open -a WardAxis --args -WardAxisInitialTab "$tab" "$@"
+}
+
+# reopen_app TAB: reopens WardAxis on TAB with no demo policy, to reach a tab of a running app.
+reopen_app() {
+    pkill -x WardAxis 2>/dev/null || true
+    for _ in {1..20}; do pgrep -x WardAxis >/dev/null || break; sleep 0.5; done
+    open -a WardAxis --args -WardAxisInitialTab "$1"
+}
+
+# In-app automation: when this session may use Accessibility (enable-ssh.sh), wardaxis-ax
+# presses the app's controls and reads its rows by accessibility identifier; otherwise the
+# tester does and answers. System Settings, macOS prompts and passwords stay with the
+# tester either way: macOS lets no script approve a system extension.
+# A locked screen hides every window from Accessibility and stops the in-app steps, so
+# the display stays awake while the checks run; caffeinate ends with this script.
+caffeinate -d -i -w $$ &
+
+AX="$DIR/wardaxis-ax"
+ax_ready=false
+if [[ -x "$AX" ]] && "$AX" check; then ax_ready=true; fi
+readonly AX ax_ready
+if $ax_ready; then
+    printf 'In-app steps run through Accessibility; the script asks only for System Settings and macOS prompts.\n'
+else
+    printf 'In-app steps are yours: this session may not use Accessibility (see enable-ssh.sh).\n'
+fi
+
+# act "instruction" AX-ARGUMENTS...: takes an in-app step with wardaxis-ax, else asks the
+# tester to. A press that fails falls back to the tester too.
+act() {
+    local instruction="$1"
+    shift
+    if $ax_ready; then
+        if "$AX" "$@"; then
+            printf 'auto  %s\n' "$instruction"
+            return 0
+        fi
+        printf 'The script could not do this itself.\n'
+    fi
+    manual "$instruction"
+}
+
+# manual "instruction": a step only the tester can take.
+manual() {
+    printf '%s, then press Return.\n' "$1"
+    read -r
+}
+
+# await_row ID TEXT "instruction": waits until the row ID reads TEXT, else asks the tester to.
+await_row() {
+    if $ax_ready && "$AX" wait "$1" "$2" 30; then return 0; fi
+    manual "$3"
+}
+
+# see "question" "title" ID TEXT: passes when the row ID reads TEXT, else asks the tester.
+see() {
+    see_that "$1" "$2" "$AX" wait "$3" "$4"
+}
+
+# see_that "question" "title" COMMAND...: passes when COMMAND succeeds, else asks the tester.
+see_that() {
+    local question="$1" title="$2"
+    shift 2
+    if ! $ax_ready; then
+        confirm "$question" "$title"
+    elif "$@" >/dev/null; then
+        record "pass" "$title"
+    else
+        record "FAIL" "$title"
+    fi
+}
+
+# see_not "question" "title" COMMAND...: passes when COMMAND answers no (exit 1), else asks.
+# Exit 3, element not found, is a failure, not a no.
+see_not() {
+    local question="$1" title="$2" status=0
+    shift 2
+    if ! $ax_ready; then
+        confirm "$question" "$title"
+        return
+    fi
+    "$@" >/dev/null || status=$?
+    if [[ "$status" == 1 ]]; then record "pass" "$title"; else record "FAIL" "$title"; fi
+}
+
+readonly REFUSED_ERROR="The saved policy was refused as invalid"
+denial_shown() {
+    "$AX" wait networkFilter.approvalState "Not allowed" && "$AX" present networkFilter.recoverySteps \
+        && "$AX" present networkFilter.openSettingsButton
+}
+# The Recovery section, Approval row included, leaves the tab once macOS allows the
+# extension, so the check waits for it to go rather than for an "Allowed" text.
+approval_cleared() {
+    local tries=0
+    while "$AX" present networkFilter.approvalState; do
+        (( ++tries > 30 )) && return 1
+        sleep 1
+    done
+    ! "$AX" present networkFilter.recoverySteps && ! "$AX" present networkFilter.openSettingsButton
+}
+refused_policy_shown() {
+    "$AX" wait networkFilterDiagnostics.providerState "Running" \
+        && "$AX" wait networkFilterDiagnostics.policy "None. Every flow is denied" \
+        && "$AX" wait networkFilterDiagnostics.lastError "$REFUSED_ERROR" \
+        && "$AX" present networkFilterDiagnostics.lastErrorTime
+}
+valid_policy_shown() {
+    "$AX" wait-contains networkFilterDiagnostics.policy "Saved policy, revision" \
+        && "$AX" wait networkFilterDiagnostics.lastError "$REFUSED_ERROR"
+}
+# The earlier error stays only while the same provider process runs.
+listener_survives() {
+    "$AX" wait networkFilterDiagnostics.providerState "Running" \
+        && { [[ "$before" != "$after" ]] || "$AX" wait networkFilterDiagnostics.lastError "$REFUSED_ERROR"; }
 }
 
 # expect_curl_dropped "title": records whether the demo rule drops curl.
@@ -105,8 +253,8 @@ lookup_answers() {
 
 # DENIED_NAME is the name the demo policy denies. `.test` is reserved, so every real resolver
 # answers NXDOMAIN for it: the status alone cannot tell the proxy's answer from the resolver's.
-# What can: the resolver's NXDOMAIN carries the root zone's SOA in the authority section, and
-# the proxy's carries none and adds the Extended DNS Error 15 (Blocked) option (ADR 0033 D4).
+# What can: only the proxy adds the Extended DNS Error 15 (Blocked) option (ADR 0033 D4). The
+# authority section cannot: a public resolver adds the root SOA, but the UTM host resolver does not.
 readonly DENIED_NAME="blocked.wardaxis.test"
 
 # denied_reply [dig options]: the header and OPT lines dig reads for the denied name.
@@ -118,9 +266,26 @@ denied_reply() {
 reply_status() { sed -n 's/.*status: \([A-Z]*\).*/\1/p' <<<"$1" | head -1; }
 reply_authority() { sed -n 's/.*AUTHORITY: \([0-9]*\).*/\1/p' <<<"$1" | head -1; }
 
-# reply_is_forwarded reply: NXDOMAIN with the resolver's SOA, so the query reached the resolver.
+# reply_is_forwarded reply: NXDOMAIN without EDE 15, so the resolver answered, not the proxy.
 reply_is_forwarded() {
-    [[ "$(reply_status "$1")" == NXDOMAIN && "$(reply_authority "$1")" == 1 ]]
+    [[ "$(reply_status "$1")" == NXDOMAIN ]] && ! grep -qE 'EDE: 15|OPT=15' <<<"$1"
+}
+
+# RESOLVER_ECHO answers TXT with the address of the resolver that asked Google's servers, so it
+# shows where the proxy sent a lookup. Class IN, so the proxy admits it (ADR 0033 D1).
+readonly RESOLVER_ECHO="o-o.myaddr.l.google.com"
+
+# resolver_echo [dig options]: the resolver address in the RESOLVER_ECHO answer, or nothing. With
+# EDNS Client Subnet, Google adds a second TXT string, which the address filter drops.
+resolver_echo() {
+    dig "$@" +time=5 +tries=1 +short TXT "$RESOLVER_ECHO" 2>/dev/null | tr -d '"' \
+        | grep -E '^([0-9]{1,3}\.){3}[0-9]{1,3}$|^[0-9a-fA-F:]+:[0-9a-fA-F:]*$' | head -1
+}
+
+# is_cloudflare_egress address: true for the published Cloudflare ranges that 1.1.1.1 asks from
+# (https://www.cloudflare.com/ips/). The configured resolver of the demo policy is 1.1.1.1.
+is_cloudflare_egress() {
+    grep -qiE '^(172\.(6[4-9]|7[01])\.|162\.15[89]\.|108\.162\.|104\.(1[6-9]|2[0-3])\.|2400:cb00:|2a06:98c[0-7]:)' <<<"$1"
 }
 
 # reply_is_blocked reply: NXDOMAIN with no authority record and EDE 15 (`EDE: 15` in dig 9.18 and
@@ -141,7 +306,9 @@ wait_for_block() {
 
 # summarize_reply reply: a one-line description for a failed check.
 summarize_reply() {
-    printf 'status %s, authority %s' "$(reply_status "$1")" "$(reply_authority "$1")"
+    local ede=no
+    grep -qE 'EDE: 15|OPT=15' <<<"$1" && ede=yes
+    printf 'status %s, authority %s, EDE 15 %s' "$(reply_status "$1")" "$(reply_authority "$1")" "$ede"
 }
 
 # expect "title" args...: runs check-state.sh with expectations.
@@ -150,46 +317,68 @@ expect() {
     if "$DIR/check-state.sh" "$@"; then record "pass" "$title"; else record "FAIL" "$title"; fi
 }
 
-if step "Activate the extension" "WardAxis -> Network Filter: Turn On Network Filter, then Turn On. In the macOS prompt choose Open System Settings and turn on Network Extension under WardAxis Extensions (you type the password)."; then
+if step "Activate the extension" "Turn on the network filter and approve its extension." app:networkFilter; then
+    act "WardAxis -> Network Filter: select Turn On Network Filter" press networkFilter.enableButton
+    act "Choose Turn On in the confirmation" press-title "Turn On"
+    manual "In the macOS prompt choose Open System Settings and turn on Network Extension under WardAxis Extensions (you type the password)"
     expect "extension enabled, no filter saved" --extension enabled --filter none
 fi
 
-if step "Denied approval and recovery" "In System Settings -> General -> Login Items & Extensions -> WardAxis Extensions (i), turn off Network Extension (sorted by category: Network Extensions (i), WardAxis Network Filter) and select Done (you type the password). The script then reopens WardAxis; open Network Filter."; then
+if step "Denied approval and recovery" "Turn the extension off in System Settings; WardAxis shows the recovery steps." login-items; then
+    manual "In System Settings -> General -> Login Items & Extensions -> WardAxis Extensions (i), turn off Network Extension (sorted by category: Network Extensions (i), WardAxis Network Filter) and select Done (you type the password)"
     expect "extension turned off in System Settings" --extension disabled --filter none
-    pkill -x WardAxis 2>/dev/null || true
-    for _ in {1..20}; do pgrep -x WardAxis >/dev/null || break; sleep 0.5; done
-    open -a WardAxis
-    printf 'Open Network Filter, then press Return.\n'
-    read -r
-    confirm "Does Approval read Not allowed, with numbered Recovery steps and an Open System Settings button?" "denial shows state and recovery steps"
-    printf 'Select Open System Settings, then press Return.\n'
-    read -r
+    reopen_app networkFilter
+    await_row networkFilter.approvalState "Not allowed" "Wait until Network Filter shows"
+    see_that "Does Approval read Not allowed, with numbered Recovery steps and an Open System Settings button?" "denial shows state and recovery steps" denial_shown
+    act "Select Open System Settings" press networkFilter.openSettingsButton
     confirm "Did Login Items & Extensions open, with WardAxis Extensions (or, by category, Network Extensions) listed?" "link opens the approval pane"
-    printf 'Turn Network Extension on again there (you type the password), then press Return.\n'
-    read -r
+    manual "Turn Network Extension on again there (you type the password)"
     expect "extension allowed again" --extension enabled --filter none
-    confirm "Back in WardAxis, does Approval read Allowed, with the Recovery section gone?" "recovery clears after approval"
+    show app
+    see_that "Back in WardAxis, is the Recovery section gone?" "recovery clears after approval" approval_cleared
 fi
 
-if step "Filtering confirmation" "Turn on Filter Network Traffic, look at the dialog, then choose Cancel."; then
-    confirm "Did exactly one confirmation dialog show, and does the switch stay off?" "filtering confirmation shows once"
+if step "Filtering confirmation" "Turn on filtering, then cancel the confirmation." app; then
+    act "Turn on Filter Network Traffic" set networkFilter.filteringToggle on
+    if $ax_ready; then
+        if [[ "$("$AX" count-title "Turn On Filtering")" == 1 ]]; then
+            record "pass" "filtering confirmation shows once"
+        else
+            record "FAIL" "filtering confirmation shows once"
+        fi
+    fi
+    act "Look at the dialog, then choose Cancel" press-title "Cancel"
+    if $ax_ready; then
+        sleep 1
+        if [[ "$("$AX" state networkFilter.filteringToggle)" == off ]]; then
+            record "pass" "switch stays off after cancel"
+        else
+            record "FAIL" "switch stays off after cancel"
+        fi
+    else
+        confirm "Did exactly one confirmation dialog show, and does the switch stay off?" "filtering confirmation shows once"
+    fi
     if "$DIR/check-state.sh" --filter none >/dev/null; then record "pass" "cancel saves nothing"; else record "FAIL" "cancel saves nothing"; fi
 fi
 
-if step "Turn on filtering" "Turn on Filter Network Traffic again, choose Turn On Filtering, then Allow in the macOS prompt."; then
+if step "Turn on filtering" "Turn on filtering and allow it." app; then
+    act "Turn on Filter Network Traffic" set networkFilter.filteringToggle on
+    act "Choose Turn On Filtering" press-title "Turn On Filtering"
+    manual "Choose Allow in the macOS prompt"
     expect "filter configuration saved" --extension enabled --filter present
-    confirm "Does Configuration read On, and does Network -> Filters & Proxies list WardAxis as enabled?" "filter shown on"
+    see "Does Configuration read On?" "configuration reads On" networkFilter.filteringState "On"
+    show network
+    confirm "Does Network -> Filters & Proxies list WardAxis as enabled?" "filter listed in System Settings"
 fi
 
 if step "Audit baseline" "Leave filtering on. The script runs curl against https://example.com."; then
     if curl -sS -o /dev/null --max-time 10 https://example.com; then record "pass" "audit baseline allows curl"; else record "FAIL" "audit baseline allows curl"; fi
 fi
 
-if step "Live policy update" "Leave filtering on. The script reopens WardAxis with the demo deny policy; open Network Filter and do not touch the switch."; then
+if step "Live policy update" "Leave filtering on. The script reopens WardAxis on Network Filter with the demo deny policy."; then
     before="$(provider_pid)"
-    relaunch_with_demo_policy
-    printf 'Open Network Filter, wait until Configuration reads On, then press Return.\n'
-    read -r
+    relaunch_with_demo_policy networkFilter
+    await_row networkFilter.filteringState "On" "Wait until Configuration reads On"
     expect_curl_dropped "running filter takes up the new policy"
     after="$(provider_pid)"
     if [[ -n "$before" && "$before" == "$after" ]]; then
@@ -197,65 +386,99 @@ if step "Live policy update" "Leave filtering on. The script reopens WardAxis wi
     else
         record "FAIL" "no provider restart (pid ${before:-none} -> ${after:-none})"
     fi
+    show https://example.com
     confirm "Does Safari still open https://example.com?" "other apps still allowed"
 fi
 
-if step "Deny rule after a restart" "Turn Filter Network Traffic off. The script then reopens WardAxis with the demo deny policy (DEBUG builds only)."; then
-    relaunch_with_demo_policy
-    printf 'Open Network Filter and turn filtering on again (confirm, then Allow if macOS asks).\nPress Return when done\n'
-    read -r
+if step "Deny rule after a restart" "Turn filtering off, reopen WardAxis with the demo deny policy (DEBUG builds only), turn filtering on again." app; then
+    act "Turn Filter Network Traffic off" set networkFilter.filteringToggle off
+    await_row networkFilter.filteringState "Off" "Wait until Configuration reads Off"
+    relaunch_with_demo_policy networkFilter
+    act "Turn Filter Network Traffic on" set networkFilter.filteringToggle on
+    act "Choose Turn On Filtering" press-title "Turn On Filtering"
+    manual "Choose Allow if macOS asks"
     expect_curl_dropped "deny rule drops curl after a restart"
 fi
 
-if step "Provider diagnostics" "Leave filtering on. The script reopens WardAxis with a policy the provider refuses; open Network Filter and do not touch the switch."; then
-    relaunch_with_demo_policy -WardAxisDemoRefusedFilterPolicy
-    printf 'Open Network Filter -> Diagnostics, select Refresh, then press Return.\n'
-    read -r
-    confirm "Does Diagnostics show State Running, Active policy 'None. Every flow is denied' and Last error 'The saved policy was refused as invalid' with a time?" "failed provider shows state and last error"
-    printf 'The script now restores the demo deny policy and reopens WardAxis. Open Network Filter -> Diagnostics and select Refresh, then press Return.\n'
-    relaunch_with_demo_policy
-    read -r
-    confirm "Does Active policy now read 'Saved policy, revision ...', with the same Last error kept?" "valid policy replaces the refused one"
+if step "Provider diagnostics" "Leave filtering on. The script reopens WardAxis with a policy the provider refuses, then with the demo deny policy, and restarts filtering."; then
+    relaunch_with_demo_policy networkFilter -WardAxisDemoRefusedFilterPolicy
+    act "Open Diagnostics" press networkFilterDiagnostics.openButton
+    act "Select Refresh" press networkFilterDiagnostics.refreshButton
+    see_that "Does Diagnostics show State Running, Active policy 'None. Every flow is denied' and Last error '$REFUSED_ERROR' with a time?" "failed provider shows state and last error" refused_policy_shown
+    printf 'The script now restores the demo deny policy and reopens WardAxis on Network Filter.\n'
+    relaunch_with_demo_policy networkFilter
+    act "Open Diagnostics" press networkFilterDiagnostics.openButton
+    act "Select Refresh" press networkFilterDiagnostics.refreshButton
+    see_that "Does Active policy now read 'Saved policy, revision ...', with the same Last error kept?" "valid policy replaces the refused one" valid_policy_shown
     before="$(provider_pid)"
-    printf 'Turn Filter Network Traffic off, then on again (confirm, Allow if macOS asks). Open Diagnostics and select Refresh, then press Return.\n'
-    read -r
+    # Back to the tab root. The same revision again, so the provider keeps running as it is.
+    relaunch_with_demo_policy networkFilter
+    act "Turn Filter Network Traffic off" set networkFilter.filteringToggle off
+    await_row networkFilter.filteringState "Off" "Wait until Configuration reads Off"
+    act "Turn Filter Network Traffic on" set networkFilter.filteringToggle on
+    act "Choose Turn On Filtering" press-title "Turn On Filtering"
+    manual "Choose Allow if macOS asks"
+    act "Open Diagnostics" press networkFilterDiagnostics.openButton
+    act "Select Refresh" press networkFilterDiagnostics.refreshButton
     after="$(provider_pid)"
     printf 'Provider pid before %s, after %s.\n' "${before:-none}" "${after:-none}"
     if [[ -n "$after" ]]; then record "pass" "provider still runs after off and on (pid $after)"; else record "FAIL" "provider still runs after off and on"; fi
-    confirm "Does Diagnostics answer with State Running (not Unavailable), and still show the earlier Last error when the pid did not change?" "listener survives a filter restart"
+    see_that "Does Diagnostics answer with State Running (not Unavailable), and still show the earlier Last error when the pid did not change?" "listener survives a filter restart" listener_survives
 fi
 
-if step "Relaunch" "Quit WardAxis (WardAxis -> Quit) and open it again, then open Network Filter."; then
+if step "Relaunch" "Quit WardAxis and open it again on Network Filter." app; then
+    act "Quit WardAxis (WardAxis -> Quit)" press-title "Quit WardAxis"
+    for _ in {1..20}; do pgrep -x WardAxis >/dev/null || break; sleep 0.5; done
+    show app:networkFilter
+    await_row networkFilter.filteringState "On" "Wait until Network Filter shows"
     expect "configuration survives a relaunch" --filter present
-    confirm "Does Configuration still read On?" "on after a relaunch"
+    see "Does Configuration still read On?" "on after a relaunch" networkFilter.filteringState "On"
 fi
 
-if step "No read loop" "Leave the Network Filter tab on screen and do not touch anything for the next minute."; then
+if step "No read loop" "Leave the Network Filter tab on screen and do not touch anything for the next minute." app; then
     if "$DIR/watch-cpu.sh" 60 5; then record "pass" "no read loop"; else record "FAIL" "no read loop"; fi
 fi
 
-if step "Change made in System Settings" "In System Settings -> Network -> Filters & Proxies, turn the WardAxis filter off."; then
-    confirm "Within a few seconds, does the tab read Off?" "outside change is read"
+if step "Change made in System Settings" "Turn the filter off in System Settings; WardAxis reads the change." network; then
+    manual "In System Settings -> Network -> Filters & Proxies, turn the WardAxis filter off"
+    show app
+    see "Within a few seconds, does the tab read Off?" "outside change is read" networkFilter.filteringState "Off"
 fi
 
-if step "Save waits on the prompt" "In WardAxis, turn filtering on and confirm, but leave the macOS allow prompt open."; then
-    confirm "Is Turn Off Network Filter disabled while the prompt is open?" "no removal during a pending save"
-    printf 'Now answer the prompt (Allow), then press Return.\n'
-    read -r
+# macOS asks only for a configuration it has not allowed yet; once one is saved, turning
+# filtering on shows no prompt and there is no pending save to check.
+if step "Save waits on the prompt" "Turn filtering on and leave the macOS prompt open." app \
+    && { ! $ax_ready || "$AX" wait networkFilter.filteringState "Not configured" 2 2>/dev/null \
+        || { record "skip" "no removal during a pending save (a configuration is already allowed, so macOS shows no prompt)"; false; }; }; then
+    act "Turn on Filter Network Traffic" set networkFilter.filteringToggle on
+    act "Choose Turn On Filtering, but leave the macOS allow prompt open" press-title "Turn On Filtering"
+    sleep 2
+    see_not "Is Turn Off Network Filter disabled while the prompt is open?" "no removal during a pending save" "$AX" enabled networkFilter.disableButton
+    manual "Now answer the macOS prompt (Allow)"
 fi
 
-if step "Turn off the network filter" "Choose Turn Off Network Filter. If macOS asks for approval, leave it waiting for now."; then
-    confirm "While the removal waits (or once it ends), is Filter Network Traffic disabled?" "no enable during a pending removal"
-    printf 'Approve the removal if macOS asks, then press Return.\n'
-    read -r
+if step "Turn off the network filter" "Turn off the network filter; the configuration goes with the extension." app; then
+    act "Choose Turn Off Network Filter; if macOS asks for approval, leave it waiting for now" press networkFilter.disableButton
+    sleep 2
+    see_not "While the removal waits (or once it ends), is Filter Network Traffic disabled?" "no enable during a pending removal" "$AX" enabled networkFilter.filteringToggle
+    manual "Approve the removal if macOS asks"
     expect "configuration removed with the extension" --extension none --filter none
+    show network
     confirm "Does Network -> Filters & Proxies list no WardAxis filter?" "filters list empty"
-    printf 'In WardAxis open Network Filter -> Diagnostics and select Refresh, then press Return.\n'
-    read -r
-    confirm "Do the Filter extension rows read Unavailable, never Running?" "stopped provider reads Unavailable"
+    show app
+    act "In WardAxis open Network Filter -> Diagnostics" press networkFilterDiagnostics.openButton
+    act "Select Refresh" press networkFilterDiagnostics.refreshButton
+    see "Do the Filter extension rows read Unavailable, never Running?" "stopped provider reads Unavailable" networkFilterDiagnostics.providerState "Unavailable"
 fi
 
-if step "Turn on DNS protection" "WardAxis -> DNS Protection: Turn On DNS Protection, then Turn On. In the macOS prompt choose Open System Settings and turn on Network Extension under WardAxis Extensions (sorted by category: WardAxis DNS Proxy; you type the password). Then turn on Send DNS lookups through WardAxis and choose Allow in the macOS prompt."; then
+if step "Turn on DNS protection" "Turn on DNS protection, approve its extension and allow DNS routing."; then
+    reopen_app dnsProxy
+    act "WardAxis -> DNS Protection: select Turn On DNS Protection" press dnsProxy.enableButton
+    act "Choose Turn On in the confirmation" press-title "Turn On"
+    manual "In the macOS prompt choose Open System Settings and turn on Network Extension under WardAxis Extensions (sorted by category: WardAxis DNS Proxy; you type the password)"
+    show app
+    act "Turn on Send DNS lookups through WardAxis" set dnsProxy.routingToggle on
+    manual "Choose Allow in the macOS prompt"
     expect "DNS extension enabled, DNS configuration saved" --component dns --extension enabled --filter present
     if [[ -n "$(dns_provider_pid)" ]]; then record "pass" "DNS provider running"; else record "FAIL" "DNS provider running"; fi
     # The proxied lookup: dig goes through the provider while the DNS configuration is on.
@@ -287,21 +510,23 @@ if step "Turn on DNS protection" "WardAxis -> DNS Protection: Turn On DNS Protec
     else
         record "FAIL" "malformed query dropped (no resolver in scutil --dns)"
     fi
+    show network
     confirm "Does System Settings -> Network -> Filters & Proxies list the WardAxis DNS proxy as enabled?" "DNS proxy listed"
     # Domain policy (ADR 0033): the app saves the demo deny policy into the DNS proxy
     # configuration, and the running provider takes it up without a restart. The denied
     # name is NXDOMAIN at every real resolver, so the checks read what only the proxy writes.
     before="$(denied_reply)"
     if reply_is_forwarded "$before"; then
-        record "pass" "denied name is forwarded before the policy (resolver NXDOMAIN with its SOA)"
+        record "pass" "denied name is forwarded before the policy (resolver NXDOMAIN, no EDE 15)"
     else
         record "FAIL" "denied name is forwarded before the policy ($(summarize_reply "$before"))"
     fi
     dns_pid_before="$(dns_provider_pid)"
-    relaunch_with_demo_policy
-    printf 'Open DNS Protection and wait until Routing reads On, then press Return.\n'
-    read -r
+    relaunch_with_demo_policy dnsProxy
+    await_row dnsProxy.routingState "On" "Wait until Routing reads On"
+    blocked=false
     if wait_for_block; then
+        blocked=true
         record "pass" "denied name answered by the proxy: NXDOMAIN, no authority record, EDE 15"
     else
         record "FAIL" "denied name answered by the proxy ($(summarize_reply "$(denied_reply)"))"
@@ -316,7 +541,8 @@ if step "Turn on DNS protection" "WardAxis -> DNS Protection: Turn On DNS Protec
     else
         record "FAIL" "other names still answer"
     fi
-    blocked_lines="$(log show --last 10m --style compact \
+    # The block line is logged at the info level, which log show leaves out without --info.
+    blocked_lines="$(log show --last 10m --style compact --info \
         --predicate "subsystem BEGINSWITH \"$(bundle_id_of "$WARDAXIS_DEST")\" AND category == \"dns\"" 2>/dev/null \
         | grep -c 'DNS query blocked' || true)"
     if [[ "$blocked_lines" -gt 0 ]]; then
@@ -324,57 +550,72 @@ if step "Turn on DNS protection" "WardAxis -> DNS Protection: Turn On DNS Protec
     else
         record "FAIL" "DNS log carries the fixed 'DNS query blocked' line"
     fi
+    # An unchanged PID proves nothing on its own: a provider that never took up the policy keeps it too.
     dns_pid_after="$(dns_provider_pid)"
-    if [[ -n "$dns_pid_before" && "$dns_pid_before" == "$dns_pid_after" ]]; then
+    if ! $blocked; then
+        record "FAIL" "DNS provider took up the policy without a restart (policy not in force)"
+    elif [[ -n "$dns_pid_before" && "$dns_pid_before" == "$dns_pid_after" ]]; then
         record "pass" "DNS provider took up the policy without a restart (pid $dns_pid_after)"
     else
         record "FAIL" "DNS provider took up the policy without a restart (pid ${dns_pid_before:-none} -> ${dns_pid_after:-none})"
     fi
 fi
 
-if step "Upstream resolver" "Leave DNS protection on. The script reopens WardAxis with the demo policy that names resolver 1.1.1.1 (revision 4); open DNS Protection and do not touch the switch."; then
-    # UNROUTED is TEST-NET-1 (RFC 5737), which no host answers. A lookup sent there is
-    # answered only when the proxy hands it to the configured resolver instead (ADR 0036 D3).
-    UNROUTED="192.0.2.1"
-    if lookup_answers "@$UNROUTED" || lookup_answers +tcp "@$UNROUTED"; then
-        record "FAIL" "control: a lookup to $UNROUTED gets no answer before the resolver policy"
+if step "Upstream resolver" "Leave DNS protection on. The script reopens WardAxis with the demo policy that names resolver 1.1.1.1 (revision 4) on DNS Protection."; then
+    # The proxy sees only lookups sent to the system resolver, so a lookup addressed elsewhere
+    # proves nothing. RESOLVER_ECHO shows which resolver asked: before the policy the one the
+    # system names, after it 1.1.1.1 (ADR 0036 D3).
+    echo_before="$(resolver_echo)"
+    echo_direct="$(resolver_echo @1.1.1.1)"
+    if [[ -n "$echo_before" ]] && ! is_cloudflare_egress "$echo_before" && is_cloudflare_egress "$echo_direct"; then
+        record "pass" "control: lookups go to the system resolver ($echo_before), 1.1.1.1 asks from $echo_direct"
     else
-        record "pass" "control: a lookup to $UNROUTED gets no answer before the resolver policy"
+        record "FAIL" "control: lookups go to the system resolver (through the proxy ${echo_before:-none}, direct to 1.1.1.1 ${echo_direct:-none})"
     fi
     dns_pid_before="$(dns_provider_pid)"
-    relaunch_with_demo_policy -WardAxisDemoFilterPolicy -WardAxisDemoUpstreamResolver
-    printf 'Open DNS Protection and wait until Routing reads On, then press Return.\n'
-    read -r
-    answered=false
+    relaunch_with_demo_policy dnsProxy -WardAxisDemoFilterPolicy -WardAxisDemoUpstreamResolver
+    await_row dnsProxy.routingState "On" "Wait until Routing reads On"
+    redirected=false
     for _ in {1..15}; do
-        lookup_answers "@$UNROUTED" && { answered=true; break; }
+        echo_after="$(resolver_echo)"
+        is_cloudflare_egress "$echo_after" && { redirected=true; break; }
         sleep 1
     done
-    if $answered; then
-        record "pass" "lookup addressed to $UNROUTED is answered by the configured resolver"
+    if $redirected; then
+        record "pass" "lookup to the system resolver is sent to the configured resolver ($echo_after)"
     else
-        record "FAIL" "lookup addressed to $UNROUTED is answered by the configured resolver"
+        record "FAIL" "lookup to the system resolver is sent to the configured resolver (asked from ${echo_after:-none})"
     fi
-    if lookup_answers +tcp "@$UNROUTED"; then
-        record "pass" "TCP lookup addressed to $UNROUTED is answered by the configured resolver"
+    echo_tcp="$(resolver_echo +tcp)"
+    if is_cloudflare_egress "$echo_tcp"; then
+        record "pass" "TCP lookup is sent to the configured resolver ($echo_tcp)"
     else
-        record "FAIL" "TCP lookup addressed to $UNROUTED is answered by the configured resolver"
+        record "FAIL" "TCP lookup is sent to the configured resolver (asked from ${echo_tcp:-none})"
+    fi
+    if lookup_answers && lookup_answers +tcp; then
+        record "pass" "other names answer through the configured resolver"
+    else
+        record "FAIL" "other names answer through the configured resolver"
     fi
     # The rules and the resolver come from one snapshot: the denied name stays blocked.
-    if wait_for_block "@$UNROUTED" && wait_for_block +tcp "@$UNROUTED"; then
+    if wait_for_block && wait_for_block +tcp; then
         record "pass" "denied name still answered by the proxy under the resolver policy"
     else
-        record "FAIL" "denied name still answered by the proxy under the resolver policy ($(summarize_reply "$(denied_reply "@$UNROUTED")"))"
+        record "FAIL" "denied name still answered by the proxy under the resolver policy ($(summarize_reply "$(denied_reply)"))"
     fi
     dns_pid_after="$(dns_provider_pid)"
-    if [[ -n "$dns_pid_before" && "$dns_pid_before" == "$dns_pid_after" ]]; then
+    if ! $redirected; then
+        record "FAIL" "DNS provider took up revision 4 without a restart (policy not in force)"
+    elif [[ -n "$dns_pid_before" && "$dns_pid_before" == "$dns_pid_after" ]]; then
         record "pass" "DNS provider took up revision 4 without a restart (pid $dns_pid_after)"
     else
         record "FAIL" "DNS provider took up revision 4 without a restart (pid ${dns_pid_before:-none} -> ${dns_pid_after:-none})"
     fi
 fi
 
-if step "Turn off DNS protection""WardAxis -> DNS Protection: Turn Off DNS Protection. Approve the removal if macOS asks."; then
+if step "Turn off DNS protection" "Turn off DNS protection; the configuration goes with the extension." app; then
+    act "WardAxis -> DNS Protection: select Turn Off DNS Protection" press dnsProxy.disableButton
+    manual "Approve the removal if macOS asks"
     expect "DNS configuration removed with the extension" --component dns --extension none --filter none
     if lookup_answers; then
         record "pass" "system DNS works after removal"

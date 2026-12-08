@@ -59,11 +59,19 @@ codesign --verify --deep --strict "$APP" || fail "$APP does not verify"
 SERVE="$(mktemp -d "${TMPDIR:-/tmp}/wardaxis-vm.XXXXXX")"
 trap 'rm -rf "$SERVE"' EXIT
 ditto -c -k --keepParent "$APP" "$SERVE/WardAxis-Debug.zip"
-# Only the scripts that run in the VM; this one stays on the Mac.
+# Only the scripts that run in the VM; the Mac-side ones stay here.
 mkdir "$SERVE/vm"
 for script in "$DIR"/*.sh; do
-    [[ "$(basename "$script")" == "serve-build.sh" ]] || cp "$script" "$SERVE/vm/"
+    case "$(basename "$script")" in
+        serve-build.sh | vm-ssh.sh) ;;
+        *) cp "$script" "$SERVE/vm/" ;;
+    esac
 done
+# The Accessibility helper run-checks.sh presses the app's controls with. Ad-hoc signed:
+# it runs only in the test VM, under the permission granted there to sshd-keygen-wrapper.
+swiftc -O -target arm64-apple-macos26 "$DIR/ax/wardaxis-ax.swift" -o "$SERVE/vm/wardaxis-ax" \
+    || fail "wardaxis-ax does not build"
+codesign -s - -f "$SERVE/vm/wardaxis-ax" 2>/dev/null || fail "wardaxis-ax could not be signed"
 (cd "$SERVE" && ditto -c -k --norsrc --keepParent vm vm-scripts.zip && rm -r vm)
 
 TEAM="$(codesign -dv "$APP" 2>&1 | awk -F= '/^TeamIdentifier=/ {print $2}')"
@@ -72,10 +80,20 @@ TEAM="$(codesign -dv "$APP" 2>&1 | awk -F= '/^TeamIdentifier=/ {print $2}')"
 printf 'curl -fsSO http://%s:%s/vm-scripts.zip && ditto -x -k vm-scripts.zip .\nEXPECTED_TEAM=%s vm/install-build.sh && vm/run-checks.sh\n' \
     "$HOST" "$PORT" "$TEAM" >"$SERVE/i"
 
+# The public half of the VM ssh key (vm-ssh.sh), for enable-ssh.sh. The private half
+# never leaves the Mac.
+if [[ -f "$HOME/.ssh/wardaxis-vm_ed25519.pub" ]]; then
+    cp "$HOME/.ssh/wardaxis-vm_ed25519.pub" "$SERVE/k"
+    printf 'curl -fsSO http://%s:%s/vm-scripts.zip && ditto -x -k vm-scripts.zip . && curl -fsS http://%s:%s/k | vm/enable-ssh.sh\n' \
+        "$HOST" "$PORT" "$HOST" "$PORT" >"$SERVE/s"
+fi
+
 printf 'Serving %s and the VM scripts on http://%s:%s/\n' "$(basename "$APP")" "$HOST" "$PORT"
 printf 'In the VM:\n  curl -fsSO http://%s:%s/vm-scripts.zip && ditto -x -k vm-scripts.zip .\n' "$HOST" "$PORT"
 printf '  EXPECTED_TEAM=%s vm/install-build.sh && vm/run-checks.sh\n' "$TEAM"
-printf 'Or type: curl -so i -x %s x/i; zsh i\n  After the run: vm/collect-report.sh, then vm/cleanup.sh\n\n' "$HOST"
+printf 'Or type: curl -so i -x %s x/i; zsh i\n  After the run: vm/collect-report.sh, then vm/cleanup.sh\n' "$HOST"
+[[ -f "$SERVE/s" ]] && printf 'Once per VM, for ssh from the Mac (vm-ssh.sh): curl -so s -x %s x/s; zsh s\n' "$HOST"
+printf '\n'
 # Port 1080 serves the same folder by base name: through `-x`, curl sends the absolute
 # URL, which the stock handler would map to a path under "http:/". Base names only, so
 # a request never leaves the folder.

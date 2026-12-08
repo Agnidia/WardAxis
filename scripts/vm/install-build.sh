@@ -96,7 +96,15 @@ remaining="$(extension_rows "$APP_ID")"
 if has_active_extension "$APP_ID"; then
     fail "an old system extension is still active; turn it off under System Settings > General > Login Items & Extensions > WardAxis Extensions, then run again"
 fi
-if [[ -n "$remaining" ]]; then
+# A switched-off extension survives a restart: it stays listed until the app that installed it
+# asks to remove it. The new build's activation replaces it, but macOS keeps it switched off,
+# so the tester turns it on again in Login Items. Only an uninstall waiting for a restart
+# can make that activation fail.
+pending="$(grep -F "waiting to uninstall" <<<"$remaining" || true)"
+if [[ -n "$remaining" && -z "$pending" ]]; then
+    note "an old system extension is switched off; after activation turn it on again in Login Items & Extensions"
+elif [[ -n "$remaining" ]]; then
+    remaining="$pending"
     if [[ "${ALLOW_PENDING:-0}" != "1" ]]; then
         printf '%s\n' "$remaining"
         fail "an old system extension uninstalls at the next restart; restart the VM and run again (or set ALLOW_PENDING=1)"

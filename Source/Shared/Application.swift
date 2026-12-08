@@ -10,7 +10,7 @@ import WardAxisTelemetry
 
 @main
 struct Application: App {
-    @State private var coordinator = AppCoordinator()
+    @State private var coordinator: AppCoordinator
     
     @State private var container: AppContainer
     
@@ -27,6 +27,14 @@ struct Application: App {
 #endif
 
         _container = State(initialValue: AppContainer.production())
+        
+        let coordinator = AppCoordinator()
+#if DEBUG
+        if let tab = InitialTabLaunchArgument.tab() {
+            coordinator.selectedTab = tab
+        }
+#endif
+        _coordinator = State(initialValue: coordinator)
         
         logger.info("Application initialized")
     }

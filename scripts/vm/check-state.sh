@@ -52,7 +52,9 @@ valid_bundle_id "$EXT_ID" || fail "unexpected extension ID $EXT_ID"
 
 # MARK: - Report
 
-row="$(systemextensionsctl list 2>/dev/null | grep -F "$EXT_ID" | tail -1 || true)"
+# The active row, not the last one: an old copy waiting to uninstall stays listed until a restart,
+# and it may sit after the row of the copy that replaced it.
+row="$(systemextensionsctl list 2>/dev/null | grep -F "$EXT_ID" | grep -F "[activated " | tail -1 || true)"
 extension_state="none"
 case "$row" in
     *"[activated enabled]"*) extension_state="enabled" ;;
