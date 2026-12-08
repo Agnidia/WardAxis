@@ -29,8 +29,8 @@ private func runNetworkFilter() {
 }
 
 /// `nil` when the configuration is invalid: the app then reads the provider as unavailable (TB2).
-private func openDiagnosticsListener(recorder: ProviderDiagnosticsRecorder) -> ProviderDiagnosticsListener? {
-    guard let listener = ProviderDiagnosticsListener.make(for: .main, recorder: recorder) else {
+private func openDiagnosticsListener(recorder: ProviderDiagnosticsRecorder) -> ProviderChannelListener? {
+    guard let listener = ProviderChannelListener.diagnostics(for: .main, recorder: recorder) else {
         Log(category: .filter).error("Diagnostics channel not opened: invalid configuration", privacy: .public)
         return nil
     }

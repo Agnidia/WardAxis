@@ -208,6 +208,56 @@ struct ProviderPolicyLoaderTests {
         #expect(ProviderPolicyLoader.update(.absent, into: PolicySnapshotStore()) == .resetToBaseline)
     }
     
+    // MARK: - First document over the baseline
+    
+    @Test
+    func `A document of the baseline's own revision is enforced over the baseline, not read as a repeat`() throws {
+        let store = PolicySnapshotStore()
+        ProviderPolicyLoader.load(.absent, into: store)
+        let document = try SchemaCodec.encode(curlPolicy(.enforce, revision: 1))
+        
+        let outcome = ProviderPolicyLoader.update(saved(document), into: store)
+        
+        #expect(outcome == .saved(identifier: "test-app-deny", revision: 1))
+        #expect(store.current?.identifier == "test-app-deny")
+        #expect(!ProviderPolicyLoader.isBaseline(store.current))
+    }
+    
+    @Test
+    func `The same revision-one document again is then unchanged, and an older one cannot exist`() throws {
+        let store = PolicySnapshotStore()
+        ProviderPolicyLoader.load(.absent, into: store)
+        let document = try SchemaCodec.encode(curlPolicy(.enforce, revision: 1))
+        ProviderPolicyLoader.update(saved(document), into: store)
+        
+        #expect(ProviderPolicyLoader.update(saved(document), into: store) == .unchanged)
+        #expect(store.current?.identifier == "test-app-deny")
+    }
+    
+    @Test
+    func `Once a real policy is active the revision floor applies again`() throws {
+        let store = PolicySnapshotStore()
+        ProviderPolicyLoader.load(.absent, into: store)
+        try ProviderPolicyLoader.update(saved(encoding: curlPolicy(.enforce, revision: 1)), into: store)
+        
+        let other = SecurityPolicy(identifier: "other", revision: 1, mode: .enforce, defaultAction: .allow, rules: [])
+        
+        #expect(try ProviderPolicyLoader.update(saved(encoding: other), into: store) == .unchanged)
+        #expect(store.current?.identifier == "test-app-deny")
+    }
+    
+    @Test
+    func `A refused document over the baseline is refused and the caller replaces the store`() {
+        let store = PolicySnapshotStore()
+        ProviderPolicyLoader.load(.absent, into: store)
+        
+        guard case .refused(.invalid) = ProviderPolicyLoader.update(saved(Data("{".utf8)), into: store) else {
+            Issue.record("Expected a refused document")
+            return
+        }
+        #expect(ProviderPolicyLoader.isBaseline(store.current))
+    }
+    
     // MARK: - Upstream resolvers (ADR 0036 D1)
     
     @Test

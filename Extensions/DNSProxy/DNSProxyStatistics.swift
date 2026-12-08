@@ -30,14 +30,10 @@ final class DNSProxyStatistics: Sendable {
         case responsesDropped
         case upstreamFailures
         case timeouts
-        /// A read of the saved configuration after a change notification or a retry. A count that
-        /// keeps rising with no change made by the app is a notification loop.
-        case reloads
-        case reloadFailures
-        /// A read that the provider repeated because the configuration could not be read at start.
-        case reloadRetries
-        /// A change notification the provider ignored as caused by its own read.
-        case changesSuppressed
+        /// A call to apply a policy document during the session, whatever its answer, busy, not
+        /// running and too large included (ADR 0033 D6b). A count that keeps rising with no change
+        /// made by the app is a loop.
+        case applies
     }
     
     private struct State {
@@ -47,8 +43,8 @@ final class DNSProxyStatistics: Sendable {
     
     private let state = Mutex(State())
     
-    func count(_ counter: Counter) {
-        state.withLock { $0.counts[counter, default: 0] += 1 }
+    func count(_ counter: Counter, by amount: Int = 1) {
+        state.withLock { $0.counts[counter, default: 0] += amount }
     }
     
     /// Returns `true` the first time `reason` is seen, so a log line is written once per reason

@@ -22,13 +22,19 @@ import WardAxisTelemetry
 /// NXDOMAIN and never leaves the Mac. A configured resolver is never replaced by the
 /// addressed one, and the provider keeps resolver answers in memory only, bounded and cleared
 /// at stop (ADR 0035). Fail closed: a flow that is neither UDP nor TCP, or one over the cap,
-/// is closed here, because `false` would hand it back to the system. An unreadable or refused
-/// configuration denies every query.
+/// is closed here, because `false` would hand it back to the system. An unreadable stored policy
+/// or a refused document denies every query.
 ///
-/// The policy follows the saved configuration, or the audit baseline when none is saved
-/// (ADR 0033 D6). Logs carry counters and fixed reason names only, never a name or address.
+/// The policy is the last document the app sent and the provider stored, or the audit baseline
+/// when it has none (ADR 0033 D6b). Logs carry counters and fixed reason names only, never a name
+/// or address.
 final class DNSProxyProvider: NEDNSProxyProvider {
     private static let logger = Log(category: .dns)
+    
+    /// The one dependency handed over from `main.swift`: the system creates the provider with
+    /// `init()` and takes none (ADR 0030 D2). Write-once, so nothing can swap the inbox that
+    /// the policy listener serves.
+    private static let injectedHandover = Mutex<DNSProxyHandover?>(nil)
     
     private let flows = DNSFlowRegistry(limit: DNSProxyLimits.maximumConcurrentFlows)
     private let budget = DNSExchangeBudget()
@@ -40,15 +46,25 @@ final class DNSProxyProvider: NEDNSProxyProvider {
     
     override init() {
         let lifecycle = DNSPolicyLifecycle()
+        let handover = Self.handover()
         policy = DNSPolicyGate(lifecycle: lifecycle, identities: .live())
         session = DNSProxySession(
             policy: lifecycle,
-            reader: DNSPolicyConfigurationReader(),
+            store: handover.store,
             statistics: statistics,
             flows: flows,
-            drain: drain
+            drain: drain,
+            inbox: handover.inbox
         )
         super.init()
+    }
+    
+    /// Called once from `main.swift`, before the system creates a provider. Later calls do nothing.
+    static func inject(_ handover: DNSProxyHandover) {
+        injectedHandover.withLock { slot in
+            guard slot == nil else { return }
+            slot = handover
+        }
     }
     
     override func startProxy(options _: [String: Any]? = nil, completionHandler: @escaping @Sendable (Error?) -> Void) {
@@ -58,9 +74,9 @@ final class DNSProxyProvider: NEDNSProxyProvider {
     }
     
     override func stopProxy(with _: NEProviderStopReason) async {
-        // The start task first: it may still be reading the configuration, and the lifecycle,
-        // the timer and the flows it would install must not outlive this stop.
-        await session.stop()
+        // The session first: no document may be applied once the lifecycle, the timer and the
+        // flows below are gone.
+        session.stop()
         drain.stop()
         if let stopped = policy.lifecycle.stop() {
             DNSAuditDrain.report(stopped.drain())
@@ -84,6 +100,17 @@ final class DNSProxyProvider: NEDNSProxyProvider {
     
     // MARK: - Private
     
+    /// Without the handoff the provider has no store location and a listener nobody serves, so it
+    /// blocks every query (an unreadable store) until the app is fixed: a missing wire is a defect,
+    /// never an open resolver.
+    private static func handover() -> DNSProxyHandover {
+        if let handover = injectedHandover.withLock({ $0 }) {
+            return handover
+        }
+        logger.error("Policy handover not injected: the policy is not served", privacy: .public)
+        return DNSProxyHandover(inbox: DNSPolicyInbox(), store: DNSPolicyStore(fileURL: nil))
+    }
+    
     /// The provider retains the flow once it returns `true`, so every path ends with the
     /// flow either running or closed.
     private func admit(_ relay: some DNSFlowRelay, refusing flow: NEAppProxyFlow) {
@@ -100,6 +127,13 @@ final class DNSProxyProvider: NEDNSProxyProvider {
         flow.closeReadWithError(refusal)
         flow.closeWriteWithError(refusal)
     }
+}
+
+/// What lives as long as the extension process and reaches each provider: the inbox the policy
+/// listener serves and the store of the last accepted policy (ADR 0033 D6b).
+struct DNSProxyHandover: Sendable {
+    let inbox: DNSPolicyInbox
+    let store: DNSPolicyStore
 }
 
 /// Drains the audit-only verdicts off the decision path, on a timer of its own. Sendable, so

@@ -157,51 +157,51 @@
 
 #### Процес
 
-`main.swift` вмикає категорію журналу `dns`, викликає `startSystemExtensionMode()` і `dispatchMain()`. Нічого не передає провайдеру: кожен об'єкт `DNSProxyProvider` сам створює свій `DNSPolicyLifecycle`, кеш ідентичностей і сесію, тож після зупинки нічого не лишається ([ADR 0033](adr/0033-dns-domain-policy.md) D7).
-
-DNSProxy має Mach-службу `<team>.com.agnidia.wardaxis.dnsproxy`, бо цього вимагає NetworkExtension. XPC-слухача на ній немає: діагностика є тільки в NetworkFilter.
+`main.swift` вмикає категорію журналу `dns`, створює один `DNSPolicyInbox` і один `DNSPolicyStore` (`policy.json` у власній теці Application Support розширення, режим 0600), відкриває XPC-слухача на Mach-службі `<team>.com.agnidia.wardaxis.dnsproxy` і один раз передає вхідну чергу і сховище провайдеру через слот одноразового запису. Потім викликає `startSystemExtensionMode()` і `dispatchMain()`. Кожен об'єкт `DNSProxyProvider` і далі сам створює свій `DNSPolicyLifecycle`, кеш ідентичностей і сесію, тож після зупинки зі стану політики лишається тільки збережений файл ([ADR 0033](adr/0033-dns-domain-policy.md) D6b, D7).
 
 Розширення має право `network.client`: воно саме відкриває з'єднання до резолвера. NetworkFilter цього права не має.
 
-#### Старт і перезавантаження політики (`DNSProxySession`)
+#### Старт і доставка політики (`DNSProxySession`)
 
-У `NEDNSProxyProvider` немає `protocolConfiguration`. Тому провайдер читає власний `NEDNSProxyManager` ([ADR 0033](adr/0033-dns-domain-policy.md) D6).
+Розширення не може прочитати `providerConfiguration` застосунку: власне читання `NEDNSProxyManager` не повертає документа. Тому застосунок надсилає документ через XPC, а провайдер зберігає останній вирішений ([ADR 0033](adr/0033-dns-domain-policy.md) D6b).
 
 ```mermaid
 sequenceDiagram
-    participant OS as macOS
-    participant P as DNSProxyProvider
-    participant S as DNSProxySession (одна задача)
-    participant R as DNSPolicyConfigurationReader
+    participant App as WardAxis (DNSProxyConfigurationService)
+    participant X as XPC-слухач (ProviderChannel)
+    participant I as DNSPolicyInbox
+    participant S as DNSProxySession
     participant L as DNSPolicyLifecycle
-    OS->>P: startProxy
-    P->>S: start(completionHandler)
-    S->>S: підписка на NEDNSProxyConfigurationDidChange
-    S->>R: read() (до 5 с)
-    R-->>S: документ або nil
-    alt документ прочитано
-        S->>L: start(документ)
-    else не прочитано
+    participant F as DNSPolicyStore (policy.json)
+    Note over S,F: startProxy
+    S->>F: load()
+    alt чинний документ
+        S->>L: start(document)
+    else файлу немає
+        S->>L: start(absent): базовий аудит
+    else нечитний, завеликий або відхилений
         S->>L: startDenyingAll()
     end
-    S->>P: flows.open(), таймер аудиту
-    S-->>OS: completionHandler(nil)
-    loop кожне зовнішнє сповіщення або повтор
-        S->>R: read()
-        S->>L: update(документ)
-    end
+    S->>S: flows.open(), реєстрація у вхідній черзі
+    App->>X: apply(document) після збереження або ввімкнення
+    X->>X: відмова понад 64 КіБ (tooLarge)
+    X->>I: один виклик за раз, не більше 8 у черзі
+    I->>S: apply
+    S->>L: update(document)
+    S->>F: save (застосовано або відхилено) чи remove (без політики)
+    S-->>App: фіксований код результату
 ```
 
 | Ситуація | Результат |
 |---|---|
-| Документа немає | Базова лінія: кожен запит пересилається і записується |
-| Документ декодується і компілюється | Публікується. Старіша або рівна ревізія відхиляється |
-| Документ відхилено | Знімка немає: кожен запит отримує NXDOMAIN |
-| Менеджер не прочитано на старті (помилка або 5 с без відповіді) | Знімка немає: кожен запит отримує NXDOMAIN. Повторні читання через 1, 2, 4, 8, 16 с, далі кожні 30 с. Перше вдале читання запускає нормальну роботу |
-| Менеджер не прочитано під час зміни | Діюча політика лишається: її вже перевірено |
-| `stopProxy` під час стартового читання | `session.stop()` скасовує задачу і чекає на неї. Політика не встановлюється, потоки не відкриваються, таймер не вмикається |
-
-Власне читання провайдера теж викликає сповіщення про зміну. `DNSOwnReadWindow` ігнорує сповіщення під час читання і приблизно 1 с після нього, інакше читання будило б наступне без кінця. Ціна: зміна, яку застосунок зберіг саме в це вікно, застосується лише при наступній зміні або наступному старті. Сплеск сповіщень дає одне перезавантаження: буфер потоку має один слот.
+| Збереженого файлу немає | Базовий режим: кожен запит пересилається і записується |
+| Документ, що декодується і компілюється | Публікується і зберігається. Старша або рівна ревізія — відхилений повтор; чинна політика лишається |
+| Відхилений документ | Знімка немає: кожен запит отримує NXDOMAIN. Зберігається, тож і після перезапуску все блокується |
+| Нечитний, завеликий або відхилений файл на старті | Знімка немає: кожен запит отримує NXDOMAIN |
+| Порожній документ | Базовий аудит; файл видаляється |
+| `apply` до кінця старту або після зупинки | `notRunning`; застосунок пробує 6 разів упродовж приблизно 30 с |
+| Запис не вдався | Чинна політика лишається; відповідь `notPersisted` |
+| `stopProxy` | Сесія виходить із черги і чекає на поточний `apply`, тож після зупинки нічого не застосовується і не зберігається |
 
 #### Обробка потоку
 
@@ -262,8 +262,8 @@ flowchart TD
 
 - Кожна причина відкидання пишеться один раз за запуск, фіксованою назвою. Далі лише лічильник.
 - Блокування — один рядок `DNS query blocked` за запуск і лічильник `blocked`. Ні імені, ні адреси, ні правила ([ADR 0033](adr/0033-dns-domain-policy.md) D8).
-- При зупинці один рядок з усіма лічильниками: `flowsAccepted`, `flowsRefused`, `flowsClosedOverCap`, `answered`, `blocked`, `queriesDropped`, `responsesDropped`, `upstreamFailures`, `timeouts`, `reloads`, `reloadFailures`, `reloadRetries`, `changesSuppressed`.
-- `reloads`, що росте без змін з боку застосунку, означає петлю сповіщень. `scripts/vm/check-logs.sh` вважає збоєм `reloads` понад 10.
+- При зупинці один рядок з усіма лічильниками: `flowsAccepted`, `flowsRefused`, `flowsClosedOverCap`, `answered`, `blocked`, `queriesDropped`, `responsesDropped`, `upstreamFailures`, `timeouts`, `applies` (виклики `apply` через XPC, з відповіддю чи відмовою).
+- `applies`, що росте без збережень у застосунку, означає петлю доставки. `scripts/vm/check-logs.sh` вважає збоєм `applies` понад 20.
 
 ### 2.4 XPC-канал діагностики (застосунок ↔ NetworkFilter)
 
@@ -281,7 +281,7 @@ flowchart TD
 | З'єднання | Нове на кожне читання, завжди закривається. Тайм-аут 2 с |
 | Помилки в застосунку | `unsupportedPlatform`, `invalidConfiguration`, `notRunning`, `peerRejected` (вимога підпису не виконана), `timedOut`, `invalidReply` |
 
-`ReplyGate` вирішує гонку між відповіддю, обробником помилки, тайм-аутом і скасуванням: перше з них завершує читання, решта ігнорується. Обробник інвалідації не бере участі, щоб `peerRejected` не сховався під `notRunning`.
+`ExchangeGate` вирішує гонку між відповіддю, обробником помилки, тайм-аутом і скасуванням: перше з них завершує читання, решта ігнорується. Обробник інвалідації не бере участі, щоб `peerRejected` не сховався під `notRunning`.
 
 Рекордер має власний замок, не замок рішень. Читання діагностики ніколи не затримує потік.
 

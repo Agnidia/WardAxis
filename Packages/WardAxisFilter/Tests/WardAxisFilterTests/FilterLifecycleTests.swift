@@ -122,6 +122,21 @@ struct FilterLifecycleTests {
     }
     
     @Test
+    func `A revision-one document over the baseline is enforced, also after a removal`() throws {
+        let filter = lifecycle()
+        filter.start(.absent)
+        
+        #expect(try filter.update(vendor(encoding: curlPolicy(.enforce, revision: 1))) == .saved(identifier: "test-app-deny", revision: 1))
+        #expect(filter.action(curlToken) == .deny)
+        #expect(filter.action(safariToken) == .allow)
+        
+        #expect(filter.update(.absent) == .resetToBaseline)
+        #expect(filter.action(curlToken) == .allow)
+        #expect(try filter.update(vendor(encoding: curlPolicy(.enforce, revision: 1))) == .saved(identifier: "test-app-deny", revision: 1))
+        #expect(filter.action(curlToken) == .deny)
+    }
+    
+    @Test
     func `No update before a start or after a stop`() throws {
         let filter = lifecycle()
         #expect(try filter.update(vendor(encoding: allowAll(revision: 2))) == nil)

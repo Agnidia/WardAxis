@@ -106,7 +106,12 @@ final class AppContainer {
             decisionEvents: DecisionEventService(source: liveDecisionSource),
             providerDiagnostics: ProviderDiagnosticsService(bundle: .main),
             dnsProxyExtensionService: SystemExtensionService(bundle: .main, component: .dnsProxy),
-            dnsProxyConfigurationService: DNSProxyConfigurationService(bundle: .main, policyDocument: policyDocument)
+            dnsProxyConfigurationService: DNSProxyConfigurationService(
+                bundle: .main,
+                policyDocument: policyDocument,
+                policyClient: DNSProxyPolicyClient(bundle: .main),
+                preferences: SystemDNSProxyPreferences()
+            )
         )
     }
     

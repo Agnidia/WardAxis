@@ -2,7 +2,7 @@
 # Prints the recent WardAxis filter and DNS log lines and fails when one exposes more than
 # a fixed error name: an OS error description, an error domain or a numeric OS code
 # (ADR 0025 D5, ADR 0026 D5), or, in a DNS line, a looked-up name or an address
-# (ADR 0032 D5), or, in the DNS proxy's stop summary, a reload count that no honest run
+# (ADR 0032 D5), or, in the DNS proxy's stop summary, a policy apply count that no honest run
 # reaches (ADR 0033 D6). Runs inside the macOS test VM; reads only.
 #
 # Usage: check-logs.sh [MINUTES]
@@ -43,23 +43,25 @@ fi
 printf 'ok    failure lines hold fixed error names only\n'
 
 # The VM checks look up example.com and the denied demo name; a DNS line must never carry either or any address.
-# Only the message text after the [subsystem:dns] tag: the timestamp would match the IPv6 pattern.
-dns_leaks="$(sed -n 's/^.*:dns\] //p' <<<"$lines" | grep -Ei 'example\.com|wardaxis\.test|([0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-f]{1,4}(:[0-9a-f]{0,4}){2,}' || true)"
+# Only the message text after the [subsystem:dns] tag and the console prefix (level glyphs,
+# "[WardAxis] [19:37:37.970] "): either timestamp would match the IPv6 pattern.
+dns_leaks="$(sed -n '/:dns\] /{s/^.*:dns\] //; s/^[^[]*\[[^]]*\] \[[0-9:.]*\] //; p;}' <<<"$lines" | grep -Ei 'example\.com|wardaxis\.test|([0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-f]{1,4}(:[0-9a-f]{0,4}){2,}' || true)"
 if [[ -n "$dns_leaks" ]]; then
     printf '\n%s\n' "$dns_leaks" >&2
     fail "the DNS lines above expose a name or an address"
 fi
 printf 'ok    DNS lines hold no name or address\n'
 
-# The stop summary counts the configuration reads that a change notification caused. A few follow
-# the app's saves; a count that grows with time is the provider reading its own change again.
-readonly MAXIMUM_RELOADS=10
-summary="$(sed -n 's/^.*:dns\] DNS proxy stopped: //p' <<<"$lines" | tail -1)"
+# The stop summary counts the calls to apply a policy document during the session. A few follow the
+# app's saves and its retries; a count that grows with time is a loop of the app or the provider.
+readonly MAXIMUM_APPLIES=20
+# The console prefix (level mark, tag, time) sits between the category and the message.
+summary="$(sed -n 's/^.*:dns\].* DNS proxy stopped: //p' <<<"$lines" | tail -1)"
 if [[ -z "$summary" ]]; then
-    printf 'note  no DNS proxy stop summary in the last %s minutes, reload count not checked\n' "$MINUTES"
+    printf 'note  no DNS proxy stop summary in the last %s minutes, policy apply count not checked\n' "$MINUTES"
 else
-    reloads="$(sed -n 's/.*[[:space:]]reloads=\([0-9]*\).*/\1/p' <<<" $summary" | head -1)"
-    [[ -n "$reloads" ]] || fail "the DNS proxy stop summary has no reloads counter"
-    ((reloads <= MAXIMUM_RELOADS)) || fail "the DNS proxy read its configuration $reloads times (more than $MAXIMUM_RELOADS): a reload loop"
-    printf 'ok    DNS proxy reloads bounded (%s)\n' "$reloads"
+    applies="$(sed -n 's/.*[[:space:]]applies=\([0-9]*\).*/\1/p' <<<" $summary" | head -1)"
+    [[ -n "$applies" ]] || fail "the DNS proxy stop summary has no applies counter"
+    ((applies <= MAXIMUM_APPLIES)) || fail "the DNS proxy took $applies policy applies (more than $MAXIMUM_APPLIES): an apply loop"
+    printf 'ok    DNS proxy policy applies bounded (%s)\n' "$applies"
 fi

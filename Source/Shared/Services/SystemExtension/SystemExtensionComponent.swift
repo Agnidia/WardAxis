@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import WardAxisFilter
 import WardAxisTelemetry
 
 /// The system extensions the app embeds and manages (ADR 0005).
@@ -18,6 +19,15 @@ enum SystemExtensionComponent: Equatable, Sendable, CaseIterable {
         switch self {
         case .networkFilter: "WANetworkFilterBundleIdentifier"
         case .dnsProxy: "WADNSProxyBundleIdentifier"
+        }
+    }
+    
+    /// The Mach service suffix of the component's extension, so each channel client names its
+    /// component once.
+    var channel: ProviderChannelComponent {
+        switch self {
+        case .networkFilter: .networkFilter
+        case .dnsProxy: .dnsProxy
         }
     }
     

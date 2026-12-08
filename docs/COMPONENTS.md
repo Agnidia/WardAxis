@@ -157,51 +157,51 @@ An unknown field applies a `deny` rule and never an `allow` rule ([ADR 0016](adr
 
 #### Process
 
-`main.swift` turns on the `dns` log category and calls `startSystemExtensionMode()` and `dispatchMain()`. It hands nothing to the provider: each `DNSProxyProvider` object creates its own `DNSPolicyLifecycle`, identity cache and session, so nothing survives a stop ([ADR 0033](adr/0033-dns-domain-policy.md) D7).
-
-DNSProxy has the Mach service `<team>.com.agnidia.wardaxis.dnsproxy`, because NetworkExtension requires one. No XPC listener runs on it: only NetworkFilter serves diagnostics.
+`main.swift` turns on the `dns` log category, builds one `DNSPolicyInbox` and one `DNSPolicyStore` (`policy.json` in the extension's own Application Support, mode 0600), opens the XPC listener on the Mach service `<team>.com.agnidia.wardaxis.dnsproxy`, and hands the inbox and store to the provider once through a write-once slot. Then it calls `startSystemExtensionMode()` and `dispatchMain()`. Each `DNSProxyProvider` object still creates its own `DNSPolicyLifecycle`, identity cache and session, so no policy state survives a stop except the stored file ([ADR 0033](adr/0033-dns-domain-policy.md) D6b, D7).
 
 The extension has the `network.client` entitlement: it opens the connections to the resolver itself. NetworkFilter does not have that entitlement.
 
-#### Start and policy reload (`DNSProxySession`)
+#### Start and policy delivery (`DNSProxySession`)
 
-`NEDNSProxyProvider` has no `protocolConfiguration`. So the provider reads its own `NEDNSProxyManager` ([ADR 0033](adr/0033-dns-domain-policy.md) D6).
+The extension cannot read the app's `providerConfiguration`: its own `NEDNSProxyManager` read returns no document. So the app sends the document over XPC, and the provider keeps the last decided one ([ADR 0033](adr/0033-dns-domain-policy.md) D6b).
 
 ```mermaid
 sequenceDiagram
-    participant OS as macOS
-    participant P as DNSProxyProvider
-    participant S as DNSProxySession (one task)
-    participant R as DNSPolicyConfigurationReader
+    participant App as WardAxis (DNSProxyConfigurationService)
+    participant X as XPC listener (ProviderChannel)
+    participant I as DNSPolicyInbox
+    participant S as DNSProxySession
     participant L as DNSPolicyLifecycle
-    OS->>P: startProxy
-    P->>S: start(completionHandler)
-    S->>S: subscribe to NEDNSProxyConfigurationDidChange
-    S->>R: read() (up to 5 s)
-    R-->>S: document or nil
-    alt document read
+    participant F as DNSPolicyStore (policy.json)
+    Note over S,F: startProxy
+    S->>F: load()
+    alt valid document
         S->>L: start(document)
-    else not read
+    else no file
+        S->>L: start(absent): audit baseline
+    else unreadable, oversize or refused
         S->>L: startDenyingAll()
     end
-    S->>P: flows.open(), audit timer
-    S-->>OS: completionHandler(nil)
-    loop every external notification or retry
-        S->>R: read()
-        S->>L: update(document)
-    end
+    S->>S: flows.open(), register with the inbox
+    App->>X: apply(document) after a save or an enable
+    X->>X: refuse over 64 KiB (tooLarge)
+    X->>I: one call at a time, at most 8 in line
+    I->>S: apply
+    S->>L: update(document)
+    S->>F: save (applied or refused) or remove (no policy)
+    S-->>App: fixed outcome code
 ```
 
 | Situation | Result |
 |---|---|
-| No document | Baseline: every query is forwarded and recorded |
-| A document that decodes and compiles | Published. An older or equal revision is refused |
-| A refused document | No snapshot: every query gets NXDOMAIN |
-| The manager is not read at start (an error, or no answer in 5 s) | No snapshot: every query gets NXDOMAIN. Reads again after 1, 2, 4, 8, 16 s, then every 30 s. The first successful read starts normal operation |
-| The manager is not read on a change | The policy in force stays: it was already validated |
-| `stopProxy` during the start read | `session.stop()` cancels the task and waits for it. No policy is installed, no flow opens, no timer starts |
-
-The provider's own read also posts a change notification. `DNSOwnReadWindow` ignores notifications during the read and for about 1 s after it; otherwise each read would wake the next one without end. The cost: a change that the app saves inside that window takes effect only at the next change or the next start. A burst of notifications gives one reload: the stream buffer has one slot.
+| No stored file | Baseline: every query is forwarded and recorded |
+| A document that decodes and compiles | Published and stored. An older or equal revision is a refused replay; the policy in force stays |
+| A refused document | No snapshot: every query gets NXDOMAIN. Stored, so a restart blocks too |
+| An unreadable, oversize or refused stored file at start | No snapshot: every query gets NXDOMAIN |
+| Empty document | The audit baseline; the file is removed |
+| `apply` before the start finished or after a stop | `notRunning`; the app tries 6 times over about 30 s |
+| A write that fails | The policy stays in force; the answer is `notPersisted` |
+| `stopProxy` | The session leaves the inbox and waits for a running apply, so nothing is applied or stored after it |
 
 #### Flow handling
 
@@ -262,8 +262,8 @@ Details:
 
 - Each drop reason is written once per run, by its fixed name. After that, only the counter grows.
 - A block: one `DNS query blocked` line per run and the `blocked` counter. No name, no address, no rule ([ADR 0033](adr/0033-dns-domain-policy.md) D8).
-- At stop, one line with every counter: `flowsAccepted`, `flowsRefused`, `flowsClosedOverCap`, `answered`, `blocked`, `queriesDropped`, `responsesDropped`, `upstreamFailures`, `timeouts`, `reloads`, `reloadFailures`, `reloadRetries`, `changesSuppressed`.
-- A `reloads` count that rises with no change from the app means a notification loop. `scripts/vm/check-logs.sh` fails on `reloads` above 10.
+- At stop, one line with every counter: `flowsAccepted`, `flowsRefused`, `flowsClosedOverCap`, `answered`, `blocked`, `queriesDropped`, `responsesDropped`, `upstreamFailures`, `timeouts`, `applies` (apply calls over XPC, answered or refused).
+- An `applies` count that rises with no save in the app means a delivery loop. `scripts/vm/check-logs.sh` fails on `applies` above 20.
 
 ### 2.4 XPC diagnostics channel (app ↔ NetworkFilter)
 
@@ -281,7 +281,7 @@ One channel, one method, read-only ([ADR 0030](adr/0030-provider-diagnostics.md)
 | Connection | A new one per read, always invalidated. Timeout 2 s |
 | Errors in the app | `unsupportedPlatform`, `invalidConfiguration`, `notRunning`, `peerRejected` (the signing requirement failed), `timedOut`, `invalidReply` |
 
-`ReplyGate` resolves the race between the reply, the error handler, the timeout and cancellation: the first one ends the read, the rest are ignored. No invalidation handler takes part, so `peerRejected` is never hidden as `notRunning`.
+`ExchangeGate` resolves the race between the reply, the error handler, the timeout and cancellation: the first one ends the read, the rest are ignored. No invalidation handler takes part, so `peerRejected` is never hidden as `notRunning`.
 
 The recorder has its own lock, not the decision lock. A diagnostics read never delays a flow.
 

@@ -136,13 +136,17 @@ public enum ProviderPolicyLoader {
     ///
     /// Trust boundary: TB4. A store never drops its snapshot, so the two outcomes that take
     /// the active policy away publish nothing and leave the new store to the caller.
+    ///
+    /// While the audit baseline is active, a document is decided as a first load, with no revision
+    /// floor: the baseline has the lowest valid revision, so without this a first document of that
+    /// revision would read as a repeat of the baseline and nothing would be enforced.
     public static func update(_ document: ProviderPolicyDocument, into store: PolicySnapshotStore) -> UpdateOutcome {
         switch document {
         case .absent:
             return isBaseline(store.current) ? .unchanged : .resetToBaseline
         case .document(let bytes):
             do {
-                let (identifier, revision) = try publishSaved(bytes, into: store)
+                let (identifier, revision) = try publishSaved(bytes, into: store, replacingBaseline: isBaseline(store.current))
                 return .saved(identifier: identifier, revision: revision)
             } catch .stale(let active, let offered) {
                 // The same revision comes back with every save that changes another field,
@@ -162,7 +166,8 @@ public enum ProviderPolicyLoader {
     
     private static func publishSaved(
         _ document: Data,
-        into store: PolicySnapshotStore
+        into store: PolicySnapshotStore,
+        replacingBaseline: Bool = false
     ) throws(PolicyPublishError) -> (identifier: String, revision: Int64) {
         let policy: SecurityPolicy
         do {
@@ -170,7 +175,11 @@ public enum ProviderPolicyLoader {
         } catch {
             throw .invalid(error)
         }
-        let snapshot = try store.publish(policy)
+        let snapshot: PolicySnapshot = if replacingBaseline {
+            try store.publishReplacingBaseline(policy)
+        } else {
+            try store.publish(policy)
+        }
         return (snapshot.identifier, snapshot.revision)
     }
     
