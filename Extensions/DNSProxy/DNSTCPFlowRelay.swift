@@ -31,8 +31,11 @@ import WardAxisTelemetry
 /// resolver never blocks a local answer. A policy update never moves an open flow: a query
 /// whose choice differs from the pinned one is dropped and the flow closed, so the client
 /// reconnects on the new policy. No query is ever sent to the application's resolver once
-/// the policy names another. Only the client loop creates the connection and pins the flow; it
-/// hands the connection to the resolver loop, which does not start before then.
+/// the policy names another. Only the connection step is retried, each try on a new connection
+/// and along the policy's list; a stream is reliable, so a query is never sent twice. A query
+/// still open when the exchange timeout passes gets SERVFAIL before the flow closes. Only the
+/// client loop creates the connection and pins the flow; it hands the connection to the resolver
+/// loop, which does not start before then.
 ///
 /// `@unchecked Sendable`: `NEAppProxyTCPFlow` is documented thread safe, so one reader loop,
 /// one writer loop and `close()` may share it.
@@ -53,11 +56,13 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     private struct OpenQuery: Sendable {
         let admitted: DNSAdmittedQuery
         let key: DNSCacheKey<DNSResolver>?
+        /// The resolver of the flow's connection, which gives the answer.
+        let resolver: DNSResolver
         let decision: DNSQueryDecision
     }
     
-    /// The one connection of the flow and the choice it was opened for, fixed by the first
-    /// forwarded query. Owned by the client loop alone.
+    /// The one connection of the flow, the choice it was opened for and the endpoint of that
+    /// choice that connected, fixed by the first forwarded query. Owned by the client loop alone.
     private struct Pinned {
         let choice: DNSUpstreamChoice
         let endpoint: NWEndpoint
@@ -166,18 +171,35 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
         closeFlow()
     }
     
-    /// Opens and starts the one upstream connection. `nil` when the flow closed first or the
-    /// resolver did not become ready within the deadline.
-    private func connect(to endpoint: NWEndpoint) async -> DNSUpstreamConnection? {
-        let connection = DNSUpstreamConnection(endpoint: endpoint, parameters: parameters)
-        guard tracker.register(connection) != nil else {
-            connection.cancel()
-            return nil
-        }
+    /// Opens and starts the one upstream connection, trying `endpoints` in turn, each on a new
+    /// connection. `nil` when the flow closed first, no resolver became ready within the limits, or
+    /// `decision` stopped being current, so a replaced policy's resolvers get no further try.
+    private func connect(to endpoints: [NWEndpoint], decision: DNSQueryDecision) async -> (connection: DNSUpstreamConnection, endpoint: NWEndpoint)? {
         do {
-            try await withDeadline(DNSProxyLimits.exchangeTimeout) { try await connection.start() }
+            let connected = try await withRetries(endpoints, mayRetry: { decision.isCurrent }, onRetry: { [statistics] in statistics.count(.retries) }) { [self] endpoint in
+                try await openConnection(endpoint)
+            }
+            return (connected.value, connected.endpoint)
         } catch {
             return nil
+        }
+    }
+    
+    private func openConnection(_ endpoint: NWEndpoint) async throws -> DNSUpstreamConnection {
+        let connection = DNSUpstreamConnection(endpoint: endpoint, parameters: parameters)
+        guard let token = tracker.register(connection) else {
+            connection.cancel()
+            throw CancellationError()
+        }
+        do {
+            try await connection.start()
+            // A deadline that fires as the connection becomes ready discards this value, and
+            // nothing else would ever close the connection it holds.
+            try Task.checkCancellation()
+        } catch {
+            connection.cancel()
+            tracker.unregister(token)
+            throw error
         }
         return connection
     }
@@ -220,6 +242,9 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                 table.withLock { $0.noteClientFinished() }
                 return .clientFinished
             }
+            // Every query of this read is timed from its arrival, so neither the connect nor an
+            // earlier frame of the same read adds to its 5 s.
+            let arrived = ContinuousClock.now
             let frames: [[UInt8]]
             do throws(DNSFramingError) {
                 frames = try framer.push(chunk)
@@ -247,11 +272,11 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                     reportDrop(DNSDropReason.upstreamChanged, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
                     return .finished
                 }
-                let candidate = pinned?.endpoint ?? choice.endpoint(addressed: addressed, configured: { NWEndpoint($0) })
-                // A configured resolver that cannot be used drops the query: no cache key or answer
+                let candidates = pinned.map { [$0.endpoint] } ?? choice.endpoints(addressed: addressed, configured: { NWEndpoint($0) })
+                // A configured list with no usable resolver drops the query: no cache key or answer
                 // of another resolver may stand in for it. `.none` has no resolver either, and its
                 // decision blocks, so `prepare` answers it and the forward case below is not reached.
-                if candidate == nil, choice != .none {
+                if candidates.isEmpty, choice != .none {
                     reportDrop(DNSDropReason.upstreamUnusable, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
                     continue
                 }
@@ -261,7 +286,7 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                 let key: DNSCacheKey<DNSResolver>?
                 switch answers.prepare(
                     admitted,
-                    resolver: flow.resolver(candidate ?? addressed),
+                    resolver: flow.resolver(candidates.first ?? addressed),
                     transport: .stream,
                     decision: decision,
                     identityIsOpen: identityIsOpen
@@ -282,22 +307,29 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                     reportDrop(DNSDropReason.unframeable, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
                     continue
                 }
-                guard let endpoint = candidate else {
+                guard let first = candidates.first else {
                     reportDrop(DNSDropReason.upstreamUnusable, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
                     continue
                 }
                 let connection: DNSUpstreamConnection
+                let pinnedEndpoint: NWEndpoint
                 if let pinned {
                     connection = pinned.connection
+                    pinnedEndpoint = pinned.endpoint
                 } else {
                     // The first forwarded query pins the flow, before it takes budget or a table entry,
                     // so a resolver that never answers holds nothing but this flow.
-                    guard let fresh = await connect(to: endpoint) else {
-                        return tracker.isClosed ? .finished : .flowFailed
+                    guard let fresh = await connect(to: candidates, decision: decision) else {
+                        guard !tracker.isClosed else { return .finished }
+                        // No resolver connected within the limits: this query fails now, not when
+                        // the app's own timer runs out. It is not open, so it holds no budget.
+                        await writeServerFailures(for: [OpenQuery(admitted: admitted, key: nil, resolver: flow.resolver(first), decision: decision)])
+                        return .flowFailed
                     }
-                    pinned = Pinned(choice: choice, endpoint: endpoint, connection: fresh)
-                    announce.yield(fresh)
-                    connection = fresh
+                    pinned = Pinned(choice: choice, endpoint: fresh.endpoint, connection: fresh.connection)
+                    announce.yield(fresh.connection)
+                    connection = fresh.connection
+                    pinnedEndpoint = fresh.endpoint
                 }
                 guard budget.reserve() else {
                     reportDrop(DNSDropReason.overGlobalBudget, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
@@ -305,7 +337,7 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                 }
                 let opened = table.withLock { table in
                     table.noteFrame(now: .now)
-                    return table.open(admitted.identity, context: OpenQuery(admitted: admitted, key: key, decision: decision), now: .now)
+                    return table.open(admitted.identity, context: OpenQuery(admitted: admitted, key: key, resolver: flow.resolver(pinnedEndpoint), decision: decision), now: arrived)
                 }
                 guard opened else {
                     budget.release()
@@ -380,7 +412,7 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                 case .rejected:
                     continue
                 case .answered(let open, let checked):
-                    let reply = answers.complete(checked, key: open.key, query: open.admitted, decision: open.decision)
+                    let reply = answers.complete(checked, key: open.key, answeredBy: open.resolver, query: open.admitted, decision: open.decision)
                     if let ending = await write(reply) {
                         return ending
                     }
@@ -449,6 +481,7 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             case .keepOpen:
                 continue
             case .queryTimedOut:
+                await failOpenQueries()
                 end(counting: .timeouts)
                 return
             case .tooManyRejections:
@@ -457,6 +490,28 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             case .clientFinished, .idle:
                 end(counting: nil)
                 return
+            }
+        }
+    }
+    
+    /// Answers every open query with SERVFAIL before the flow closes, so the app fails within the
+    /// limit instead of waiting on a closed stream.
+    private func failOpenQueries() async {
+        let open = table.withLock { $0.drainOpen() }
+        guard !open.isEmpty else { return }
+        budget.release(open.count)
+        await writeServerFailures(for: open)
+    }
+    
+    /// The writes share one bound, so a client that does not read cannot hold the caller: past it
+    /// the caller goes on and `end()` closes the flow, which ends any write still waiting. A failed
+    /// write ends the rest; the flow is closing anyway.
+    private func writeServerFailures(for queries: [OpenQuery]) async {
+        _ = try? await withDeadline(DNSProxyLimits.attemptTimeout) { [self] in
+            for query in queries {
+                if await writeServerFailure(for: query) != nil {
+                    return
+                }
             }
         }
     }

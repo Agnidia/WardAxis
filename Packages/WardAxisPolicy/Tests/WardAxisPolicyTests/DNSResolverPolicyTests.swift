@@ -71,7 +71,7 @@ struct DNSResolverPolicyTests {
         let entries = (1...PolicyLimits.maximumDNSResolvers).map { entry("192.0.2.\($0)") }
         
         #expect(try decoded("[\(entries.joined(separator: ","))]")?.count == PolicyLimits.maximumDNSResolvers)
-        #expect(PolicyLimits.maximumDNSResolvers == 4)
+        #expect(PolicyLimits.maximumDNSResolvers == 3)
     }
     
     @Test(arguments: ["10.0.0.53", "192.168.1.1", "172.16.0.1", "fd00::53", "fc00::1"])
@@ -231,8 +231,8 @@ struct DNSResolverPolicyTests {
     }
     
     @Test
-    func `More than four resolvers are refused`() {
-        let entries = (1...5).map { entry("192.0.2.\($0)") }
+    func `More than three resolvers are refused`() {
+        let entries = (1...4).map { entry("192.0.2.\($0)") }
         
         #expect(throws: invalid(resolversPath, .tooMany)) {
             try decoded("[\(entries.joined(separator: ","))]")
@@ -262,8 +262,8 @@ struct DNSResolverPolicyTests {
     
     @Test
     func `The first bad entry is the one reported, at its own index`() {
-        #expect(throws: invalid("\(resolversPath)[2].port", .outOfRange)) {
-            try decoded(list(entry("1.1.1.1"), entry("2001:db8::53"), entry("8.8.8.8", 0), entry("resolver.example.com")))
+        #expect(throws: invalid("\(resolversPath)[1].port", .outOfRange)) {
+            try decoded(list(entry("1.1.1.1"), entry("8.8.8.8", 0), entry("resolver.example.com")))
         }
     }
     

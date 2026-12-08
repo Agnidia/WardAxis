@@ -122,6 +122,13 @@ public struct DNSOpenQueryTable<Context: Sendable>: Sendable {
         return entries.count
     }
     
+    /// Empties the table and returns the context of every query that was open, oldest first, so
+    /// the caller can answer each one before it closes the flow. Bounded by the per-flow cap.
+    public mutating func drainOpen() -> [Context] {
+        defer { entries = [] }
+        return entries.map(\.context)
+    }
+    
     /// The decision to close, as a pure function of the table and `now`.
     public func verdict(now: ContinuousClock.Instant) -> Verdict {
         if rejected >= rejectionLimit {

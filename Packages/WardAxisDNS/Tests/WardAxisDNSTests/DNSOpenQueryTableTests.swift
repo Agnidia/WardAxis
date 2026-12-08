@@ -96,6 +96,83 @@ struct DNSOpenQueryTableTests {
         #expect(table.removeAll() == 0)
     }
     
+    // MARK: Drain (ADR 0037)
+    
+    @Test
+    func `drainOpen returns the open contexts oldest first`() throws {
+        var table = DNSOpenQueryTable<String>(now: start)
+        for (id, label) in [(UInt16(3), "three"), (1, "one"), (2, "two")] {
+            _ = try table.open(identity(id: id, label: label), context: label, now: start)
+        }
+        
+        #expect(table.drainOpen() == ["three", "one", "two"])
+    }
+    
+    @Test
+    func `drainOpen leaves out a query that was answered`() throws {
+        var table = DNSOpenQueryTable<String>(now: start)
+        for (id, label) in [(UInt16(1), "one"), (2, "two"), (3, "three")] {
+            _ = try table.open(identity(id: id, label: label), context: label, now: start)
+        }
+        try table.answer(response(id: 2, label: "two"))
+        
+        #expect(table.drainOpen() == ["one", "three"])
+    }
+    
+    @Test
+    func `drainOpen empties the table, and a second drain returns nothing`() throws {
+        var table = DNSOpenQueryTable<String>(now: start)
+        _ = try table.open(identity(id: 1), context: "one", now: start)
+        _ = try table.open(identity(id: 2, label: "other"), context: "two", now: start)
+        
+        _ = table.drainOpen()
+        
+        #expect(table.count == 0)
+        #expect(try !table.isOpen(identity(id: 1)))
+        #expect(try !table.isOpen(identity(id: 2, label: "other")))
+        #expect(table.drainOpen().isEmpty)
+        #expect(table.removeAll() == 0)
+    }
+    
+    @Test
+    func `drainOpen on an empty table returns nothing`() {
+        var table = DNSOpenQueryTable<String>(now: start)
+        
+        #expect(table.drainOpen().isEmpty)
+    }
+    
+    @Test
+    func `A drained query can no longer be answered, and the late answer counts as a rejection`() throws {
+        var table = DNSOpenQueryTable<String>(now: start)
+        _ = try table.open(identity(id: 7), context: "seven", now: start)
+        _ = table.drainOpen()
+        
+        for _ in 0..<DNSProxyLimits.maximumRejectedResponses {
+            #expect(throws: DNSExchangeRejection.idMismatch) {
+                try table.answer(response(id: 7))
+            }
+        }
+        
+        #expect(table.verdict(now: start) == .tooManyRejections)
+    }
+    
+    @Test
+    func `drainOpen is bounded by the per-flow cap and frees the room`() throws {
+        let limit = 4
+        var table = DNSOpenQueryTable<Int>(now: start, inFlightLimit: limit)
+        var refused = 0
+        for id in 1...UInt16(limit * 3) {
+            if try !table.open(identity(id: id), context: Int(id), now: start) {
+                refused += 1
+            }
+        }
+        
+        #expect(table.drainOpen() == Array(1...limit))
+        #expect(refused == limit * 2)
+        #expect(try table.open(identity(id: 100), context: 100, now: start))
+        #expect(table.count == 1)
+    }
+    
     // MARK: Context (ADR 0035 D1)
     
     @Test

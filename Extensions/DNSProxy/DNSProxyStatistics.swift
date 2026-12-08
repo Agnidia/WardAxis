@@ -30,6 +30,9 @@ final class DNSProxyStatistics: Sendable {
         case responsesDropped
         case upstreamFailures
         case timeouts
+        /// A try after the first, sent because the one before failed or timed out. At most
+        /// `maximumAttempts - 1` per query.
+        case retries
         /// A call to apply a policy document during the session, whatever its answer, busy, not
         /// running and too large included (ADR 0033 D6b). A count that keeps rising with no change
         /// made by the app is a loop.

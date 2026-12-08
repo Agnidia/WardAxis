@@ -14,22 +14,23 @@ import WardAxisPolicy
 public enum DNSUpstreamChoice: Sendable, Equatable {
     /// The policy names no resolver: use the one the application addressed.
     case addressed
-    /// Send only to this resolver. Never fall back to the addressed one.
-    case configured(DNSResolverEndpoint)
+    /// Try only these resolvers, in policy order, and never the addressed one. Not empty.
+    case configured([DNSResolverEndpoint])
     /// There is no policy snapshot (deny-all, refused or stopped): contact no resolver.
     case none
     
-    /// The endpoint to contact, or `nil` when there is none to contact: nothing for ``none``, and
-    /// nothing for a configured resolver that `configured` cannot turn into an endpoint. A `nil`
-    /// result means drop the query, never fall back to `addressed`.
-    public func endpoint<Endpoint>(addressed: Endpoint, configured: (DNSResolverEndpoint) -> Endpoint?) -> Endpoint? {
+    /// The endpoints to try, in order. An empty result means drop the query, never fall back to
+    /// `addressed`: nothing for ``none``, and nothing for a configured list in which `configured`
+    /// can turn no entry into an endpoint. A configured entry that cannot be used is skipped, never
+    /// replaced by the addressed resolver.
+    public func endpoints<Endpoint>(addressed: Endpoint, configured: (DNSResolverEndpoint) -> Endpoint?) -> [Endpoint] {
         switch self {
         case .addressed:
-            addressed
-        case .configured(let resolver):
-            configured(resolver)
+            [addressed]
+        case .configured(let resolvers):
+            resolvers.compactMap(configured)
         case .none:
-            nil
+            []
         }
     }
     

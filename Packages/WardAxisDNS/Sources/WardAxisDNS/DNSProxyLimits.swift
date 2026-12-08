@@ -24,7 +24,15 @@ public enum DNSProxyLimits {
     /// port is a relay for arbitrary datagrams. A resolver that the policy names may use another
     /// port: that address comes from the validated policy, never from the app.
     public static let resolverPort: UInt16 = 53
-    /// Time from a query to its answer. Fixed: the provider has no retry and no failover.
+    /// The longest one try waits for a resolver. A dead resolver costs a query this much before
+    /// the next try.
+    public static let attemptTimeout: Duration = .seconds(2)
+    /// Tries one query gets, the first included. Sent one after another, so a query makes at most
+    /// this many packets upstream, whatever the policy lists.
+    public static let maximumAttempts = 3
+    /// The bound on the whole wait for one query, across every try, from its arrival: after it the
+    /// app gets SERVFAIL, on a stream within ``idleCheckInterval`` more. Less than ``maximumAttempts`` times ``attemptTimeout`` on
+    /// purpose, so the last try never runs past it.
     public static let exchangeTimeout: Duration = .seconds(5)
     /// A flow with no complete message and nothing in flight is closed after this time.
     /// One limit for UDP and TCP.

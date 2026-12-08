@@ -46,7 +46,7 @@ public final class DNSAnswerPath<Resolver: Hashable & Sendable>: Sendable {
     public enum Preparation: Sendable {
         /// Answered here: send `reply` and go no further.
         case reply(DNSAnswerReply)
-        /// Ask the resolver. Hand `key` to ``DNSAnswerPath/complete(_:key:query:decision:now:)``
+        /// Ask the resolver. Hand `key` to ``DNSAnswerPath/complete(_:key:answeredBy:query:decision:now:)``
         /// with its answer; `nil` is a query that bypasses the cache. `cacheRejection` names
         /// why a cached answer was refused and evicted, for the relay to count.
         case forward(key: DNSCacheKey<Resolver>?, cacheRejection: DNSExchangeRejection?)
@@ -107,17 +107,21 @@ public final class DNSAnswerPath<Resolver: Hashable & Sendable>: Sendable {
         return .reply(reply(checked, query: query, decision: decision, outcome: [.cacheHit]))
     }
     
-    /// Stores and decides the resolver's `checked` answer. A decision that is no longer
-    /// current gets NXDOMAIN, so a late answer never passes a discarded policy. TTLs are
+    /// Stores and decides the `checked` answer that `answeredBy` gave. It is stored only when
+    /// `answeredBy` is the resolver `key` was built for: a failover resolver's answer is served
+    /// but never stands under another resolver's key (ADR 0037 D4). A decision that is no
+    /// longer current gets NXDOMAIN, so a late answer never passes a discarded policy. TTLs are
     /// capped as for a cached answer.
     public func complete(
         _ checked: DNSCheckedResponse,
         key: DNSCacheKey<Resolver>?,
+        answeredBy: Resolver,
         query: DNSAdmittedQuery,
         decision: DNSQueryDecision,
         now: ContinuousClock.Instant = .now
     ) -> DNSAnswerReply {
-        let stored = key.map { cache.store(checked, for: $0, now: now) } ?? false
+        let storeKey = key.flatMap { $0.resolver == answeredBy ? $0 : nil }
+        let stored = storeKey.map { cache.store(checked, for: $0, now: now) } ?? false
         let outcome: DNSAnswerOutcome = stored ? [.stored] : []
         guard decision.isCurrent else {
             return DNSAnswerReply(wire: DNSBlockedResponse.nxdomain(answering: query), outcome: outcome.union(.policyChanged))
