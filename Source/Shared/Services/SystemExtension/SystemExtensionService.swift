@@ -83,7 +83,7 @@ final class SystemExtensionService: SystemExtensionServiceProtocol {
         }
     }
     
-    /// Not logged: the Network Filter tab polls it every second.
+    /// Not logged: the Network Filter tab polls it at `SystemExtensionLifecycleModel.installPollInterval`.
     private func queryInstallState() -> AsyncThrowingStream<SystemExtensionInstallState, any Error> {
         AsyncThrowingStream { continuation in
             guard let extensionID = resolvedIdentifier(or: continuation) else {

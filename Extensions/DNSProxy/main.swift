@@ -11,15 +11,6 @@ import WardAxisDNSPolicy
 import WardAxisFilter
 import WardAxisTelemetry
 
-/// Turns the `dns` category on in this process, whatever the build's logging preset sets,
-/// so a drop reason is written. Its lines carry counters, fixed reason names and `.private`
-/// audit verdicts and policy identifiers: no name, address or message byte.
-private func enableDNSLogging() {
-    var configuration = Log.configuration
-    configuration.categoryStates[.dns] = true
-    Log.configure(configuration)
-}
-
 /// The composition root of the extension (ADR 0033 D7, D6b). The system creates the provider
 /// itself, and each provider owns its policy lifecycle. Only what lives as long as the process
 /// is handed over, through the write-once slot of ADR 0030 D2: the inbox, which the listener
@@ -27,7 +18,10 @@ private func enableDNSLogging() {
 /// policy. The listener is a local of this function, not a global: the system checks the Mach
 /// service in once per process.
 private func runDNSProxy() {
-    enableDNSLogging()
+    // The `dns` category is on in this process, whatever the build's logging preset sets,
+    // so a drop reason is written. Its lines carry counters, fixed reason names and `.private`
+    // audit verdicts and policy identifiers: no name, address or message byte.
+    Log.enable(.dns)
     let handover = DNSProxyHandover(inbox: DNSPolicyInbox(), store: DNSPolicyStore(fileURL: policyFileURL()))
     let listener = openPolicyListener(inbox: handover.inbox)
     DNSProxyProvider.inject(handover)

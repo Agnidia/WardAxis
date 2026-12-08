@@ -17,17 +17,20 @@
 
 set -euo pipefail
 
-readonly KEY="$HOME/.ssh/wardaxis-vm_ed25519"
+DIR="$(cd "$(dirname "$0")" && pwd)"
+readonly DIR
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+source "$DIR/lib.sh"
+
+readonly KEY="$VM_KEY"
 readonly KNOWN="$HOME/.ssh/wardaxis-vm_known_hosts"
 readonly SESSION="${TMPDIR:-/tmp}/wardaxis-vm-session"
-readonly BRIDGE_HOST="192.168.64.1"
+readonly BRIDGE_HOST="$UTM_HOST"
 # In the VM home folder; a fixed name, so no remote path comes from outside the script.
 # shellcheck disable=SC2016 # Expands in the VM, to the VM user's home.
 readonly REMOTE_SESSION='$HOME/.wardaxis-session'
 
-fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
-
-[[ "$(sysctl -n kern.hv_vmm_present 2>/dev/null)" != "1" ]] || fail "run this on the development Mac, not in the VM"
+require_host
 
 vm_address() {
     if [[ -n "${WARDAXIS_VM:-}" ]]; then

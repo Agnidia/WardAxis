@@ -10,12 +10,11 @@ import Testing
 import WardAxisCore
 import WardAxisDNS
 import WardAxisPolicy
+import WardAxisPolicyTestSupport
 @testable import WardAxisDNSPolicy
 
-let curlIdentity = ApplicationIdentity(signingIdentifier: "com.apple.curl", teamIdentifier: nil, isPlatformBinary: true, bundleIdentifier: nil)
-let safariIdentity = ApplicationIdentity(signingIdentifier: "com.apple.Safari", teamIdentifier: nil, isPlatformBinary: true, bundleIdentifier: "com.apple.Safari")
-let curlApplication = FlowApplication(curlIdentity)
-let safariApplication = FlowApplication(safariIdentity)
+let curlApplication = FlowApplication(ApplicationIdentity.curl)
+let safariApplication = FlowApplication(ApplicationIdentity.safari)
 
 let curlMatcher = ApplicationMatcher(signingIdentifier: "com.apple.curl", teamIdentifier: nil, isPlatformBinary: true)
 

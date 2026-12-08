@@ -19,15 +19,15 @@ public struct DNSResolverEndpoint: Sendable, Hashable, Codable {
     /// A canonical IPv4 or IPv6 literal (``FieldRules/isCanonicalIPv4(_:)``,
     /// ``FieldRules/isCanonicalIPv6(_:)``): one address has one spelling.
     public let address: String
-
+    
     /// Required: there is no default, so a resolver is never reached on an assumed port 53.
     public let port: Int
-
+    
     public init(address: String, port: Int) {
         self.address = address
         self.port = port
     }
-
+    
     func validate(at path: String) throws(SchemaViolation) {
         let parsed: FlowAddress.Value
         if FieldRules.isCanonicalIPv4(address) {
@@ -51,7 +51,7 @@ public struct DNSResolverEndpoint: Sendable, Hashable, Codable {
             throw SchemaViolation(at: path, CodingKeys.port, reason: .outOfRange)
         }
     }
-
+    
     private static func isReserved(_ address: FlowAddress.Value) -> Bool {
         switch address {
         case .ipv4(let bits):

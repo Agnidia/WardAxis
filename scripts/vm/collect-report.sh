@@ -18,7 +18,7 @@ readonly DIR
 source "$DIR/lib.sh"
 
 readonly MINUTES="${1:-30}"
-[[ "$MINUTES" =~ ^[0-9]+$ && "$MINUTES" -gt 0 ]] || fail "MINUTES must be a positive whole number"
+require_positive_int MINUTES "$MINUTES"
 require_vm
 
 report="$HOME/Desktop/wardaxis-report-$(date '+%Y%m%d-%H%M%S').txt"

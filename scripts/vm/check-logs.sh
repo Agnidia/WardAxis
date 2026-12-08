@@ -17,7 +17,7 @@ readonly DIR
 source "$DIR/lib.sh"
 readonly APP="$WARDAXIS_DEST"
 
-[[ "$MINUTES" =~ ^[0-9]+$ && "$MINUTES" -gt 0 ]] || fail "MINUTES must be a positive whole number"
+require_positive_int MINUTES "$MINUTES"
 require_vm
 [[ -d "$APP" ]] || fail "$APP is not installed"
 APP_ID="$(bundle_id_of "$APP")"

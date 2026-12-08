@@ -76,7 +76,7 @@ struct SystemExtensionServiceTests {
     
     @Test
     func `A bundle without the identifier key refuses every request`() async {
-        let bundle = Bundle(for: BundleToken.self)
+        let bundle = TestBundle.unitTests
         let service = SystemExtensionService(bundle: bundle, component: .networkFilter)
 
 #if os(macOS)
@@ -97,7 +97,7 @@ struct SystemExtensionServiceTests {
     
     @Test
     func `A bundle without the DNS key refuses every request for the DNS component`() async {
-        let service = SystemExtensionService(bundle: Bundle(for: BundleToken.self), component: .dnsProxy)
+        let service = SystemExtensionService(bundle: TestBundle.unitTests, component: .dnsProxy)
 
 #if os(macOS)
         let expected = SystemExtensionError.invalidIdentifier
@@ -143,6 +143,3 @@ struct SystemExtensionServiceTests {
 private func record(enabled: Bool = false, awaiting: Bool = false, uninstalling: Bool = false) -> SystemExtensionRecord {
     SystemExtensionRecord(isEnabled: enabled, isAwaitingUserApproval: awaiting, isUninstalling: uninstalling)
 }
-
-/// Locates the test bundle, whose Info.plist has no extension identifier.
-private final class BundleToken {}

@@ -29,15 +29,18 @@ extension ServerDependencies {
         configStore: any ConfigStore = EmptyConfigStore(),
         configNotifier: any ConfigChangeNotifier = ManualConfigChangeNotifier(),
         configStreamPolicy: ConfigStreamPolicy = .standard,
-        environment: ServerEnvironment = .development
+        environment: ServerEnvironment = .development,
+        apiDocs: APIDocs? = nil
     ) -> ServerDependencies {
-        ServerDependencies(
+        var dependencies = ServerDependencies(
             databaseProbe: StubHealthProbe(reachable: databaseReachable),
             configStore: configStore,
             configNotifier: configNotifier,
             configStreamPolicy: configStreamPolicy,
             environment: environment
         )
+        dependencies.apiDocs = apiDocs
+        return dependencies
     }
 }
 
@@ -65,8 +68,25 @@ func makeTestApplication(
     clientCertificates: ClientCertificateVerification = .off,
     logger: Logger = Logger(label: "test")
 ) throws -> some ApplicationProtocol {
-    let dependencies = ServerDependencies.testing(databaseReachable: databaseReachable)
-    return try Application(router: buildRouter(dependencies: dependencies, clientCertificates: clientCertificates), logger: logger)
+    try makeTestApplication(
+        dependencies: .testing(databaseReachable: databaseReachable),
+        clientCertificates: clientCertificates,
+        logger: logger
+    )
+}
+
+/// Builds an application from the production router with the given dependencies.
+func makeTestApplication(
+    dependencies: ServerDependencies,
+    clientCertificates: ClientCertificateVerification = .off,
+    logger: Logger = Logger(label: "test")
+) throws -> some ApplicationProtocol {
+    try Application(router: buildRouter(dependencies: dependencies, clientCertificates: clientCertificates), logger: logger)
+}
+
+/// Each registered route as `METHOD /path`, the form the route-list tests compare.
+func routeList(_ router: Router<AppRequestContext>) -> [String] {
+    router.routes.map { "\($0.method.rawValue) \($0.path)" }
 }
 
 /// Decodes a JSON response body; compare decoded values, because key order is not stable on Linux.

@@ -8,7 +8,6 @@
 import Foundation
 import Network
 import NetworkExtension
-import Synchronization
 import WardAxisFilter
 import WardAxisPolicy
 import WardAxisTelemetry
@@ -20,16 +19,14 @@ import WardAxisTelemetry
 /// The policy follows the saved configuration, or the audit baseline (ADR 0027 D2, ADR 0028).
 final class FilterDataProvider: NEFilterDataProvider {
     private static let logger = Log(category: .filter)
-    private static let drainInterval: DispatchTimeInterval = .seconds(10)
     
     /// The one dependency handed over from `main.swift`: the system creates the provider with
     /// `init()` and takes none (ADR 0030 D2). Write-once, so nothing can swap the recorder
     /// that the diagnostics listener serves.
-    private static let injectedDiagnostics = Mutex<ProviderDiagnosticsRecorder?>(nil)
+    private static let injectedDiagnostics = WriteOnceSlot<ProviderDiagnosticsRecorder>()
     
     private let lifecycle = FilterLifecycle(diagnostics: FilterDataProvider.diagnostics()) { .live() }
-    private let drainQueue = DispatchQueue(label: "networkfilter.audit-drain", qos: .utility)
-    private var drainTimer: DispatchSourceTimer?
+    private let drain = AuditVerdictDrain(label: "networkfilter.audit-drain", logger: FilterDataProvider.logger)
     private var configurationObservation: NSKeyValueObservation?
     
     override func startFilter() async throws {
@@ -48,16 +45,15 @@ final class FilterDataProvider: NEFilterDataProvider {
             throw error
         }
         if let buffer = lifecycle.auditBuffer {
-            startDraining(buffer)
+            drain.start(buffer)
         }
     }
     
     override func stopFilter(with _: NEProviderStopReason) async {
         configurationObservation = nil
-        drainTimer?.cancel()
-        drainTimer = nil
+        drain.stop()
         if let stopped = lifecycle.stop() {
-            Self.report(stopped.drain())
+            drain.report(stopped.drain())
         }
     }
     
@@ -73,10 +69,7 @@ final class FilterDataProvider: NEFilterDataProvider {
     
     /// Called once from `main.swift`, before the system creates a provider. Later calls do nothing.
     static func inject(diagnostics: ProviderDiagnosticsRecorder) {
-        injectedDiagnostics.withLock { slot in
-            guard slot == nil else { return }
-            slot = diagnostics
-        }
+        injectedDiagnostics.set(diagnostics)
     }
     
     // MARK: - Private
@@ -84,20 +77,11 @@ final class FilterDataProvider: NEFilterDataProvider {
     /// Without the handoff the provider still filters: a crash would remove the filter, so it
     /// records into a recorder that no listener serves, and the app reads it as unavailable.
     private static func diagnostics() -> ProviderDiagnosticsRecorder {
-        if let recorder = injectedDiagnostics.withLock({ $0 }) {
+        if let recorder = injectedDiagnostics.value {
             return recorder
         }
         logger.error("Diagnostics recorder not injected: the provider state is not served", privacy: .public)
         return ProviderDiagnosticsRecorder()
-    }
-    
-    private func startDraining(_ buffer: AuditVerdictBuffer) {
-        drainTimer?.cancel()
-        let timer = DispatchSource.makeTimerSource(queue: drainQueue)
-        timer.schedule(deadline: .now() + Self.drainInterval, repeating: Self.drainInterval)
-        timer.setEventHandler { Self.report(buffer.drain()) }
-        timer.resume()
-        drainTimer = timer
     }
     
     private static func log(_ outcome: ProviderPolicyLoader.Outcome) {
@@ -123,16 +107,6 @@ final class FilterDataProvider: NEFilterDataProvider {
             logger.info("Filter policy updated: \(outcome.logDescription)", privacy: .public)
         case .replayRefused, .refused:
             logger.error("Filter policy update refused: \(outcome.logDescription)", privacy: .public)
-        }
-    }
-    
-    /// Identifiers only; issuer-chosen rule and policy names keep the lines `.private` (ADR 0024 D3).
-    private static func report(_ drain: AuditVerdictBuffer.Drain) {
-        for verdict in drain.verdicts {
-            logger.info("Audit-only verdict: \(verdict.logDescription)", privacy: .private)
-        }
-        if drain.dropped > 0 {
-            logger.warning("Audit-only verdicts dropped: \(drain.dropped)", privacy: .public)
         }
     }
     

@@ -42,9 +42,7 @@ struct DocsRouteTests {
     
     /// Small stand-in bytes, so header tests do not depend on the 1 MB bundle.
     private static func application(docs: APIDocs?, environment: ServerEnvironment = .development) async throws -> some ApplicationProtocol {
-        var dependencies = ServerDependencies.testing(environment: environment)
-        dependencies.apiDocs = docs
-        return try Application(router: buildRouter(dependencies: dependencies))
+        try makeTestApplication(dependencies: .testing(environment: environment, apiDocs: docs))
     }
     
     private static func bytes(_ buffer: ByteBuffer) -> [UInt8] {
@@ -204,7 +202,7 @@ struct DocsRouteTests {
             apiDocs: APIDocs.stub
         )
         #expect(dependencies.environment == .production)
-        let application = try Application(router: buildRouter(dependencies: dependencies))
+        let application = try makeTestApplication(dependencies: dependencies)
         for path in Self.docsPaths {
             try await Self.expectUnregistered(path, application: application)
         }

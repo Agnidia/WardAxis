@@ -54,7 +54,7 @@ public struct FlowHost: Sendable, Hashable {
             if index > 0 {
                 bytes.append(UInt8(ascii: "."))
             }
-            bytes.append(contentsOf: label.lazy.map { ASCII.uppercaseLetters.contains($0) ? $0 | 0x20 : $0 })
+            bytes.append(contentsOf: label.lazy.map(ASCII.lowercased))
             // Each label adds at least two bytes, so this also bounds the loop.
             guard bytes.count <= SchemaLimits.maximumHostNameLength else {
                 return .unknown

@@ -13,7 +13,7 @@ import Foundation
 /// it never ships in Release.
 enum InitialTabLaunchArgument {
     static let name = "-WardAxisInitialTab"
-
+    
     /// The tab named by the value after ``name``: a raw value of ``AppCoordinator/Tab`` that
     /// this platform shows. Anything else, or a missing value, gives `nil` and the app opens
     /// on its usual tab. Read from the process arguments, not `UserDefaults`, so a stored

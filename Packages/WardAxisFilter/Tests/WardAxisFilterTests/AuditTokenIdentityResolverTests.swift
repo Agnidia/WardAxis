@@ -10,6 +10,7 @@ import Testing
 import WardAxisCore
 import WardAxisFilter
 import WardAxisPolicy
+import WardAxisPolicyTestSupport
 
 private func token(_ seed: UInt8) -> Data {
     Data(repeating: seed, count: AuditTokenIdentityResolver.auditTokenSize)
@@ -21,7 +22,7 @@ struct AuditTokenIdentityResolverTests {
     func `A known token resolves to its signing identity`() {
         let resolver = AuditTokenIdentityResolver(lookup: { FakeLookup()($0) })
         
-        #expect(resolver.application(auditToken: curlToken) == FlowApplication(curlIdentity))
+        #expect(resolver.application(auditToken: curlToken) == FlowApplication(ApplicationIdentity.curl))
     }
     
     @Test
@@ -48,8 +49,8 @@ struct AuditTokenIdentityResolverTests {
     func `A process that loses its valid signature becomes unknown for good`() {
         let lookup = FakeLookup()
         let resolver = AuditTokenIdentityResolver(lookup: { lookup($0) })
-        #expect(resolver.application(auditToken: curlToken) == FlowApplication(curlIdentity))
-        #expect(resolver.application(auditToken: curlToken) == FlowApplication(curlIdentity))
+        #expect(resolver.application(auditToken: curlToken) == FlowApplication(ApplicationIdentity.curl))
+        #expect(resolver.application(auditToken: curlToken) == FlowApplication(ApplicationIdentity.curl))
         
         lookup.invalidate(curlToken)
         
@@ -82,7 +83,7 @@ struct AuditTokenIdentityResolverTests {
         let lookup = FakeLookup()
         let resolver = AuditTokenIdentityResolver(lookup: { lookup($0) })
         
-        #expect(resolver.application(auditToken: curlToken) == FlowApplication(curlIdentity))
+        #expect(resolver.application(auditToken: curlToken) == FlowApplication(ApplicationIdentity.curl))
         #expect(resolver.application(auditToken: reused) == .unknown)
         #expect(lookup.callCount == 2)
     }
@@ -117,14 +118,14 @@ struct AuditTokenIdentityResolverTests {
     
     @Test
     func `Concurrent flows keep the cache within its bound`() async {
-        let resolver = AuditTokenIdentityResolver(capacity: 8, lookup: { _ in ResolvedCode(identity: curlIdentity, isStillValid: { true }) })
+        let resolver = AuditTokenIdentityResolver(capacity: 8, lookup: { _ in ResolvedCode(identity: ApplicationIdentity.curl, isStillValid: { true }) })
         
         await withTaskGroup(of: Void.self) { group in
             for worker in 0..<8 {
                 group.addTask {
                     for seed in 0..<64 {
                         let application = resolver.application(auditToken: token(UInt8((worker * 64 + seed) % 251)))
-                        #expect(application == FlowApplication(curlIdentity))
+                        #expect(application == FlowApplication(ApplicationIdentity.curl))
                     }
                 }
             }

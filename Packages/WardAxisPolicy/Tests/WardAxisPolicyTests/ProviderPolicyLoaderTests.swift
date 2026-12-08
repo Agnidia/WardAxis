@@ -9,19 +9,7 @@ import Foundation
 import Testing
 import WardAxisCore
 import WardAxisPolicy
-
-private let denyCurl = PolicyRule(
-    identifier: "deny-curl",
-    priority: 100,
-    enabled: true,
-    audit: false,
-    action: .deny,
-    match: PolicyMatch(application: ApplicationMatcher(signingIdentifier: "com.apple.curl", teamIdentifier: nil, isPlatformBinary: true))
-)
-
-private func curlPolicy(_ mode: PolicyMode, revision: Int64 = 2) -> SecurityPolicy {
-    SecurityPolicy(identifier: "test-app-deny", revision: revision, mode: mode, defaultAction: .allow, rules: [denyCurl])
-}
+import WardAxisPolicyTestSupport
 
 private func resolverPolicy(_ resolvers: [DNSResolverEndpoint]?, revision: Int64 = 2) -> SecurityPolicy {
     SecurityPolicy(
@@ -29,7 +17,7 @@ private func resolverPolicy(_ resolvers: [DNSResolverEndpoint]?, revision: Int64
         revision: revision,
         mode: .enforce,
         defaultAction: .allow,
-        rules: [denyCurl],
+        rules: [PolicyRule.denyCurl],
         dnsResolvers: resolvers
     )
 }
@@ -37,25 +25,14 @@ private func resolverPolicy(_ resolvers: [DNSResolverEndpoint]?, revision: Int64
 private let cloudflare = DNSResolverEndpoint(address: "1.1.1.1", port: 53)
 private let quad9 = DNSResolverEndpoint(address: "9.9.9.9", port: 53)
 
-private func saved(_ value: Any) -> ProviderPolicyDocument {
-    ProviderPolicyDocument(providerConfiguration: [ProviderPolicyConfiguration.policyKey: value])
-}
-
-private func saved(encoding policy: SecurityPolicy) throws -> ProviderPolicyDocument {
-    try saved(SchemaCodec.encode(policy))
-}
-
-/// One byte over the bound that `SchemaCodec` reads.
-private let oversizeDocument = Data(repeating: 0x20, count: SchemaLimits.maximumDocumentSize + 1)
-
 @Suite("Provider policy loader")
 struct ProviderPolicyLoaderTests {
     @Test
     func `A valid saved policy is published`() throws {
         let store = PolicySnapshotStore()
-        let document = try SchemaCodec.encode(curlPolicy(.enforce))
+        let document = try SchemaCodec.encode(SecurityPolicy.denyingCurl(.enforce))
         
-        let outcome = ProviderPolicyLoader.load(saved(document), into: store)
+        let outcome = ProviderPolicyLoader.load(ProviderPolicyDocument.saved(document), into: store)
         
         #expect(outcome == .saved(identifier: "test-app-deny", revision: 2))
         #expect(store.current?.mode == .enforce)
@@ -84,7 +61,7 @@ struct ProviderPolicyLoaderTests {
     func `A policy value that is not data publishes nothing`(value: any Sendable) {
         let store = PolicySnapshotStore()
         
-        #expect(ProviderPolicyLoader.load(saved(value), into: store) == .refused(.notData))
+        #expect(ProviderPolicyLoader.load(ProviderPolicyDocument.saved(value), into: store) == .refused(.notData))
         #expect(store.current == nil)
     }
     
@@ -94,11 +71,11 @@ struct ProviderPolicyLoaderTests {
             Data(),
             Data("not json".utf8),
             Data("{\"schema\":\"securityPolicy\"}".utf8),
-            oversizeDocument
+            ProviderPolicyDocument.oversizeBytes
         ]
         for document in documents {
             let store = PolicySnapshotStore()
-            let outcome = ProviderPolicyLoader.load(saved(document), into: store)
+            let outcome = ProviderPolicyLoader.load(ProviderPolicyDocument.saved(document), into: store)
             
             guard case .refused(.invalid) = outcome else {
                 Issue.record("Expected a refused document, got \(outcome)")
@@ -110,8 +87,8 @@ struct ProviderPolicyLoaderTests {
     
     @Test
     func `An invalid policy publishes nothing, never enforcing it`() throws {
-        let duplicate = SecurityPolicy(identifier: "dup", revision: 5, mode: .enforce, defaultAction: .deny, rules: [denyCurl, denyCurl])
-        let document = try SchemaCodec.encode(curlPolicy(.enforce))
+        let duplicate = SecurityPolicy(identifier: "dup", revision: 5, mode: .enforce, defaultAction: .deny, rules: [PolicyRule.denyCurl, PolicyRule.denyCurl])
+        let document = try SchemaCodec.encode(SecurityPolicy.denyingCurl(.enforce))
         // Encoding refuses an invalid policy, so the duplicate is spliced into a valid document.
         let json = try #require(String(data: document, encoding: .utf8))
         let rule = try #require(json.range(of: "\"rules\":[")).upperBound
@@ -119,7 +96,7 @@ struct ProviderPolicyLoaderTests {
         let invalid = json.replacingCharacters(in: rule..<ruleEnd, with: json[rule..<ruleEnd] + "," + json[rule..<ruleEnd])
         let store = PolicySnapshotStore()
         
-        let outcome = ProviderPolicyLoader.load(saved(Data(invalid.utf8)), into: store)
+        let outcome = ProviderPolicyLoader.load(ProviderPolicyDocument.saved(Data(invalid.utf8)), into: store)
         
         guard case .refused(.invalid) = outcome else {
             Issue.record("Expected a refused policy, got \(outcome)")
@@ -131,12 +108,12 @@ struct ProviderPolicyLoaderTests {
     
     @Test
     func `A policy of a newer schema version than the provider reads publishes nothing`() throws {
-        let json = try #require(String(data: SchemaCodec.encode(curlPolicy(.enforce)), encoding: .utf8))
+        let json = try #require(String(data: SchemaCodec.encode(SecurityPolicy.denyingCurl(.enforce)), encoding: .utf8))
         let newer = json.replacingOccurrences(of: "\"schemaVersion\":1", with: "\"schemaVersion\":2")
         try #require(newer != json)
         let store = PolicySnapshotStore()
         
-        let outcome = ProviderPolicyLoader.load(saved(Data(newer.utf8)), into: store)
+        let outcome = ProviderPolicyLoader.load(ProviderPolicyDocument.saved(Data(newer.utf8)), into: store)
         
         #expect(outcome == .refused(.invalid(.invalid(.unsupportedVersion(2, supported: 1...1)))))
         #expect(store.current == nil)
@@ -146,7 +123,7 @@ struct ProviderPolicyLoaderTests {
     func `A refused policy denies every flow instead of switching enforcement off`() {
         let store = PolicySnapshotStore()
         
-        ProviderPolicyLoader.load(saved(Data("not json".utf8)), into: store)
+        ProviderPolicyLoader.load(ProviderPolicyDocument.saved(Data("not json".utf8)), into: store)
         
         #expect(store.decide(PolicyFlow()).appliedAction == .deny)
         #expect(store.decide(PolicyFlow(host: .known(FlowHost(normalizing: "www.example.test")))).appliedAction == .deny)
@@ -155,11 +132,11 @@ struct ProviderPolicyLoaderTests {
     @Test
     func `A store that already holds a snapshot keeps it`() throws {
         let store = PolicySnapshotStore()
-        try store.publish(curlPolicy(.enforce, revision: 7))
+        try store.publish(SecurityPolicy.denyingCurl(.enforce, revision: 7))
         
         #expect(ProviderPolicyLoader.load(.absent, into: store) == .unchanged(.stale(activeRevision: 7, offeredRevision: 1)))
-        let older = try SchemaCodec.encode(curlPolicy(.audit, revision: 3))
-        #expect(ProviderPolicyLoader.load(saved(older), into: store) == .unchanged(.stale(activeRevision: 7, offeredRevision: 3)))
+        let older = try SchemaCodec.encode(SecurityPolicy.denyingCurl(.audit, revision: 3))
+        #expect(ProviderPolicyLoader.load(ProviderPolicyDocument.saved(older), into: store) == .unchanged(.stale(activeRevision: 7, offeredRevision: 3)))
         #expect(store.current?.revision == 7)
         #expect(store.current?.mode == .enforce)
     }
@@ -175,12 +152,12 @@ struct ProviderPolicyLoaderTests {
     @Test
     func `An update publishes only a newer document into a running store`() throws {
         let store = PolicySnapshotStore()
-        try store.publish(curlPolicy(.enforce, revision: 4))
+        try store.publish(SecurityPolicy.denyingCurl(.enforce, revision: 4))
         
-        #expect(try ProviderPolicyLoader.update(saved(encoding: curlPolicy(.audit, revision: 5)), into: store)
+        #expect(try ProviderPolicyLoader.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.audit, revision: 5)), into: store)
             == .saved(identifier: "test-app-deny", revision: 5))
-        #expect(try ProviderPolicyLoader.update(saved(encoding: curlPolicy(.enforce, revision: 5)), into: store) == .unchanged)
-        #expect(try ProviderPolicyLoader.update(saved(encoding: curlPolicy(.enforce, revision: 3)), into: store)
+        #expect(try ProviderPolicyLoader.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 5)), into: store) == .unchanged)
+        #expect(try ProviderPolicyLoader.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 3)), into: store)
             == .replayRefused(activeRevision: 5, offeredRevision: 3))
         #expect(store.current?.mode == .audit)
     }
@@ -188,11 +165,11 @@ struct ProviderPolicyLoaderTests {
     @Test
     func `An update that takes the policy away publishes nothing`() throws {
         let store = PolicySnapshotStore()
-        try store.publish(curlPolicy(.enforce, revision: 4))
+        try store.publish(SecurityPolicy.denyingCurl(.enforce, revision: 4))
         
         #expect(ProviderPolicyLoader.update(.absent, into: store) == .resetToBaseline)
-        #expect(ProviderPolicyLoader.update(saved(7), into: store) == .refused(.notData))
-        guard case .refused(.invalid) = ProviderPolicyLoader.update(saved(Data("{".utf8)), into: store) else {
+        #expect(ProviderPolicyLoader.update(ProviderPolicyDocument.saved(7), into: store) == .refused(.notData))
+        guard case .refused(.invalid) = ProviderPolicyLoader.update(ProviderPolicyDocument.saved(Data("{".utf8)), into: store) else {
             Issue.record("Expected a refused document")
             return
         }
@@ -214,9 +191,9 @@ struct ProviderPolicyLoaderTests {
     func `A document of the baseline's own revision is enforced over the baseline, not read as a repeat`() throws {
         let store = PolicySnapshotStore()
         ProviderPolicyLoader.load(.absent, into: store)
-        let document = try SchemaCodec.encode(curlPolicy(.enforce, revision: 1))
+        let document = try SchemaCodec.encode(SecurityPolicy.denyingCurl(.enforce, revision: 1))
         
-        let outcome = ProviderPolicyLoader.update(saved(document), into: store)
+        let outcome = ProviderPolicyLoader.update(ProviderPolicyDocument.saved(document), into: store)
         
         #expect(outcome == .saved(identifier: "test-app-deny", revision: 1))
         #expect(store.current?.identifier == "test-app-deny")
@@ -227,10 +204,10 @@ struct ProviderPolicyLoaderTests {
     func `The same revision-one document again is then unchanged, and an older one cannot exist`() throws {
         let store = PolicySnapshotStore()
         ProviderPolicyLoader.load(.absent, into: store)
-        let document = try SchemaCodec.encode(curlPolicy(.enforce, revision: 1))
-        ProviderPolicyLoader.update(saved(document), into: store)
+        let document = try SchemaCodec.encode(SecurityPolicy.denyingCurl(.enforce, revision: 1))
+        ProviderPolicyLoader.update(ProviderPolicyDocument.saved(document), into: store)
         
-        #expect(ProviderPolicyLoader.update(saved(document), into: store) == .unchanged)
+        #expect(ProviderPolicyLoader.update(ProviderPolicyDocument.saved(document), into: store) == .unchanged)
         #expect(store.current?.identifier == "test-app-deny")
     }
     
@@ -238,11 +215,11 @@ struct ProviderPolicyLoaderTests {
     func `Once a real policy is active the revision floor applies again`() throws {
         let store = PolicySnapshotStore()
         ProviderPolicyLoader.load(.absent, into: store)
-        try ProviderPolicyLoader.update(saved(encoding: curlPolicy(.enforce, revision: 1)), into: store)
+        try ProviderPolicyLoader.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 1)), into: store)
         
         let other = SecurityPolicy(identifier: "other", revision: 1, mode: .enforce, defaultAction: .allow, rules: [])
         
-        #expect(try ProviderPolicyLoader.update(saved(encoding: other), into: store) == .unchanged)
+        #expect(try ProviderPolicyLoader.update(ProviderPolicyDocument.saved(encoding: other), into: store) == .unchanged)
         #expect(store.current?.identifier == "test-app-deny")
     }
     
@@ -251,7 +228,7 @@ struct ProviderPolicyLoaderTests {
         let store = PolicySnapshotStore()
         ProviderPolicyLoader.load(.absent, into: store)
         
-        guard case .refused(.invalid) = ProviderPolicyLoader.update(saved(Data("{".utf8)), into: store) else {
+        guard case .refused(.invalid) = ProviderPolicyLoader.update(ProviderPolicyDocument.saved(Data("{".utf8)), into: store) else {
             Issue.record("Expected a refused document")
             return
         }
@@ -264,7 +241,7 @@ struct ProviderPolicyLoaderTests {
     func `A load puts the resolvers of the saved policy into the current snapshot`() throws {
         let store = PolicySnapshotStore()
         
-        let outcome = try ProviderPolicyLoader.load(saved(encoding: resolverPolicy([cloudflare, quad9])), into: store)
+        let outcome = try ProviderPolicyLoader.load(ProviderPolicyDocument.saved(encoding: resolverPolicy([cloudflare, quad9])), into: store)
         
         #expect(outcome == .saved(identifier: "test-app-deny", revision: 2))
         #expect(store.current?.dnsResolvers == [cloudflare, quad9])
@@ -275,7 +252,7 @@ struct ProviderPolicyLoaderTests {
         let plain = PolicySnapshotStore()
         let baseline = PolicySnapshotStore()
         
-        try ProviderPolicyLoader.load(saved(encoding: resolverPolicy(nil)), into: plain)
+        try ProviderPolicyLoader.load(ProviderPolicyDocument.saved(encoding: resolverPolicy(nil)), into: plain)
         ProviderPolicyLoader.load(.absent, into: baseline)
         
         #expect(plain.current?.dnsResolvers == nil)
@@ -285,9 +262,9 @@ struct ProviderPolicyLoaderTests {
     @Test
     func `An update with a higher revision changes the resolver together with the revision`() throws {
         let store = PolicySnapshotStore()
-        try ProviderPolicyLoader.load(saved(encoding: resolverPolicy([cloudflare], revision: 2)), into: store)
+        try ProviderPolicyLoader.load(ProviderPolicyDocument.saved(encoding: resolverPolicy([cloudflare], revision: 2)), into: store)
         
-        let outcome = try ProviderPolicyLoader.update(saved(encoding: resolverPolicy([quad9], revision: 3)), into: store)
+        let outcome = try ProviderPolicyLoader.update(ProviderPolicyDocument.saved(encoding: resolverPolicy([quad9], revision: 3)), into: store)
         
         #expect(outcome == .saved(identifier: "test-app-deny", revision: 3))
         #expect(store.current?.dnsResolvers == [quad9])
@@ -297,13 +274,13 @@ struct ProviderPolicyLoaderTests {
     @Test
     func `An update can add and remove the resolvers`() throws {
         let store = PolicySnapshotStore()
-        try ProviderPolicyLoader.load(saved(encoding: resolverPolicy(nil, revision: 2)), into: store)
+        try ProviderPolicyLoader.load(ProviderPolicyDocument.saved(encoding: resolverPolicy(nil, revision: 2)), into: store)
         
-        let added = try ProviderPolicyLoader.update(saved(encoding: resolverPolicy([cloudflare], revision: 3)), into: store)
+        let added = try ProviderPolicyLoader.update(ProviderPolicyDocument.saved(encoding: resolverPolicy([cloudflare], revision: 3)), into: store)
         #expect(added == .saved(identifier: "test-app-deny", revision: 3))
         #expect(store.current?.dnsResolvers == [cloudflare])
         
-        let removed = try ProviderPolicyLoader.update(saved(encoding: resolverPolicy(nil, revision: 4)), into: store)
+        let removed = try ProviderPolicyLoader.update(ProviderPolicyDocument.saved(encoding: resolverPolicy(nil, revision: 4)), into: store)
         #expect(removed == .saved(identifier: "test-app-deny", revision: 4))
         #expect(store.current?.dnsResolvers == nil)
     }
@@ -311,9 +288,9 @@ struct ProviderPolicyLoaderTests {
     @Test
     func `The same revision with another resolver is unchanged and keeps the old resolver`() throws {
         let store = PolicySnapshotStore()
-        try ProviderPolicyLoader.load(saved(encoding: resolverPolicy([cloudflare])), into: store)
+        try ProviderPolicyLoader.load(ProviderPolicyDocument.saved(encoding: resolverPolicy([cloudflare])), into: store)
         
-        let outcome = try ProviderPolicyLoader.update(saved(encoding: resolverPolicy([quad9])), into: store)
+        let outcome = try ProviderPolicyLoader.update(ProviderPolicyDocument.saved(encoding: resolverPolicy([quad9])), into: store)
         
         #expect(outcome == .unchanged)
         #expect(store.current?.dnsResolvers == [cloudflare])
@@ -322,9 +299,9 @@ struct ProviderPolicyLoaderTests {
     @Test
     func `A lower revision is refused as a replay and keeps the old resolver`() throws {
         let store = PolicySnapshotStore()
-        try ProviderPolicyLoader.load(saved(encoding: resolverPolicy([cloudflare], revision: 5)), into: store)
+        try ProviderPolicyLoader.load(ProviderPolicyDocument.saved(encoding: resolverPolicy([cloudflare], revision: 5)), into: store)
         
-        let outcome = try ProviderPolicyLoader.update(saved(encoding: resolverPolicy([quad9], revision: 4)), into: store)
+        let outcome = try ProviderPolicyLoader.update(ProviderPolicyDocument.saved(encoding: resolverPolicy([quad9], revision: 4)), into: store)
         
         #expect(outcome == .replayRefused(activeRevision: 5, offeredRevision: 4))
         #expect(store.current?.dnsResolvers == [cloudflare])
@@ -335,7 +312,7 @@ struct ProviderPolicyLoaderTests {
         let store = PolicySnapshotStore()
         try store.publish(resolverPolicy([cloudflare], revision: 7))
         
-        let outcome = try ProviderPolicyLoader.load(saved(encoding: resolverPolicy([quad9], revision: 3)), into: store)
+        let outcome = try ProviderPolicyLoader.load(ProviderPolicyDocument.saved(encoding: resolverPolicy([quad9], revision: 3)), into: store)
         
         #expect(outcome == .unchanged(.stale(activeRevision: 7, offeredRevision: 3)))
         #expect(store.current?.dnsResolvers == [cloudflare])
@@ -344,10 +321,10 @@ struct ProviderPolicyLoaderTests {
     @Test
     func `A snapshot taken before an update keeps its own resolver`() throws {
         let store = PolicySnapshotStore()
-        try ProviderPolicyLoader.load(saved(encoding: resolverPolicy([cloudflare], revision: 2)), into: store)
+        try ProviderPolicyLoader.load(ProviderPolicyDocument.saved(encoding: resolverPolicy([cloudflare], revision: 2)), into: store)
         let before = try #require(store.current)
         
-        let outcome = try ProviderPolicyLoader.update(saved(encoding: resolverPolicy([quad9], revision: 3)), into: store)
+        let outcome = try ProviderPolicyLoader.update(ProviderPolicyDocument.saved(encoding: resolverPolicy([quad9], revision: 3)), into: store)
         
         #expect(outcome == .saved(identifier: "test-app-deny", revision: 3))
         #expect(before.dnsResolvers == [cloudflare])
@@ -362,12 +339,12 @@ struct ProviderPolicyLoaderTests {
     ])
     func `An update with a refused resolver is refused whole, whatever its revision`(entry: String) throws {
         let store = PolicySnapshotStore()
-        try ProviderPolicyLoader.load(saved(encoding: resolverPolicy([cloudflare], revision: 2)), into: store)
+        try ProviderPolicyLoader.load(ProviderPolicyDocument.saved(encoding: resolverPolicy([cloudflare], revision: 2)), into: store)
         let json = try #require(String(data: SchemaCodec.encode(resolverPolicy([cloudflare], revision: 9)), encoding: .utf8))
         let tampered = json.replacingOccurrences(of: "{\"address\":\"1.1.1.1\",\"port\":53}", with: entry)
         try #require(tampered != json)
         
-        let outcome = ProviderPolicyLoader.update(saved(Data(tampered.utf8)), into: store)
+        let outcome = ProviderPolicyLoader.update(ProviderPolicyDocument.saved(Data(tampered.utf8)), into: store)
         
         guard case .refused(.invalid(.invalid)) = outcome else {
             Issue.record("Expected a refused document, got \(outcome)")
@@ -385,7 +362,7 @@ struct ProviderPolicyLoaderTests {
         let tampered = json.replacingOccurrences(of: "\"dnsResolvers\":[{\"address\":\"1.1.1.1\",\"port\":53}]", with: "\"dnsResolvers\":[]")
         try #require(tampered != json)
         
-        let outcome = ProviderPolicyLoader.load(saved(Data(tampered.utf8)), into: store)
+        let outcome = ProviderPolicyLoader.load(ProviderPolicyDocument.saved(Data(tampered.utf8)), into: store)
         
         #expect(outcome == .refused(.invalid(.invalid(.invalid(SchemaViolation(path: "$.body.dnsResolvers", reason: .missingRequired))))))
         #expect(store.current == nil)

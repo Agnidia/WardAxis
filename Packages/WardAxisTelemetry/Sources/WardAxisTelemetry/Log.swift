@@ -46,6 +46,14 @@ public struct Log: Sendable {
         self.configuration = configuration
     }
     
+    /// Turns one category on and leaves the rest of the active configuration as it is. A process
+    /// whose failure lines must be written whatever its build's preset says calls this at start.
+    public static func enable(_ category: Category) {
+        var updated = configuration
+        updated.categoryStates[category] = true
+        configure(updated)
+    }
+    
     /// Resets configuration back to the preset for the current runtime environment.
     public static func resetConfiguration() {
         configuration = Configuration.preset(detectEnvironment())

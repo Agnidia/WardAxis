@@ -9,6 +9,7 @@ import Foundation
 import Testing
 import WardAxisCore
 import WardAxisPolicy
+import WardAxisPolicyTestSupport
 @testable import WardAxisDNS
 @testable import WardAxisDNSPolicy
 
@@ -80,10 +81,10 @@ private extension DNSAnswerPath.Preparation {
 }
 
 private func document(_ policy: SecurityPolicy) throws -> ProviderPolicyDocument {
-    try ProviderPolicyDocument(providerConfiguration: [ProviderPolicyConfiguration.policyKey: SchemaCodec.encode(policy)])
+    try ProviderPolicyDocument.saved(encoding: policy)
 }
 
-private let refusedDocument = ProviderPolicyDocument(providerConfiguration: [ProviderPolicyConfiguration.policyKey: "not data"])
+private let refusedDocument = ProviderPolicyDocument.saved("not data")
 
 /// A running lifecycle that allows everything, with one query asked on it.
 private func running(_ rules: [PolicyRule] = [], mode: PolicyMode = .enforce, revision: Int64 = 2) throws -> DNSPolicyLifecycle {

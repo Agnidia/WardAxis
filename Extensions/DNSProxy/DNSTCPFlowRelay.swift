@@ -236,7 +236,7 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                     continue
                 }
                 guard let decision = policy.decision(auditToken: auditToken) else {
-                    reportDrop("policyNotRunning", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+                    reportDrop(DNSDropReason.policyNotRunning, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
                     continue
                 }
                 let choice = decision.upstreamChoice
@@ -244,7 +244,7 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                 // that the policy now sends elsewhere cannot go on the open connection, and
                 // falling back to this one would bypass the policy.
                 if let pinned, !choice.canShare(pinned.choice) {
-                    reportDrop("upstreamChanged", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+                    reportDrop(DNSDropReason.upstreamChanged, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
                     return .finished
                 }
                 let candidate = pinned?.endpoint ?? choice.endpoint(addressed: addressed, configured: { NWEndpoint($0) })
@@ -252,7 +252,7 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                 // of another resolver may stand in for it. `.none` has no resolver either, and its
                 // decision blocks, so `prepare` answers it and the forward case below is not reached.
                 if candidate == nil, choice != .none {
-                    reportDrop("upstreamUnusable", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+                    reportDrop(DNSDropReason.upstreamUnusable, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
                     continue
                 }
                 // Only this loop adds entries, so a `true` that the other loop has since answered costs an extra
@@ -279,11 +279,11 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                     key = missKey
                 }
                 guard let framed = DNSStreamFramer.frame(frame) else {
-                    reportDrop("unframeable", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+                    reportDrop(DNSDropReason.unframeable, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
                     continue
                 }
                 guard let endpoint = candidate else {
-                    reportDrop("upstreamUnusable", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+                    reportDrop(DNSDropReason.upstreamUnusable, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
                     continue
                 }
                 let connection: DNSUpstreamConnection
@@ -300,7 +300,7 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
                     connection = fresh
                 }
                 guard budget.reserve() else {
-                    reportDrop("overGlobalBudget", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+                    reportDrop(DNSDropReason.overGlobalBudget, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
                     continue
                 }
                 let opened = table.withLock { table in
@@ -325,7 +325,7 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     /// failed; `nil` when the reply is done.
     private func write(_ reply: DNSAnswerReply) async -> Ending? {
         guard let framed = DNSStreamFramer.frame(reply.wire) else {
-            reportDrop("unframeable", counter: .responsesDropped, statistics: statistics, logger: Self.logger)
+            reportDrop(DNSDropReason.unframeable, counter: .responsesDropped, statistics: statistics, logger: Self.logger)
             return nil
         }
         reportStored(reply.outcome, statistics: statistics)
@@ -343,7 +343,7 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     /// forwarded. Returns the ending when the flow failed, `nil` when the reply is done.
     private func writeServerFailure(for open: OpenQuery) async -> Ending? {
         guard let framed = DNSStreamFramer.frame(DNSBlockedResponse.servfail(answering: open.admitted)) else {
-            reportDrop("unframeable", counter: .responsesDropped, statistics: statistics, logger: Self.logger)
+            reportDrop(DNSDropReason.unframeable, counter: .responsesDropped, statistics: statistics, logger: Self.logger)
             return nil
         }
         do {
@@ -443,7 +443,7 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     /// Returns when the flow should close, and counts why when a count applies.
     private func watch() async {
         while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: DNSProxyLimits.idleCheckInterval)
             guard !tracker.isClosed else { return }
             switch table.withLock({ $0.verdict(now: .now) }) {
             case .keepOpen:
@@ -466,18 +466,14 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     /// Each wait closes the flow when its task is cancelled, so a pending read or write
     /// cannot hang the relay.
     private func readFlow() async throws -> Data? {
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data?, any Error>) in
-                flow.readData { data, error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else {
-                        continuation.resume(returning: data)
-                    }
+        try await cancellableCompletion(onCancel: close) { (continuation: CheckedContinuation<Data?, any Error>) in
+            flow.readData { data, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: data)
                 }
             }
-        } onCancel: {
-            close()
         }
     }
     
@@ -486,18 +482,14 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     private func writeFlow(_ data: Data) async throws {
         await writeGate.enter()
         defer { writeGate.leave() }
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                flow.write(data) { error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else {
-                        continuation.resume()
-                    }
+        try await cancellableCompletion(onCancel: close) { (continuation: CheckedContinuation<Void, any Error>) in
+            flow.write(data) { error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume()
                 }
             }
-        } onCancel: {
-            close()
         }
     }
 }

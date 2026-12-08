@@ -15,7 +15,7 @@ enum LogExportFolder {
     static var standard: URL {
         FileManager.default.temporaryDirectory.appending(path: "LogExports", directoryHint: .isDirectory)
     }
-
+    
     /// Writes `body` as the folder's only file.
     static func replace(in folder: URL, with body: String, named filename: String) throws -> URL {
         removeAll(in: folder)
@@ -24,7 +24,7 @@ enum LogExportFolder {
         try body.write(to: url, atomically: true, encoding: .utf8)
         return url
     }
-
+    
     static func removeAll(in folder: URL) {
         try? FileManager.default.removeItem(at: folder)
     }

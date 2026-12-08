@@ -20,7 +20,7 @@ extension DatabaseSuites {
     /// Enabled only when `TEST_DATABASE_URL` is set; CI sets it. Empties the config tables.
     @Suite(
         "Config feed (PostgreSQL)",
-        .enabled(if: TestDatabase.url != nil, "Set TEST_DATABASE_URL to run")
+        TestDatabase.required
     )
     struct ConfigFanOutTests {
         private struct RollbackRequested: Error {}

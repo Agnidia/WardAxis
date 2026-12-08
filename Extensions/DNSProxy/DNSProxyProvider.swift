@@ -7,7 +7,6 @@
 
 import Foundation
 import NetworkExtension
-import Synchronization
 import WardAxisDNS
 import WardAxisDNSPolicy
 import WardAxisFilter
@@ -34,14 +33,14 @@ final class DNSProxyProvider: NEDNSProxyProvider {
     /// The one dependency handed over from `main.swift`: the system creates the provider with
     /// `init()` and takes none (ADR 0030 D2). Write-once, so nothing can swap the inbox that
     /// the policy listener serves.
-    private static let injectedHandover = Mutex<DNSProxyHandover?>(nil)
+    private static let injectedHandover = WriteOnceSlot<DNSProxyHandover>()
     
     private let flows = DNSFlowRegistry(limit: DNSProxyLimits.maximumConcurrentFlows)
     private let budget = DNSExchangeBudget()
     private let answers = DNSResolverAnswers()
     private let statistics = DNSProxyStatistics()
     private let policy: DNSPolicyGate
-    private let drain = DNSAuditDrain()
+    private let drain = AuditVerdictDrain(label: "dnsproxy.audit-drain", logger: DNSProxyProvider.logger)
     private let session: DNSProxySession
     
     override init() {
@@ -61,10 +60,7 @@ final class DNSProxyProvider: NEDNSProxyProvider {
     
     /// Called once from `main.swift`, before the system creates a provider. Later calls do nothing.
     static func inject(_ handover: DNSProxyHandover) {
-        injectedHandover.withLock { slot in
-            guard slot == nil else { return }
-            slot = handover
-        }
+        injectedHandover.set(handover)
     }
     
     override func startProxy(options _: [String: Any]? = nil, completionHandler: @escaping @Sendable (Error?) -> Void) {
@@ -79,7 +75,7 @@ final class DNSProxyProvider: NEDNSProxyProvider {
         session.stop()
         drain.stop()
         if let stopped = policy.lifecycle.stop() {
-            DNSAuditDrain.report(stopped.drain())
+            drain.report(stopped.drain())
         }
         flows.closeAll()
         answers.removeAll()
@@ -104,7 +100,7 @@ final class DNSProxyProvider: NEDNSProxyProvider {
     /// blocks every query (an unreadable store) until the app is fixed: a missing wire is a defect,
     /// never an open resolver.
     private static func handover() -> DNSProxyHandover {
-        if let handover = injectedHandover.withLock({ $0 }) {
+        if let handover = injectedHandover.value {
             return handover
         }
         logger.error("Policy handover not injected: the policy is not served", privacy: .public)
@@ -134,42 +130,4 @@ final class DNSProxyProvider: NEDNSProxyProvider {
 struct DNSProxyHandover: Sendable {
     let inbox: DNSPolicyInbox
     let store: DNSPolicyStore
-}
-
-/// Drains the audit-only verdicts off the decision path, on a timer of its own. Sendable, so
-/// the start task can arm it without touching the provider.
-final class DNSAuditDrain: Sendable {
-    private static let logger = Log(category: .dns)
-    private static let interval: DispatchTimeInterval = .seconds(10)
-    
-    private let queue = DispatchQueue(label: "dnsproxy.audit-drain", qos: .utility)
-    private let timer = Mutex<DispatchSourceTimer?>(nil)
-    
-    func start(_ buffer: AuditVerdictBuffer) {
-        let source = DispatchSource.makeTimerSource(queue: queue)
-        source.schedule(deadline: .now() + Self.interval, repeating: Self.interval)
-        source.setEventHandler { Self.report(buffer.drain()) }
-        source.resume()
-        timer.withLock { current in
-            current?.cancel()
-            current = source
-        }
-    }
-    
-    func stop() {
-        timer.withLock { current in
-            current?.cancel()
-            current = nil
-        }
-    }
-    
-    /// Identifiers only; issuer-chosen rule and policy names keep the lines `.private` (ADR 0024 D3).
-    static func report(_ drain: AuditVerdictBuffer.Drain) {
-        for verdict in drain.verdicts {
-            logger.info("Audit-only verdict: \(verdict.logDescription)", privacy: .private)
-        }
-        if drain.dropped > 0 {
-            logger.warning("Audit-only verdicts dropped: \(drain.dropped)", privacy: .public)
-        }
-    }
 }

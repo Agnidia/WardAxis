@@ -33,9 +33,6 @@ final class DNSProxyConfigurationService: DNSProxyConfigurationServiceProtocol {
     private var ownChanges = OwnChangeWindow()
     private let calls = SerialCalls()
     
-    /// Upper bound for the name macOS shows in System Settings.
-    static let maxDisplayNameLength = 64
-    
     /// The waits between the sends of one delivery, so one more send follows each: six in all, over
     /// about 30 s. Only "not running" and a timeout earn another: the provider may still be starting,
     /// or busy, when the call arrives.
@@ -61,9 +58,7 @@ final class DNSProxyConfigurationService: DNSProxyConfigurationServiceProtocol {
         } catch {
             providerIdentifier = .failure(.invalidIdentifier)
         }
-        let name = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
-            ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
-        displayName = name.map { String($0.prefix(Self.maxDisplayNameLength)) }
+        displayName = ConfigurationDisplayName.resolve(in: bundle)
     }
     
     /// The configuration ``savePolicy()`` saves; `nil` when it must save nothing.
@@ -153,9 +148,9 @@ final class DNSProxyConfigurationService: DNSProxyConfigurationServiceProtocol {
     }
     
     /// Returns at once: the send runs in its own task, which the caller's cancellation does not
-    /// reach and the caller does not wait for (each call is bound to 2 s). A failed send never
-    /// fails the save: the document is already stored in the configuration, and the next send brings
-    /// the provider in line. The log holds fixed names only, never the document.
+    /// reach and the caller does not wait for (each call is bound to
+    /// `ProviderChannelLimits.callTimeout`). A failed send never fails the save: the document is
+    /// already stored in the configuration, and the next send brings the provider in line. The log holds fixed names only, never the document.
     ///
     /// While a delivery runs, a new request only marks it "again": the running task sends once more
     /// after it ends, so a burst of saves costs at most one send behind the running one.
@@ -258,8 +253,9 @@ final class DNSProxyConfigurationService: DNSProxyConfigurationServiceProtocol {
     }
     
     /// Sends "no policy" to a provider that runs on the app's own enabled configuration, so removing the
-    /// configuration does not leave the last policy enforced on its own. One attempt, bound to 2 s; a
-    /// failure never blocks the removal, which stops the provider anyway.
+    /// configuration does not leave the last policy enforced on its own. One attempt, bound to
+    /// `ProviderChannelLimits.callTimeout`; a failure never blocks the removal, which stops the
+    /// provider anyway.
     private func clearProvider(ownProviderIdentifier: String) async {
         guard case .saved(let saved) = currentState(ownProviderIdentifier: ownProviderIdentifier), saved.isEnabled else { return }
         do throws(DNSProxyPolicyError) {
@@ -271,17 +267,8 @@ final class DNSProxyConfigurationService: DNSProxyConfigurationServiceProtocol {
     }
     
     func changes() -> AsyncStream<Void> {
-        AsyncStream { continuation in
-            let task = Task { @MainActor [weak self] in
-                for await _ in NotificationCenter.default.notifications(named: .NEDNSProxyConfigurationDidChange) {
-                    guard let self else { break }
-                    if ownChanges.shouldDeliver(at: .now) {
-                        continuation.yield()
-                    }
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }
+        OwnChangeWindow.changes(named: .NEDNSProxyConfigurationDidChange) { [weak self] in
+            self?.ownChanges.shouldDeliver(at: .now)
         }
     }
     

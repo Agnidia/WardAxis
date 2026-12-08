@@ -87,8 +87,7 @@ public enum ProviderChannel {
         }
         let text = "identifier \"\(signingIdentifier)\" and \(team)"
 #if os(macOS)
-        var compiled: SecRequirement?
-        guard SecRequirementCreateWithString(text as CFString, [], &compiled) == errSecSuccess, compiled != nil else {
+        guard CodeSigning.requirement(compiling: text) != nil else {
             return nil
         }
 #endif
@@ -120,11 +119,10 @@ public extension ProviderChannel {
     static func ownTeamIdentifier() -> String? {
         var code: SecCode?
         var staticCode: SecStaticCode?
-        var information: CFDictionary?
         guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
               SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
-              SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &information) == errSecSuccess,
-              let team = (information as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String,
+              let information = CodeSigning.signingInformation(staticCode, flags: kSecCSSigningInformation),
+              let team = information[kSecCodeInfoTeamIdentifier as String] as? String,
               FieldRules.isTeamIdentifier(team)
         else {
             return nil

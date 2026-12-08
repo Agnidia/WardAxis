@@ -10,6 +10,7 @@ import Testing
 import WardAxisCore
 import WardAxisFilter
 import WardAxisPolicy
+import WardAxisPolicyTestSupport
 
 private func makeLifecycle(clock: DiagnosticsTestClock) -> FilterLifecycle {
     let lookup = FakeLookup()
@@ -64,7 +65,7 @@ struct FilterLifecycleDiagnosticsTests {
     func `A start with a vendor policy reports its revision`() throws {
         let filter = makeLifecycle(clock: clock)
         
-        try filter.start(vendor(encoding: curlPolicy(.enforce, revision: 5)))
+        try filter.start(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 5)))
         
         #expect(filter.diagnostics.diagnostics.activePolicy == .vendor(revision: 5))
         #expect(filter.diagnostics.diagnostics.lastError == nil)
@@ -74,7 +75,7 @@ struct FilterLifecycleDiagnosticsTests {
     func `A start with a policy that is not data denies every flow and says why`() {
         let filter = makeLifecycle(clock: clock)
         
-        filter.start(vendor("not data"))
+        filter.start(ProviderPolicyDocument.saved("not data"))
         
         let record = filter.diagnostics.diagnostics
         #expect(record.state == .running)
@@ -84,11 +85,11 @@ struct FilterLifecycleDiagnosticsTests {
     
     @Test
     func `A start with an invalid document denies every flow and says why`() throws {
-        let documents = try [Data(), Data("not json".utf8), oversizeDocument, invalidPolicyDocument()]
+        let documents = try [Data(), Data("not json".utf8), ProviderPolicyDocument.oversizeBytes, invalidPolicyDocument()]
         for document in documents {
             let filter = makeLifecycle(clock: clock)
             
-            filter.start(vendor(document))
+            filter.start(ProviderPolicyDocument.saved(document))
             
             let record = filter.diagnostics.diagnostics
             #expect(record.state == .running)
@@ -100,7 +101,7 @@ struct FilterLifecycleDiagnosticsTests {
     @Test
     func `A restart reports the new start time and the new policy`() throws {
         let filter = makeLifecycle(clock: clock)
-        try filter.start(vendor(encoding: curlPolicy(.enforce, revision: 8)))
+        try filter.start(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 8)))
         clock.advance(by: 600)
         
         filter.start(.absent)
@@ -116,10 +117,10 @@ struct FilterLifecycleDiagnosticsTests {
         let filter = makeLifecycle(clock: clock)
         filter.start(.absent)
         
-        try filter.update(vendor(encoding: curlPolicy(.enforce, revision: 4)))
+        try filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 4)))
         #expect(filter.diagnostics.diagnostics.activePolicy == .vendor(revision: 4))
         
-        try filter.update(vendor(encoding: allowAll(revision: 6)))
+        try filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 6)))
         #expect(filter.diagnostics.diagnostics.activePolicy == .vendor(revision: 6))
         #expect(filter.diagnostics.diagnostics.lastError == nil)
     }
@@ -127,10 +128,10 @@ struct FilterLifecycleDiagnosticsTests {
     @Test
     func `A replayed older revision keeps the active one and records the refusal`() throws {
         let filter = makeLifecycle(clock: clock)
-        try filter.start(vendor(encoding: curlPolicy(.enforce, revision: 5)))
+        try filter.start(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 5)))
         clock.advance(by: 15)
         
-        let outcome = try filter.update(vendor(encoding: allowAll(revision: 4)))
+        let outcome = try filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 4)))
         
         #expect(outcome == .replayRefused(activeRevision: 5, offeredRevision: 4))
         let record = filter.diagnostics.diagnostics
@@ -141,7 +142,7 @@ struct FilterLifecycleDiagnosticsTests {
     @Test
     func `The same revision again records no error`() throws {
         let filter = makeLifecycle(clock: clock)
-        let configuration = try vendor(encoding: curlPolicy(.enforce, revision: 5))
+        let configuration = try ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 5))
         filter.start(configuration)
         let before = filter.diagnostics.diagnostics
         clock.advance(by: 15)
@@ -154,14 +155,14 @@ struct FilterLifecycleDiagnosticsTests {
     @Test
     func `A refused update reports no policy, and a valid one afterwards restores it`() throws {
         let updates: [(update: ProviderPolicyDocument, kind: ProviderDiagnostics.ErrorKind)] = try [
-            (vendor("not data"), .policyNotData),
-            (vendor(Data("not json".utf8)), .policyInvalid),
-            (vendor(oversizeDocument), .policyInvalid),
-            (vendor(invalidPolicyDocument()), .policyInvalid)
+            (ProviderPolicyDocument.saved("not data"), .policyNotData),
+            (ProviderPolicyDocument.saved(Data("not json".utf8)), .policyInvalid),
+            (ProviderPolicyDocument.saved(ProviderPolicyDocument.oversizeBytes), .policyInvalid),
+            (ProviderPolicyDocument.saved(invalidPolicyDocument()), .policyInvalid)
         ]
         for (update, kind) in updates {
             let filter = makeLifecycle(clock: clock)
-            try filter.start(vendor(encoding: allowAll(revision: 2)))
+            try filter.start(ProviderPolicyDocument.saved(encoding: allowAll(revision: 2)))
             clock.advance(by: 7)
             
             filter.update(update)
@@ -172,7 +173,7 @@ struct FilterLifecycleDiagnosticsTests {
             #expect(refused.lastError == .init(kind: kind, occurredAt: clock.current))
             
             clock.advance(by: 7)
-            try filter.update(vendor(encoding: curlPolicy(.enforce, revision: 3)))
+            try filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 3)))
             
             let recovered = filter.diagnostics.diagnostics
             #expect(recovered.activePolicy == .vendor(revision: 3))
@@ -183,7 +184,7 @@ struct FilterLifecycleDiagnosticsTests {
     @Test
     func `A removed policy resets to the baseline`() throws {
         let filter = makeLifecycle(clock: clock)
-        try filter.start(vendor(encoding: curlPolicy(.enforce, revision: 5)))
+        try filter.start(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 5)))
         
         #expect(filter.update(.absent) == .resetToBaseline)
         
@@ -194,8 +195,8 @@ struct FilterLifecycleDiagnosticsTests {
     @Test
     func `A reset after a refusal returns from no policy to the baseline`() throws {
         let filter = makeLifecycle(clock: clock)
-        try filter.start(vendor(encoding: allowAll(revision: 2)))
-        filter.update(vendor(Data()))
+        try filter.start(ProviderPolicyDocument.saved(encoding: allowAll(revision: 2)))
+        filter.update(ProviderPolicyDocument.saved(Data()))
         #expect(filter.diagnostics.diagnostics.activePolicy == .none)
         
         #expect(filter.update(.absent) == .resetToBaseline)
@@ -209,7 +210,7 @@ struct FilterLifecycleDiagnosticsTests {
     @Test
     func `A stop reports a stopped provider and keeps the last error`() {
         let filter = makeLifecycle(clock: clock)
-        filter.start(vendor("not data"))
+        filter.start(ProviderPolicyDocument.saved("not data"))
         let error = filter.diagnostics.diagnostics.lastError
         clock.advance(by: 20)
         
@@ -242,8 +243,8 @@ struct FilterLifecycleDiagnosticsTests {
         filter.stop()
         let stopped = filter.diagnostics.diagnostics
         
-        #expect(try filter.update(vendor(encoding: allowAll(revision: 9))) == nil)
-        #expect(filter.update(vendor("not data")) == nil)
+        #expect(try filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 9))) == nil)
+        #expect(filter.update(ProviderPolicyDocument.saved("not data")) == nil)
         
         #expect(filter.diagnostics.diagnostics == stopped)
     }
@@ -252,7 +253,7 @@ struct FilterLifecycleDiagnosticsTests {
     func `An update before any start changes nothing`() {
         let filter = makeLifecycle(clock: clock)
         
-        #expect(filter.update(vendor("not data")) == nil)
+        #expect(filter.update(ProviderPolicyDocument.saved("not data")) == nil)
         
         #expect(filter.diagnostics.diagnostics.state == .stopped)
         #expect(filter.diagnostics.diagnostics.lastError == nil)
@@ -300,8 +301,8 @@ struct FilterLifecycleDiagnosticsTests {
         ])
         let filter = makeLifecycle(clock: clock)
         
-        try filter.start(vendor(encoding: policy))
-        try filter.update(vendor(encoding: allowAll(revision: 4, identifier: secret + "-newer")))
+        try filter.start(ProviderPolicyDocument.saved(encoding: policy))
+        try filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 4, identifier: secret + "-newer")))
         let running = try SchemaCodec.encode(filter.diagnostics.diagnostics)
         filter.stop()
         let stopped = try SchemaCodec.encode(filter.diagnostics.diagnostics)
@@ -317,7 +318,7 @@ struct FilterLifecycleDiagnosticsTests {
     @Test
     func `A refused document leaves no trace of its content in the record`() throws {
         let filter = makeLifecycle(clock: clock)
-        filter.start(vendor(Data(#"{"secret":"com.secret.app"}"#.utf8)))
+        filter.start(ProviderPolicyDocument.saved(Data(#"{"secret":"com.secret.app"}"#.utf8)))
         
         let text = try String(decoding: SchemaCodec.encode(filter.diagnostics.diagnostics), as: UTF8.self)
         
@@ -331,13 +332,13 @@ struct FilterLifecycleDiagnosticsTests {
     func `Reads during updates always see a record that passes the schema rules`() async throws {
         let filter = makeLifecycle(clock: clock)
         filter.start(.absent)
-        let documents = try (2...41).map { try SchemaCodec.encode(curlPolicy(.enforce, revision: $0)) }
+        let documents = try (2...41).map { try SchemaCodec.encode(SecurityPolicy.denyingCurl(.enforce, revision: $0)) }
         
         await withTaskGroup(of: Void.self) { group in
             group.addTask {
                 for document in documents {
-                    filter.update(vendor(document))
-                    filter.update(vendor("not data"))
+                    filter.update(ProviderPolicyDocument.saved(document))
+                    filter.update(ProviderPolicyDocument.saved("not data"))
                     filter.update(.absent)
                 }
             }

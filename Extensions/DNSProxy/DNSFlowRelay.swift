@@ -42,6 +42,18 @@ protocol DNSFlowRelay: Sendable {
     func close()
 }
 
+/// The fixed names ``reportDrop(_:counter:statistics:logger:)`` logs for drops that have no
+/// error value of their own. One name per cause, so both relays count a cause under one key and
+/// the log checks match it.
+enum DNSDropReason {
+    static let overFlowCap = "overFlowCap"
+    static let overGlobalBudget = "overGlobalBudget"
+    static let policyNotRunning = "policyNotRunning"
+    static let upstreamChanged = "upstreamChanged"
+    static let upstreamUnusable = "upstreamUnusable"
+    static let unframeable = "unframeable"
+}
+
 /// Reports one refused message or failed exchange; the reason is a fixed name.
 func reportDrop(_ reason: String, counter: DNSProxyStatistics.Counter, statistics: DNSProxyStatistics, logger: Log) {
     statistics.count(counter)

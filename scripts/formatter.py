@@ -71,44 +71,36 @@ def get_modified_files(staged_only: bool = False) -> list[Path]:
     if not git_root:
         return []
 
-    swift_files = []
+    swift_files = _git_swift_files(git_root, ['--cached'])
+    if not staged_only:
+        swift_files += [f for f in _git_swift_files(git_root, []) if f not in swift_files]
 
-    # Get staged files
+    return sorted(swift_files)
+
+
+def _git_swift_files(git_root: Path, extra_args: list[str]) -> list[Path]:
+    """Existing, not excluded Swift files that `git diff` lists as added, copied or modified.
+
+    `extra_args` selects the staged (`--cached`) or the unstaged side. A failed git call
+    lists nothing.
+    """
     try:
         result = subprocess.run(
-            ['git', 'diff', '--cached', '--name-only', '--diff-filter=ACM'],
+            ['git', 'diff', *extra_args, '--name-only', '--diff-filter=ACM'],
             capture_output=True,
             text=True,
             check=True,
             cwd=git_root
         )
-        for line in result.stdout.strip().split('\n'):
-            if line.endswith('.swift'):
-                filepath = git_root / line
-                if filepath.exists() and not should_exclude(filepath):
-                    swift_files.append(filepath)
     except subprocess.CalledProcessError:
-        pass
-
-    # Get unstaged modified files (unless staged_only)
-    if not staged_only:
-        try:
-            result = subprocess.run(
-                ['git', 'diff', '--name-only', '--diff-filter=ACM'],
-                capture_output=True,
-                text=True,
-                check=True,
-                cwd=git_root
-            )
-            for line in result.stdout.strip().split('\n'):
-                if line.endswith('.swift'):
-                    filepath = git_root / line
-                    if filepath.exists() and not should_exclude(filepath) and filepath not in swift_files:
-                        swift_files.append(filepath)
-        except subprocess.CalledProcessError:
-            pass
-
-    return sorted(swift_files)
+        return []
+    files = []
+    for line in result.stdout.strip().split('\n'):
+        if line.endswith('.swift'):
+            filepath = git_root / line
+            if filepath.exists() and not should_exclude(filepath) and filepath not in files:
+                files.append(filepath)
+    return files
 
 
 def get_indent_level(line: str) -> int:

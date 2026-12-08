@@ -64,10 +64,10 @@ final class NetworkFilterViewModel {
     
     private let lifecycle: SystemExtensionLifecycleModel
     private let filterService: any FilterConfigurationServiceProtocol
-    private let logger = Log(category: .filter)
+    private let logger = SystemExtensionComponent.networkFilter.logger
     
     init(service: any SystemExtensionServiceProtocol, filterService: any FilterConfigurationServiceProtocol) {
-        lifecycle = SystemExtensionLifecycleModel(service: service, logger: Log(category: .filter))
+        lifecycle = SystemExtensionLifecycleModel(service: service, logger: SystemExtensionComponent.networkFilter.logger)
         self.filterService = filterService
     }
     
@@ -160,7 +160,7 @@ final class NetworkFilterViewModel {
     
     /// Polls ``installState`` until the calling task is cancelled, which happens when
     /// the Network Filter tab leaves the screen.
-    func monitorInstallState(every interval: Duration = .seconds(1)) async {
+    func monitorInstallState(every interval: Duration = SystemExtensionLifecycleModel.installPollInterval) async {
         await lifecycle.monitorInstallState(every: interval)
     }
     

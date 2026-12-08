@@ -11,6 +11,7 @@ import Testing
 import WardAxisCore
 import WardAxisFilter
 import WardAxisPolicy
+import WardAxisPolicyTestSupport
 
 private func allowAll(revision: Int64) -> SecurityPolicy {
     SecurityPolicy(identifier: "allow-all", revision: revision, mode: .enforce, defaultAction: .allow, rules: [])
@@ -48,32 +49,32 @@ struct FilterLifecycleTests {
         #expect(filter.start(.absent) == .baseline)
         #expect(filter.action(curlToken) == .allow)
         
-        #expect(try filter.update(vendor(encoding: curlPolicy(.enforce))) == .saved(identifier: "test-app-deny", revision: 2))
+        #expect(try filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce))) == .saved(identifier: "test-app-deny", revision: 2))
         #expect(filter.action(curlToken) == .deny)
         #expect(filter.decide(observation(token: curlToken))?.revision == 2)
         #expect(filter.action(safariToken) == .allow)
         
-        #expect(try filter.update(vendor(encoding: allowAll(revision: 3))) == .saved(identifier: "allow-all", revision: 3))
+        #expect(try filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 3))) == .saved(identifier: "allow-all", revision: 3))
         #expect(filter.action(curlToken) == .allow)
     }
     
     @Test
     func `The same revision again changes nothing`() throws {
         let filter = lifecycle()
-        let configuration = try vendor(encoding: curlPolicy(.enforce))
+        let configuration = try ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce))
         filter.start(configuration)
         
         #expect(filter.update(configuration) == .unchanged)
-        #expect(try filter.update(vendor(encoding: allowAll(revision: 2))) == .unchanged)
+        #expect(try filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 2))) == .unchanged)
         #expect(filter.action(curlToken) == .deny)
     }
     
     @Test
     func `An older revision is refused and the active policy stays`() throws {
         let filter = lifecycle()
-        try filter.start(vendor(encoding: curlPolicy(.enforce, revision: 5)))
+        try filter.start(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 5)))
         
-        let outcome = try filter.update(vendor(encoding: allowAll(revision: 4)))
+        let outcome = try filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 4)))
         
         #expect(outcome == .replayRefused(activeRevision: 5, offeredRevision: 4))
         #expect(filter.action(curlToken) == .deny)
@@ -82,14 +83,14 @@ struct FilterLifecycleTests {
     @Test
     func `A refused update denies every flow until a valid one arrives`() throws {
         let updates: [ProviderPolicyDocument] = try [
-            vendor("not data"),
-            vendor(Data("not json".utf8)),
-            vendor(oversizeDocument),
-            vendor(invalidPolicyDocument())
+            ProviderPolicyDocument.saved("not data"),
+            ProviderPolicyDocument.saved(Data("not json".utf8)),
+            ProviderPolicyDocument.saved(ProviderPolicyDocument.oversizeBytes),
+            ProviderPolicyDocument.saved(invalidPolicyDocument())
         ]
         for update in updates {
             let filter = lifecycle()
-            try filter.start(vendor(encoding: allowAll(revision: 2)))
+            try filter.start(ProviderPolicyDocument.saved(encoding: allowAll(revision: 2)))
             
             guard case .refused = filter.update(update) else {
                 Issue.record("Expected a refused update")
@@ -99,7 +100,7 @@ struct FilterLifecycleTests {
             #expect(filter.decide(.unreadable)?.revision == nil)
             
             // The empty store takes any valid revision, an older one included.
-            #expect(try filter.update(vendor(encoding: curlPolicy(.enforce))) == .saved(identifier: "test-app-deny", revision: 2))
+            #expect(try filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce))) == .saved(identifier: "test-app-deny", revision: 2))
             #expect(filter.action(safariToken) == .allow)
         }
     }
@@ -107,15 +108,15 @@ struct FilterLifecycleTests {
     @Test
     func `A removed policy resets to the baseline, also after a refusal`() throws {
         let filter = lifecycle()
-        try filter.start(vendor(encoding: curlPolicy(.enforce, revision: 7)))
+        try filter.start(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 7)))
         
         #expect(filter.update(.absent) == .resetToBaseline)
         #expect(filter.action(curlToken) == .allow)
         #expect(filter.update(ProviderPolicyDocument(providerConfiguration: [:])) == .unchanged)
         
         // The baseline is revision 1, so any issued policy replaces it.
-        #expect(try filter.update(vendor(encoding: curlPolicy(.enforce))) == .saved(identifier: "test-app-deny", revision: 2))
-        filter.update(vendor(Data()))
+        #expect(try filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce))) == .saved(identifier: "test-app-deny", revision: 2))
+        filter.update(ProviderPolicyDocument.saved(Data()))
         #expect(filter.action(safariToken) == .deny)
         #expect(filter.update(.absent) == .resetToBaseline)
         #expect(filter.action(safariToken) == .allow)
@@ -126,20 +127,20 @@ struct FilterLifecycleTests {
         let filter = lifecycle()
         filter.start(.absent)
         
-        #expect(try filter.update(vendor(encoding: curlPolicy(.enforce, revision: 1))) == .saved(identifier: "test-app-deny", revision: 1))
+        #expect(try filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 1))) == .saved(identifier: "test-app-deny", revision: 1))
         #expect(filter.action(curlToken) == .deny)
         #expect(filter.action(safariToken) == .allow)
         
         #expect(filter.update(.absent) == .resetToBaseline)
         #expect(filter.action(curlToken) == .allow)
-        #expect(try filter.update(vendor(encoding: curlPolicy(.enforce, revision: 1))) == .saved(identifier: "test-app-deny", revision: 1))
+        #expect(try filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 1))) == .saved(identifier: "test-app-deny", revision: 1))
         #expect(filter.action(curlToken) == .deny)
     }
     
     @Test
     func `No update before a start or after a stop`() throws {
         let filter = lifecycle()
-        #expect(try filter.update(vendor(encoding: allowAll(revision: 2))) == nil)
+        #expect(try filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 2))) == nil)
         #expect(filter.decide(.unreadable) == nil)
         #expect(filter.auditBuffer == nil)
         
@@ -156,11 +157,11 @@ struct FilterLifecycleTests {
         let lookup = FakeLookup()
         let resolvers = Counter()
         let filter = lifecycle(lookup: lookup, resolvers: resolvers)
-        try filter.start(vendor(encoding: curlPolicy(.audit)))
+        try filter.start(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.audit)))
         let buffer = try #require(filter.auditBuffer)
         #expect(filter.action(curlToken) == .allow)
         
-        filter.update(vendor(Data()))
+        filter.update(ProviderPolicyDocument.saved(Data()))
         filter.update(.absent)
         
         #expect(filter.auditBuffer === buffer)
@@ -175,7 +176,7 @@ struct FilterLifecycleTests {
         let lookup = FakeLookup()
         let resolvers = Counter()
         let filter = lifecycle(lookup: lookup, resolvers: resolvers)
-        try filter.start(vendor(encoding: curlPolicy(.enforce, revision: 8)))
+        try filter.start(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 8)))
         #expect(filter.action(curlToken) == .deny)
         
         #expect(filter.start(.absent) == .baseline)
@@ -189,12 +190,12 @@ struct FilterLifecycleTests {
     func `Concurrent flows see either the old or the new policy`() async throws {
         let filter = lifecycle()
         filter.start(.absent)
-        let documents = try (2...41).map { try SchemaCodec.encode(curlPolicy(.enforce, revision: $0)) }
+        let documents = try (2...41).map { try SchemaCodec.encode(SecurityPolicy.denyingCurl(.enforce, revision: $0)) }
         
         await withTaskGroup(of: Void.self) { group in
             group.addTask {
                 for document in documents {
-                    filter.update(vendor(document))
+                    filter.update(ProviderPolicyDocument.saved(document))
                     filter.update(.absent)
                 }
             }
@@ -219,9 +220,9 @@ struct FilterLifecycleTests {
         let filter = lifecycle()
         filter.start(.absent)
         let outcomes = try [
-            filter.update(vendor(encoding: secret)),
-            filter.update(vendor(encoding: allowAll(revision: 1))),
-            filter.update(vendor(Data("com.secret.app".utf8))),
+            filter.update(ProviderPolicyDocument.saved(encoding: secret)),
+            filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 1))),
+            filter.update(ProviderPolicyDocument.saved(Data("com.secret.app".utf8))),
             filter.update(.absent)
         ]
         

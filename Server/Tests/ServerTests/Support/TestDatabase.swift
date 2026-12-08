@@ -18,6 +18,9 @@ enum TestDatabase {
         $0.isEmpty ? nil : $0
     }
     
+    /// Skips a suite that needs the database when no URL is set.
+    static let required: ConditionTrait = .enabled(if: url != nil, "Set TEST_DATABASE_URL to run")
+    
     /// Runs `body` with a running client for `TEST_DATABASE_URL`.
     static func withClient(logger: Logger, _ body: @Sendable (PostgresClient) async throws -> Void) async throws {
         let url = try #require(url)

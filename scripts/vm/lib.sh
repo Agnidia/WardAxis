@@ -9,6 +9,11 @@
 readonly WARDAXIS_STATE_FILE="$HOME/.wardaxis-vm-test"
 readonly WARDAXIS_DEST="/Applications/WardAxis.app"
 readonly NE_PREFS="/Library/Preferences/com.apple.networkextension.plist"
+# The development Mac as the VM sees it on the UTM shared network, the port
+# serve-build.sh serves the build on, and the Mac's key for ssh into the VM.
+readonly UTM_HOST="192.168.64.1"
+readonly SERVE_PORT="8765"
+readonly VM_KEY="$HOME/.ssh/wardaxis-vm_ed25519"
 
 fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
 pass() { printf 'ok    %s\n' "$1"; }
@@ -17,6 +22,22 @@ note() { printf 'note  %s\n' "$1"; }
 require_vm() {
     [[ "$(sysctl -n kern.hv_vmm_present 2>/dev/null)" == "1" ]] \
         || fail "not a VM; test system extensions only in the test VM"
+}
+
+# For the scripts that drive the VM from outside it.
+require_host() {
+    [[ "$(sysctl -n kern.hv_vmm_present 2>/dev/null)" != "1" ]] \
+        || fail "run this on the development Mac, not in the VM"
+}
+
+# $2 must be a whole number above zero; $1 names it in the failure.
+require_positive_int() {
+    [[ "$2" =~ ^[0-9]+$ && "$2" -gt 0 ]] || fail "$1 must be a positive whole number"
+}
+
+# The team in a bundle's signature; empty when it is unsigned or ad hoc.
+team_of() {
+    codesign -dv "$1" 2>&1 | awk -F= '/^TeamIdentifier=/ {print $2}'
 }
 
 # An ID decides what gets deleted, so it must look like a reverse-DNS ID.

@@ -38,7 +38,7 @@ struct ContractRouteTests {
         let operations = try OpenAPISecurityScanner.operations(in: OpenAPISecurityScanner.shippedSpec())
         #expect(Set(operations.map(\.operationID)) == Set(Self.mountedOperations.keys))
         let routes = try Set(
-            buildRouter(dependencies: .testing(), clientCertificates: .required).routes.map { "\($0.method.rawValue) \($0.path)" }
+            routeList(buildRouter(dependencies: .testing(), clientCertificates: .required))
         )
         for operation in operations {
             let expected = "\(operation.method.uppercased()) \(operation.requestPath)"

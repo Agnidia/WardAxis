@@ -29,9 +29,16 @@ public enum DNSProxyLimits {
     /// A flow with no complete message and nothing in flight is closed after this time.
     /// One limit for UDP and TCP.
     public static let idleTimeout: Duration = .seconds(30)
+    /// How often a flow checks for ``idleTimeout`` and its exchange deadlines. A flow closes at
+    /// most this much after a limit passes.
+    public static let idleCheckInterval: Duration = .seconds(1)
     /// Answers that fail the exchange check, per UDP exchange or TCP flow, before it is abandoned.
     public static let maximumRejectedResponses = 8
     /// CNAME records in one answer that policy decides. More is refused: a real chain is a
     /// handful, and a longer one only spends decisions.
     public static let maximumAliases = 16
+    /// The longest an answer is kept or advertised, in seconds, whatever its TTL says. A
+    /// resolver chooses the TTLs, so the cap keeps one answer from outliving a policy change
+    /// or a renumbering by more than an hour. Applied to forwarded and cached answers alike.
+    static let maximumTTL: UInt32 = 3600
 }

@@ -16,8 +16,7 @@ import WardAxisTelemetry
 /// Inert until called: the service name and the peer requirement are resolved on each read, from
 /// the bundle and the app's own signature, so nothing reads a signature at container build.
 final class ProviderDiagnosticsService: ProviderDiagnosticsServiceProtocol {
-    /// How long a read waits for the extension before it reports it as unavailable.
-    static let defaultTimeout: Duration = .seconds(2)
+    static let defaultTimeout = ProviderChannelLimits.callTimeout
     
     private let bundle: Bundle
     private let timeout: Duration

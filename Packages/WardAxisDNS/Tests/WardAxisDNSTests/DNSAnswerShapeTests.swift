@@ -64,7 +64,7 @@ private func message(
 struct ShapeCase: Sendable, CustomTestStringConvertible {
     let name: String
     let wire: [UInt8]
-
+    
     var testDescription: String {
         name
     }
@@ -242,32 +242,32 @@ private let rejected: [ShapeCase] = [
 @Suite("DNS answer shape")
 struct DNSAnswerShapeTests {
     // MARK: Accepted
-
+    
     @Test(arguments: accepted)
     func `A response whose answers fit the question is accepted`(testCase: ShapeCase) throws {
         _ = try checked(testCase.wire)
     }
-
+    
     @Test(arguments: accepted)
     func `An accepted response also matches the query that asked it`(testCase: ShapeCase) throws {
         let checked = try DNSExchangeCheck.response(testCase.wire, to: queryIdentity(asking: testCase.wire))
-
+        
         #expect(checked.wire == testCase.wire)
     }
-
+    
     // MARK: Rejected
-
+    
     @Test(arguments: rejected)
     func `A response with an answer that does not fit the question is refused`(testCase: ShapeCase) {
         #expect(throws: DNSExchangeRejection.unexpectedAnswer) {
             try checked(testCase.wire)
         }
     }
-
+    
     @Test(arguments: rejected)
     func `A refused shape is refused on every path that matches a response to its query`(testCase: ShapeCase) throws {
         let identity = try queryIdentity(asking: testCase.wire)
-
+        
         #expect(throws: DNSExchangeRejection.unexpectedAnswer) {
             try DNSExchangeCheck.response(testCase.wire, to: identity)
         }
@@ -275,13 +275,13 @@ struct DNSAnswerShapeTests {
             try DNSExchangeCheck.response(testCase.wire, among: [identity])
         }
     }
-
+    
     @Test
     func `The rejection name is fixed and repeats no name from the message`() throws {
         let canary = "zq7canary"
         let wire = message(asking: "\(canary).example", type: .aaaa, answers: [aaaaRecord("\(canary).evil")])
         let identity = try queryIdentity(asking: wire)
-
+        
         do {
             _ = try DNSExchangeCheck.response(wire, to: identity)
             Issue.record("an unrelated owner was accepted")
@@ -291,13 +291,13 @@ struct DNSAnswerShapeTests {
             #expect(!String(describing: error).contains(canary))
         }
     }
-
+    
     // MARK: Order of the checks
-
+    
     @Test(arguments: rejected)
     func `A wrong ID is an ID mismatch whatever the answers hold`(testCase: ShapeCase) throws {
         let other = try queryIdentity(asking: testCase.wire, id: 0x4321)
-
+        
         #expect(throws: DNSExchangeRejection.idMismatch) {
             try DNSExchangeCheck.response(testCase.wire, to: other)
         }
@@ -305,44 +305,44 @@ struct DNSAnswerShapeTests {
             try DNSExchangeCheck.response(testCase.wire, among: [other])
         }
     }
-
+    
     @Test
     func `A wrong question is a question mismatch whatever the answers hold`() throws {
         let wire = message(asking: "www.example.com", type: .aaaa, answers: [aRecord("www.example.com")])
         let other = try queryIdentity(asking: message(asking: "www.other.test", type: .aaaa))
-
+        
         #expect(throws: DNSExchangeRejection.questionMismatch) {
             try DNSExchangeCheck.response(wire, to: other)
         }
     }
-
+    
     @Test
     func `The identity of a response does not read its answers, so a stream can tell a mismatch from a misfit`() throws {
         let wire = message(asking: "www.example.com", type: .aaaa, answers: [aRecord("www.example.com")])
-
+        
         _ = try DNSExchangeCheck.responseIdentity(wire)
     }
-
+    
     @Test
     func `A message that is not a response is refused as such, before its answers are read`() {
         let wire = message(asking: "www.example.com", type: .aaaa, answers: [aRecord("www.example.com")], flags: 0x0100)
-
+        
         #expect(throws: DNSExchangeRejection.notAResponse) {
             try DNSExchangeCheck.responseIdentity(wire)
         }
     }
-
+    
     // MARK: Bounds
-
+    
     @Test
     func `A CNAME loop with the most records the parser allows still ends`() throws {
         let hops = DNSLimits.maximumRecordCount - 1
         let loop = (0..<hops).map { cnameRecord("h\($0).test", to: "h\(($0 + 1) % hops).test") }
         let wire = message(asking: "h0.test", type: .aaaa, answers: loop + [aaaaRecord("h0.test")])
-
+        
         _ = try checked(wire)
     }
-
+    
     @Test
     func `The shape check has no alias cap of its own: that is the policy layer's`() throws {
         let hops = 200
@@ -351,85 +351,85 @@ struct DNSAnswerShapeTests {
             type: .aaaa,
             answers: (0..<hops).map { cnameRecord("h\($0).test", to: "h\($0 + 1).test") } + [aaaaRecord("h\(hops).test")]
         )
-
+        
         _ = try checked(wire)
     }
-
+    
     @Test
     func `The most expensive answer the parser allows is accepted when its one DNAME covers the chain`() throws {
         let wire = deepChainResponse(cnames: 1020, dnameOwner: .sharedSuffixTail)
-
+        
         let response = try checked(wire)
-
+        
         #expect(response.message.answers.count == 1022)
     }
-
+    
     @Test
     func `The most expensive answer the parser allows is refused when its DNAME covers nothing`() {
         let wire = deepChainResponse(cnames: 1020, dnameOwner: .unrelated)
-
+        
         #expect(throws: DNSExchangeRejection.unexpectedAnswer) {
             try checked(wire)
         }
     }
-
+    
     @Test
     func `The deepest chain without a DNAME is accepted`() throws {
         _ = try checked(deepChainResponse(cnames: 1020, dnameOwner: nil))
     }
-
+    
     @Test
     func `A DNAME with the same length as a chain suffix but other bytes does not cover it`() {
         let wire = message(asking: "a.example.com", type: .aaaa, answers: [
             dnameRecord("a.example.org", to: "example.net"),
             aaaaRecord("a.example.com")
         ])
-
+        
         #expect(throws: DNSExchangeRejection.unexpectedAnswer) {
             try checked(wire)
         }
     }
-
+    
     @Test
     func `As many DNAME records as the alias cap are accepted`() throws {
         let dnames = (0..<DNSProxyLimits.maximumAliases).map { _ in dnameRecord("example.com", to: "example.net") }
-
+        
         _ = try checked(message(asking: "a.example.com", type: .aaaa, answers: dnames))
     }
-
+    
     @Test
     func `One DNAME record over the alias cap is refused, even when each one covers the chain`() {
         let dnames = (0...DNSProxyLimits.maximumAliases).map { _ in dnameRecord("example.com", to: "example.net") }
-
+        
         #expect(throws: DNSExchangeRejection.unexpectedAnswer) {
             try checked(message(asking: "a.example.com", type: .aaaa, answers: dnames))
         }
     }
-
+    
     @Test
     func `The DNAME cap applies to A questions too`() {
         let dnames = (0...DNSProxyLimits.maximumAliases).map { _ in dnameRecord("example.com", to: "example.net") }
-
+        
         #expect(throws: DNSExchangeRejection.unexpectedAnswer) {
             try checked(message(asking: "a.example.com", type: .a, answers: dnames))
         }
     }
-
+    
     // MARK: Class
-
+    
     private static let chaosClass = DNSRecordClass(rawValue: 3)
-
+    
     @Test
     func `An AAAA record of another class at the question name is refused`() {
         let wire = message(asking: "www.example.com", type: .aaaa, answers: [
             Wire.record(name("www.example.com"), type: .aaaa, recordClass: Self.chaosClass, rdata: Wire.Sample.ipv6Address)
         ])
-
+        
         #expect(throws: DNSExchangeRejection.unexpectedAnswer) {
             try checked(wire)
         }
     }
-
+    
     @Test
     func `A record of another class is refused as a CNAME, a DNAME and an RRSIG`() {
         let other = Self.chaosClass
@@ -440,39 +440,39 @@ struct DNSAnswerShapeTests {
         ]
         for record in wrongClass {
             let wire = message(asking: "www.example.com", type: .aaaa, answers: [aaaaRecord("www.example.com"), record])
-
+            
             #expect(throws: DNSExchangeRejection.unexpectedAnswer) {
                 try checked(wire)
             }
         }
     }
-
+    
     @Test
     func `A record of the right class among wrong ones does not save the answer`() {
         let wire = message(asking: "www.example.com", type: .aaaa, answers: [
             aaaaRecord("www.example.com"),
             Wire.record(name("www.example.com"), type: .aaaa, recordClass: Self.chaosClass, rdata: Wire.Sample.ipv6Address)
         ])
-
+        
         #expect(throws: DNSExchangeRejection.unexpectedAnswer) {
             try checked(wire)
         }
     }
-
+    
     // MARK: Unchanged scope
-
+    
     @Test(arguments: [DNSRecordType.mx, .txt, .ns, .https, .any])
     func `A question of another type keeps the answers it always accepted`(type: DNSRecordType) throws {
         let wire = message(asking: "www.example.com", type: type, answers: [aRecord("unrelated.test"), txtRecord("www.example.com")])
-
+        
         _ = try checked(wire)
     }
-
+    
     @Test
     func `An MX question with an A record in the answer section is still accepted`() throws {
         _ = try checked(message(asking: "example.com", type: .mx, answers: [aRecord("example.com")]))
     }
-
+    
     @Test
     func `A TXT question with an A record in the answer section is still accepted`() throws {
         _ = try checked(message(asking: "example.com", type: .txt, answers: [aRecord("example.com")]))

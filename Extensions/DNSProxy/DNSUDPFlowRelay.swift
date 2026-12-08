@@ -111,12 +111,12 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             return
         }
         guard tracker.reserveSlot() else {
-            reportDrop("overFlowCap", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+            reportDrop(DNSDropReason.overFlowCap, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
             return
         }
         guard budget.reserve() else {
             tracker.releaseSlot()
-            reportDrop("overGlobalBudget", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+            reportDrop(DNSDropReason.overGlobalBudget, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
             return
         }
         tracker.noteActivity()
@@ -130,7 +130,7 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     
     private func closeWhenIdle() async {
         while !Task.isCancelled, !tracker.isClosed {
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: DNSProxyLimits.idleCheckInterval)
             if tracker.isIdle() {
                 close()
                 return
@@ -147,7 +147,7 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             return
         }
         guard let decision = policy.decision(auditToken: auditToken) else {
-            reportDrop("policyNotRunning", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+            reportDrop(DNSDropReason.policyNotRunning, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
             return
         }
         let choice = decision.upstreamChoice
@@ -156,7 +156,7 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
         // another resolver may stand in for it. `.none` has no resolver either, and its decision
         // blocks, so `prepare` answers it here and nothing below runs.
         if upstream == nil, choice != .none {
-            reportDrop("upstreamUnusable", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+            reportDrop(DNSDropReason.upstreamUnusable, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
             return
         }
         let key: DNSCacheKey<DNSResolver>?
@@ -173,7 +173,7 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             key = missKey
         }
         guard let upstream else {
-            reportDrop("upstreamUnusable", counter: .queriesDropped, statistics: statistics, logger: Self.logger)
+            reportDrop(DNSDropReason.upstreamUnusable, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
             return
         }
         let checked: DNSCheckedResponse

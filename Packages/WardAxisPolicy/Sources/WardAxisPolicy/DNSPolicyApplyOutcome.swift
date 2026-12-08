@@ -27,7 +27,7 @@ public enum DNSPolicyApplyOutcome: Int, Sendable, CaseIterable {
     case busy = 7
     /// The document is in force, but the provider could not store it, so a restart returns to an older policy.
     case notPersisted = 8
-
+    
     /// A fixed name per case for `.public` logs.
     public var logName: String {
         switch self {
@@ -41,7 +41,7 @@ public enum DNSPolicyApplyOutcome: Int, Sendable, CaseIterable {
         case .notPersisted: "notPersisted"
         }
     }
-
+    
     /// What the loader's update outcome means for the sender. A reset to the baseline is an apply.
     public init(_ outcome: ProviderPolicyLoader.UpdateOutcome) {
         switch outcome {
