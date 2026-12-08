@@ -37,10 +37,12 @@ public struct DNSQueryDecision: Sendable {
         guard let snapshot else {
             return .none
         }
-        guard snapshot.mode != .audit, let resolver = snapshot.dnsResolvers?.first else {
+        guard snapshot.mode != .audit, let resolvers = snapshot.dnsResolvers else {
             return .addressed
         }
-        return .configured(resolver)
+        // Validation refuses an empty list. One that got through anyway stays `.configured`, so
+        // the relays drop its queries: the app's own resolver must not stand in for the policy's.
+        return .configured(resolvers)
     }
     
     /// `false` once the lifecycle that made this decision has replaced its decider or stopped.

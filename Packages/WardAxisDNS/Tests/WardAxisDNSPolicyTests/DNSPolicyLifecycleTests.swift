@@ -578,11 +578,11 @@ struct DNSPolicyLifecycleTests {
     // MARK: - Upstream resolver (ADR 0036 D1)
     
     @Test
-    func `A decision configures the first resolver, the rest being reserved for failover`() throws {
+    func `A decision configures every resolver in order, for failover`() throws {
         let lifecycle = lifecycle()
         try lifecycle.start(configuration(resolving(via: [configured, secondary])))
         
-        #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .configured(configured))
+        #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .configured([configured, secondary]))
     }
     
     @Test
@@ -596,8 +596,8 @@ struct DNSPolicyLifecycleTests {
         
         #expect(try curl.decide(query(otherName)).isBlock)
         #expect(try safari.decide(query(otherName)).isForward)
-        #expect(curl.upstreamChoice == .configured(configured))
-        #expect(safari.upstreamChoice == .configured(configured))
+        #expect(curl.upstreamChoice == .configured([configured]))
+        #expect(safari.upstreamChoice == .configured([configured]))
     }
     
     @Test
@@ -660,9 +660,9 @@ struct DNSPolicyLifecycleTests {
         
         #expect(outcome == .saved(identifier: "dns-test", revision: 3))
         let after = try #require(lifecycle.decision(for: .unknown))
-        #expect(after.upstreamChoice == .configured(replacement))
+        #expect(after.upstreamChoice == .configured([replacement]))
         // One query, one revision: the old decision decides by the old rules and sends to the old resolver.
-        #expect(before.upstreamChoice == .configured(configured))
+        #expect(before.upstreamChoice == .configured([configured]))
         #expect(before.isCurrent)
         #expect(try before.decide(query(blockedName)).isBlock)
         #expect(try before.decide(query(["other", "wardaxis", "test"])).isForward)
@@ -677,7 +677,7 @@ struct DNSPolicyLifecycleTests {
         #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .addressed)
         
         try lifecycle.update(configuration(resolving(via: [configured], revision: 3)))
-        #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .configured(configured))
+        #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .configured([configured]))
         
         try lifecycle.update(configuration(resolving(via: nil, revision: 4)))
         #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .addressed)
@@ -691,7 +691,7 @@ struct DNSPolicyLifecycleTests {
         let outcome = try lifecycle.update(configuration(resolving(via: [replacement], revision: 5)))
         
         #expect(outcome == .unchanged)
-        #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .configured(configured))
+        #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .configured([configured]))
     }
     
     @Test
@@ -702,7 +702,7 @@ struct DNSPolicyLifecycleTests {
         let outcome = try lifecycle.update(configuration(resolving(via: [replacement], revision: 4)))
         
         #expect(outcome == .replayRefused(activeRevision: 5, offeredRevision: 4))
-        #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .configured(configured))
+        #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .configured([configured]))
     }
     
     @Test
@@ -716,7 +716,7 @@ struct DNSPolicyLifecycleTests {
         let after = try #require(lifecycle.decision(for: .unknown))
         #expect(after.upstreamChoice == .none)
         #expect(try after.decide(query(otherName)).isBlock)
-        #expect(before.upstreamChoice == .configured(configured))
+        #expect(before.upstreamChoice == .configured([configured]))
         #expect(!before.isCurrent)
     }
     
@@ -729,7 +729,7 @@ struct DNSPolicyLifecycleTests {
         #expect(lifecycle.update(.absent) == .resetToBaseline)
         
         #expect(try #require(lifecycle.decision(for: .unknown)).upstreamChoice == .addressed)
-        #expect(before.upstreamChoice == .configured(configured))
+        #expect(before.upstreamChoice == .configured([configured]))
         #expect(!before.isCurrent)
     }
     
@@ -742,7 +742,7 @@ struct DNSPolicyLifecycleTests {
         lifecycle.stop()
         
         #expect(lifecycle.decision(for: .unknown) == nil)
-        #expect(before.upstreamChoice == .configured(configured))
+        #expect(before.upstreamChoice == .configured([configured]))
         #expect(!before.isCurrent)
     }
     

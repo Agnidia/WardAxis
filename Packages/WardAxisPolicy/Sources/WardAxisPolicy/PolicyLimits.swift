@@ -18,9 +18,9 @@ public enum PolicyLimits {
     
     public static let maximumPortRangesPerRule = 32
     
-    /// Upstream resolvers one policy may list. Only the first is used until failover exists,
-    /// so a longer list adds no behavior.
-    public static let maximumDNSResolvers = 4
+    /// Upstream resolvers one policy may list. Equal to the DNS proxy's tries per query
+    /// (ADR 0037 D2), so every listed resolver can be tried and no entry is accepted but ignored.
+    public static let maximumDNSResolvers = 3
     
     /// A reported host name above this many UTF-8 bytes is refused before
     /// IDNA mapping, so a hostile name cannot buy unbounded work per flow

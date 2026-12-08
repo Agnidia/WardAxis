@@ -11,8 +11,8 @@ import WardAxisPolicy
 
 /// What a DNS proxy does with one query once policy has decided.
 public enum DNSQueryVerdict: Sendable, Hashable {
-    /// Send the query to the resolver ``DNSQueryDecision/upstreamChoice`` names: the one the
-    /// policy configures, else the one the query was addressed to. An audit policy or an audit
+    /// Send the query to the resolvers ``DNSQueryDecision/upstreamChoice`` names: the ones the
+    /// policy configures, in order, else the one the query was addressed to. An audit policy or an audit
     /// rule ends here with the denial recorded in the audit buffer.
     case forward(PolicyVerdict)
     /// Answer with ``DNSBlockedResponse/nxdomain(answering:)`` and send nothing upstream.

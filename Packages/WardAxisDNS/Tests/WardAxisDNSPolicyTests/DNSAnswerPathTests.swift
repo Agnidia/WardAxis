@@ -108,7 +108,7 @@ struct DNSAnswerPathTests {
         let query = try admitted()
         let open = try decision()
         let key = try #require(path.prepare(query, resolver: resolver, transport: .stream, decision: open, now: t0).forwardKey ?? nil)
-        _ = try path.complete(checked(query), key: key, query: query, decision: open, now: t0)
+        _ = try path.complete(checked(query), key: key, answeredBy: resolver, query: query, decision: open, now: t0)
         #expect(path.cache.count == 1)
         
         // Past the expiry: a lookup would remove the entry, so a surviving entry shows the cache was not read.
@@ -118,6 +118,36 @@ struct DNSAnswerPathTests {
         let reply = try #require(preparation.reply)
         #expect(reply.outcome == .blocked)
         #expect(try rcode(reply.wire) == 3)
+        #expect(path.cache.count == 1)
+    }
+    
+    // MARK: - Failover answers (ADR 0037 D4)
+    
+    @Test
+    func `An answer from a failover resolver is served but never stored under the first resolver's key`() throws {
+        let path = Path()
+        let query = try admitted()
+        let open = try decision()
+        let key = try #require(path.prepare(query, resolver: resolver, transport: .datagram, decision: open, now: t0).forwardKey ?? nil)
+        
+        let reply = try path.complete(checked(query), key: key, answeredBy: "resolver-b", query: query, decision: open, now: t0)
+        
+        #expect(reply.outcome == .answered)
+        #expect(path.cache.count == 0)
+        // The first resolver's next query still goes upstream: nothing of resolver b stands in for it.
+        #expect(path.prepare(query, resolver: resolver, transport: .datagram, decision: open, now: t0).reply == nil)
+    }
+    
+    @Test
+    func `An answer from the keyed resolver is stored`() throws {
+        let path = Path()
+        let query = try admitted()
+        let open = try decision()
+        let key = try #require(path.prepare(query, resolver: resolver, transport: .datagram, decision: open, now: t0).forwardKey ?? nil)
+        
+        let reply = try path.complete(checked(query), key: key, answeredBy: resolver, query: query, decision: open, now: t0)
+        
+        #expect(reply.outcome == [.stored, .answered])
         #expect(path.cache.count == 1)
     }
     
@@ -142,7 +172,7 @@ struct DNSAnswerPathTests {
         
         let preparation = path.prepare(query, resolver: resolver, transport: .stream, decision: open, now: t0)
         let key = try #require(preparation.forwardKey ?? nil)
-        let reply = try path.complete(checked(query), key: key, query: query, decision: open, now: t0)
+        let reply = try path.complete(checked(query), key: key, answeredBy: resolver, query: query, decision: open, now: t0)
         
         #expect(reply.outcome == [.answered, .stored])
         #expect(try DNSMessage(wire: reply.wire).answers.count == 1)
@@ -158,7 +188,7 @@ struct DNSAnswerPathTests {
         let answer = try checked(query, cnames: [blockedTarget])
         let key = try #require(path.prepare(query, resolver: resolver, transport: .stream, decision: strict, now: t0).forwardKey ?? nil)
         
-        let first = path.complete(answer, key: key, query: query, decision: strict, now: t0)
+        let first = path.complete(answer, key: key, answeredBy: resolver, query: query, decision: strict, now: t0)
         
         #expect(first.outcome == [.aliasBlocked, .stored])
         #expect(first.wire == DNSBlockedResponse.nxdomain(answering: query))
@@ -178,7 +208,7 @@ struct DNSAnswerPathTests {
         let lenient = try decision()
         let strict = try decision(denying: "blocked.wardaxis.test")
         let key = try #require(path.prepare(query, resolver: resolver, transport: .stream, decision: lenient, now: t0).forwardKey ?? nil)
-        _ = try path.complete(checked(query, cnames: [blockedTarget]), key: key, query: query, decision: lenient, now: t0)
+        _ = try path.complete(checked(query, cnames: [blockedTarget]), key: key, answeredBy: resolver, query: query, decision: lenient, now: t0)
         
         let blocked = try #require(path.prepare(query, resolver: resolver, transport: .stream, decision: strict, now: t0 + .seconds(5)).reply)
         
@@ -192,7 +222,7 @@ struct DNSAnswerPathTests {
         let path = Path()
         let query = try admitted()
         let key = try #require(path.prepare(query, resolver: resolver, transport: .stream, decision: decision(), now: t0).forwardKey ?? nil)
-        _ = try path.complete(checked(query, cnames: [blockedTarget]), key: key, query: query, decision: decision(), now: t0)
+        _ = try path.complete(checked(query, cnames: [blockedTarget]), key: key, answeredBy: resolver, query: query, decision: decision(), now: t0)
         
         let before = try #require(path.prepare(query, resolver: resolver, transport: .stream, decision: decision(), now: t0 + .seconds(1)).reply)
         let after = try #require(path.prepare(query, resolver: resolver, transport: .stream, decision: decision(denying: "blocked.wardaxis.test"), now: t0 + .seconds(2)).reply)
@@ -209,7 +239,7 @@ struct DNSAnswerPathTests {
         let key = try #require(path.prepare(query, resolver: resolver, transport: .stream, decision: open, now: t0).forwardKey ?? nil)
         let chain = (0..<17).map { ["hop\($0)", "example"] }
         
-        let reply = try path.complete(checked(query, cnames: chain), key: key, query: query, decision: open, now: t0)
+        let reply = try path.complete(checked(query, cnames: chain), key: key, answeredBy: resolver, query: query, decision: open, now: t0)
         
         #expect(reply.outcome == [.aliasBlocked, .stored])
     }
@@ -225,7 +255,7 @@ struct DNSAnswerPathTests {
         let key = try #require(path.prepare(query, resolver: resolver, transport: .stream, decision: open, now: t0).forwardKey ?? nil)
         
         lifecycle.update(refusedDocument)
-        let reply = try path.complete(checked(query), key: key, query: query, decision: open, now: t0)
+        let reply = try path.complete(checked(query), key: key, answeredBy: resolver, query: query, decision: open, now: t0)
         
         #expect(!open.isCurrent)
         #expect(reply.outcome == [.policyChanged, .stored])
@@ -240,7 +270,7 @@ struct DNSAnswerPathTests {
         let open = try #require(lifecycle.decision(for: .unknown))
         lifecycle.update(.absent)
         
-        let reply = try path.complete(checked(query), key: nil, query: query, decision: open, now: t0)
+        let reply = try path.complete(checked(query), key: nil, answeredBy: resolver, query: query, decision: open, now: t0)
         
         #expect(reply.outcome == .policyChanged)
     }
@@ -253,7 +283,7 @@ struct DNSAnswerPathTests {
         let open = try #require(lifecycle.decision(for: .unknown))
         
         lifecycle.stop()
-        let reply = try path.complete(checked(query), key: nil, query: query, decision: open, now: t0)
+        let reply = try path.complete(checked(query), key: nil, answeredBy: resolver, query: query, decision: open, now: t0)
         
         #expect(reply.outcome == .policyChanged)
         #expect(reply.wire == DNSBlockedResponse.nxdomain(answering: query))
@@ -267,12 +297,12 @@ struct DNSAnswerPathTests {
         let open = try #require(lifecycle.decision(for: .unknown))
         
         try lifecycle.update(document(policy([denyHost("blocked.wardaxis.test")], revision: 3)))
-        let reply = try path.complete(checked(query, cnames: [blockedTarget]), key: nil, query: query, decision: open, now: t0)
+        let reply = try path.complete(checked(query, cnames: [blockedTarget]), key: nil, answeredBy: resolver, query: query, decision: open, now: t0)
         
         #expect(open.isCurrent)
         #expect(reply.outcome == .answered)
         let later = try #require(lifecycle.decision(for: .unknown))
-        #expect(try path.complete(checked(query, cnames: [blockedTarget]), key: nil, query: query, decision: later, now: t0).outcome == .aliasBlocked)
+        #expect(try path.complete(checked(query, cnames: [blockedTarget]), key: nil, answeredBy: resolver, query: query, decision: later, now: t0).outcome == .aliasBlocked)
     }
     
     @Test
@@ -282,7 +312,7 @@ struct DNSAnswerPathTests {
         let query = try admitted()
         let open = try #require(lifecycle.decision(for: .unknown))
         
-        let reply = try path.complete(checked(query, cnames: [blockedTarget]), key: nil, query: query, decision: open, now: t0)
+        let reply = try path.complete(checked(query, cnames: [blockedTarget]), key: nil, answeredBy: resolver, query: query, decision: open, now: t0)
         
         #expect(reply.outcome == .answered)
         #expect(try #require(lifecycle.auditBuffer).drain().verdicts.count == 1)
@@ -303,7 +333,7 @@ struct DNSAnswerPathTests {
         }
         let long = try DNSExchangeCheck.response(wire, to: query.identity)
         
-        let reply = path.complete(long, key: key, query: query, decision: open, now: t0)
+        let reply = path.complete(long, key: key, answeredBy: resolver, query: query, decision: open, now: t0)
         
         let served = try DNSMessage(wire: reply.wire)
         #expect(served.answers.map(\.ttl) == [3600, 3600])
@@ -318,7 +348,7 @@ struct DNSAnswerPathTests {
         let query = try admitted()
         let answer = try checked(query, cnames: [["edge", "example"]])
         
-        let reply = try path.complete(answer, key: nil, query: query, decision: decision(), now: t0)
+        let reply = try path.complete(answer, key: nil, answeredBy: resolver, query: query, decision: decision(), now: t0)
         
         #expect(reply.wire == answer.wire)
     }
@@ -331,7 +361,7 @@ struct DNSAnswerPathTests {
         let query = try admitted()
         let open = try decision()
         let key = try #require(path.prepare(query, resolver: resolver, transport: .stream, decision: open, now: t0).forwardKey ?? nil)
-        _ = try path.complete(checked(query), key: key, query: query, decision: open, now: t0)
+        _ = try path.complete(checked(query), key: key, answeredBy: resolver, query: query, decision: open, now: t0)
         #expect(path.cache.count == 1)
         
         let preparation = path.prepare(query, resolver: resolver, transport: .stream, decision: open, now: t0 + .seconds(1))
@@ -354,7 +384,7 @@ struct DNSAnswerPathTests {
         let open = try decision()
         let key = try #require(path.prepare(first, resolver: resolver, transport: .datagram, decision: open, now: t0).forwardKey ?? nil)
         
-        let fresh = try path.complete(aaaaResponse(first), key: key, query: first, decision: open, now: t0)
+        let fresh = try path.complete(aaaaResponse(first), key: key, answeredBy: resolver, query: first, decision: open, now: t0)
         
         #expect(fresh.outcome == [.answered, .stored])
         let record = try #require(DNSMessage(wire: fresh.wire).answers.first)
@@ -383,12 +413,12 @@ struct DNSAnswerPathTests {
         
         // Nothing stored for the type asked: the A entry must not answer an AAAA query.
         let aKey = try #require(path.prepare(aQuery, resolver: resolver, transport: .stream, decision: open, now: t0).forwardKey ?? nil)
-        _ = try path.complete(checked(aQuery), key: aKey, query: aQuery, decision: open, now: t0)
+        _ = try path.complete(checked(aQuery), key: aKey, answeredBy: resolver, query: aQuery, decision: open, now: t0)
         let miss = path.prepare(aaaa, resolver: resolver, transport: .stream, decision: open, now: t0 + .seconds(1))
         #expect(miss.reply == nil)
         let aaaaKey = try #require(miss.forwardKey ?? nil)
         #expect(aaaaKey != aKey)
-        _ = try path.complete(aaaaResponse(aaaa), key: aaaaKey, query: aaaa, decision: open, now: t0 + .seconds(1))
+        _ = try path.complete(aaaaResponse(aaaa), key: aaaaKey, answeredBy: resolver, query: aaaa, decision: open, now: t0 + .seconds(1))
         #expect(path.cache.count == 2)
         
         let aHit = try #require(path.prepare(aQuery, resolver: resolver, transport: .stream, decision: open, now: t0 + .seconds(2)).reply)
@@ -420,13 +450,13 @@ struct DNSAnswerPathTests {
         let query = try admitted()
         let open = try decision()
         let key = try #require(path.prepare(query, resolver: resolver, transport: .stream, decision: open, now: t0).forwardKey ?? nil)
-        _ = try path.complete(checked(query), key: key, query: query, decision: open, now: t0)
+        _ = try path.complete(checked(query), key: key, answeredBy: resolver, query: query, decision: open, now: t0)
         
         let preparation = path.prepare(query, resolver: resolver, transport: .stream, decision: open, identityIsOpen: true, now: t0 + .seconds(1))
         
         #expect(preparation.reply == nil)
         #expect(preparation.forwardKey == .some(nil))
-        let reply = try path.complete(checked(query), key: nil, query: query, decision: open, now: t0)
+        let reply = try path.complete(checked(query), key: nil, answeredBy: resolver, query: query, decision: open, now: t0)
         #expect(reply.outcome == .answered)
         #expect(path.cache.count == 1)
     }
@@ -448,7 +478,7 @@ struct DNSAnswerPathTests {
         let query = try admitted()
         let open = try decision()
         let key = try #require(path.prepare(query, resolver: resolver, transport: .stream, decision: open, now: t0).forwardKey ?? nil)
-        _ = try path.complete(checked(query), key: key, query: query, decision: open, now: t0)
+        _ = try path.complete(checked(query), key: key, answeredBy: resolver, query: query, decision: open, now: t0)
         
         let preparation = path.prepare(query, resolver: "resolver-b", transport: .stream, decision: open, now: t0 + .seconds(1))
         
@@ -463,7 +493,7 @@ struct DNSAnswerPathTests {
         let query = try admitted()
         let open = try decision()
         let key = try #require(path.prepare(query, resolver: resolver, transport: .stream, decision: open, now: t0).forwardKey ?? nil)
-        _ = try path.complete(checked(query), key: key, query: query, decision: open, now: t0)
+        _ = try path.complete(checked(query), key: key, answeredBy: resolver, query: query, decision: open, now: t0)
         
         path.removeAll()
         

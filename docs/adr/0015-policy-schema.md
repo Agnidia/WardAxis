@@ -62,7 +62,7 @@ Trust boundary: TB4 (device and management server) today. TB2 and TB10 use the s
 | `match.destinationNetworks` | Canonical CIDR (D4), 1 to 64, no duplicates |
 | `match.transport` | `tcp` or `udp` |
 | `match.destinationPorts` | Inclusive `{first, last}` ranges in `1...65535` with `first <= last`, 1 to 32, no duplicates |
-| `dnsResolvers` | Optional. 1 to 4 `{address, port}` entries in preference order, canonical IP literals, no duplicates; absent means the DNS proxy keeps the resolver the app addressed ([ADR 0036](0036-upstream-resolver-configuration.md) D2) |
+| `dnsResolvers` | Optional. 1 to 3 `{address, port}` entries in preference order, canonical IP literals, no duplicates; absent means the DNS proxy keeps the resolver the app addressed ([ADR 0036](0036-upstream-resolver-configuration.md) D2) |
 
 A list that is present must not be empty. Leaving a criterion out is the only way to say "any", so an empty list never widens a rule. A `match` with only `transport` or only ports is allowed: "deny all UDP" is a valid rule.
 

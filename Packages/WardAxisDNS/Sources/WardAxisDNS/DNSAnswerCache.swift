@@ -31,7 +31,8 @@ public enum DNSTransport: Sendable, Hashable {
 /// folded to ASCII lowercase (RFC 4343). The resolver is part of the key, so a hostile resolver
 /// fills only its own key space.
 public struct DNSCacheKey<Resolver: Hashable & Sendable>: Hashable, Sendable {
-    let resolver: Resolver
+    /// The resolver whose answers the key may hold.
+    public let resolver: Resolver
     let name: [UInt8]
     let type: UInt16
     let recordClass: UInt16

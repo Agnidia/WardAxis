@@ -20,9 +20,10 @@ import WardAxisTelemetry
 /// cap (``DNSQueryAdmission``). It must be a standard query of class IN with one question
 /// (``DNSExchangeCheck/query(_:)``). A denied name is answered with NXDOMAIN here and never
 /// reaches a resolver (ADR 0033 D8). A policy that names a resolver gets every query, and a
-/// query is never sent to another one if that resolver cannot be used. Each query gets its
-/// own upstream socket, and only an answer with the query's ID and question is written back.
-/// A bad datagram is dropped and counted; the flow stays open.
+/// query is never sent to another one if that resolver cannot be used. Each try of a query gets
+/// its own upstream socket, and only an answer with the query's ID and question is written back.
+/// A query no resolver answers within its tries gets SERVFAIL. A bad datagram is dropped and
+/// counted; the flow stays open.
 ///
 /// `@unchecked Sendable`: `NEAppProxyUDPFlow` is documented thread safe, so the reader, the
 /// concurrent writers and `close()` may share it.
@@ -151,18 +152,18 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             return
         }
         let choice = decision.upstreamChoice
-        let upstream = choice.endpoint(addressed: endpoint, configured: { NWEndpoint($0) })
-        // A configured resolver that cannot be used drops the query: no cache key or answer of
+        let upstreams = choice.endpoints(addressed: endpoint, configured: { NWEndpoint($0) })
+        // A configured list with no usable resolver drops the query: no cache key or answer of
         // another resolver may stand in for it. `.none` has no resolver either, and its decision
         // blocks, so `prepare` answers it here and nothing below runs.
-        if upstream == nil, choice != .none {
+        if upstreams.isEmpty, choice != .none {
             reportDrop(DNSDropReason.upstreamUnusable, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
             return
         }
         let key: DNSCacheKey<DNSResolver>?
-        // The cache is keyed by the resolver actually asked: an answer is reused only for a
-        // query that goes to the same resolver.
-        switch answers.prepare(admitted, resolver: flow.resolver(upstream ?? endpoint), transport: .datagram, decision: decision) {
+        // The cache is keyed by the first resolver asked: an answer is reused only for a query
+        // that goes to the same resolver, and stored only when that resolver gave it.
+        switch answers.prepare(admitted, resolver: flow.resolver(upstreams.first ?? endpoint), transport: .datagram, decision: decision) {
         case .reply(let reply):
             await write(reply, to: endpoint)
             return
@@ -172,28 +173,46 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             }
             key = missKey
         }
-        guard let upstream else {
+        guard !upstreams.isEmpty else {
             reportDrop(DNSDropReason.upstreamUnusable, counter: .queriesDropped, statistics: statistics, logger: Self.logger)
             return
         }
-        let checked: DNSCheckedResponse
+        let answered: (value: DNSCheckedResponse, endpoint: NWEndpoint)
         do {
-            checked = try await withDeadline(DNSProxyLimits.exchangeTimeout) { [self] in
+            answered = try await withRetries(upstreams, mayRetry: { decision.isCurrent }, onRetry: { [statistics] in statistics.count(.retries) }) { [self] upstream in
                 try await exchange(wire, query: admitted.identity, upstream: upstream)
             }
-        } catch is DNSDeadlineExpired {
-            statistics.count(.timeouts)
-            return
         } catch is CancellationError {
             return
         } catch {
-            // After a normal close the read and receive failures are the close itself.
-            if !tracker.isClosed {
+            if error is DNSDeadlineExpired {
+                statistics.count(.timeouts)
+            } else if !tracker.isClosed {
+                // After a normal close the read and receive failures are the close itself.
                 statistics.count(.upstreamFailures)
+            }
+            // The app fails within the limit instead of waiting on its own resolver timers.
+            if !tracker.isClosed {
+                await writeServerFailure(for: admitted, to: endpoint)
             }
             return
         }
-        await write(answers.complete(checked, key: key, query: admitted, decision: decision), to: endpoint)
+        let reply = answers.complete(answered.value, key: key, answeredBy: flow.resolver(answered.endpoint), query: admitted, decision: decision)
+        await write(reply, to: endpoint)
+    }
+    
+    /// SERVFAIL for a query no resolver answered within the limits.
+    private func writeServerFailure(for query: DNSAdmittedQuery, to endpoint: NWEndpoint) async {
+        do {
+            try await flow.writeDatagrams([(Data(DNSBlockedResponse.servfail(answering: query)), endpoint)])
+            tracker.noteActivity()
+        } catch is CancellationError {
+            return
+        } catch {
+            if !tracker.isClosed {
+                statistics.count(.upstreamFailures)
+            }
+        }
     }
     
     /// One reply to the requester: the resolver's answer, a cached one, or NXDOMAIN.
@@ -224,6 +243,19 @@ final class DNSUDPFlowRelay: DNSFlowRelay, @unchecked Sendable {
             connection.cancel()
             tracker.unregister(token)
         }
+        do {
+            return try await receiveAnswer(over: connection, wire: wire, query: query)
+        } catch {
+            // The flow's close cancelled the socket: the failure is the close, not the resolver,
+            // so it must not count as a failed try or start another one.
+            if tracker.isClosed {
+                throw CancellationError()
+            }
+            throw error
+        }
+    }
+    
+    private func receiveAnswer(over connection: DNSUpstreamConnection, wire: [UInt8], query: DNSQueryIdentity) async throws -> DNSCheckedResponse {
         try await connection.start()
         try await connection.send(Data(wire))
         var rejected = 0

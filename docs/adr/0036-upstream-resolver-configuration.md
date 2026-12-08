@@ -4,6 +4,8 @@
 
 Accepted on 2026-12-07 (NET-021, #33).
 
+Amended on 2026-12-08 (NET-022, #34): the choice carries the whole list, a query tries it in order, at most 3 times in 5 s, and gets SERVFAIL when the tries end. A policy lists at most 3 resolvers, down from 4, so every entry can be tried. See [ADR 0037](0037-dns-timeout-retry.md) D1 to D4; the first-entry and "times out as before" sentences of [D3](#d3-every-query-goes-to-the-first-configured-resolver-with-no-fallback-u1-u4-u8) no longer hold.
+
 ## Context
 
 The DNS proxy of [ADR 0032](0032-dns-proxy-lifecycle.md) sends each query to the resolver the app addressed (D5), and D6 defers the choice of an upstream to NET-021. Its acceptance criterion is: *given a configured resolver, when a query is made, then it uses that resolver*. Retry and failover are NET-022. DoH and DoT are NET-023.
@@ -40,7 +42,7 @@ Trust boundary: TB4 (saved configuration) for the setting, TB10 (network flows a
 
 | Field | Rule |
 |---|---|
-| `dnsResolvers` | 1 to `PolicyLimits.maximumDNSResolvers` (4) entries; no duplicate address and port pair. An explicit `null` or an empty array is refused, so absence is the only way to mean "the app's resolver" |
+| `dnsResolvers` | 1 to `PolicyLimits.maximumDNSResolvers` (3, [ADR 0037](0037-dns-timeout-retry.md) D2) entries; no duplicate address and port pair. An explicit `null` or an empty array is refused, so absence is the only way to mean "the app's resolver" |
 | `address` | A canonical IPv4 or RFC 5952 IPv6 literal (`FieldRules.isCanonicalIPv4`, `isCanonicalIPv6`). A host name, a zone, an IPv4 tail, octal or hex forms are refused (`malformedAddress`). An IPv4-mapped IPv6 literal is refused: it must be written as IPv4. These are refused as `outOfRange`: IPv4 `0.0.0.0/8`, loopback `127.0.0.0/8`, link-local `169.254.0.0/16`, multicast `224.0.0.0/4` and `240.0.0.0/4` (which holds the broadcast address); IPv6 `::`, `::1`, link-local `fe80::/10` and multicast `ff00::/8`. A link-local address needs a zone, which is refused. A loopback resolver can be squatted by any local process (U7). Private addresses are allowed |
 | `port` | Required, 1 to 65535 (`FieldRules.isPort`). No default of 53, because a default is a value the issuer never wrote (ADR 0015) |
 
