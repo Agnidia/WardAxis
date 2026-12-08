@@ -34,40 +34,40 @@ private func decision(_ policy: SecurityPolicy?) throws -> DNSQueryDecision {
 @Suite("DNS upstream choice")
 struct DNSUpstreamChoiceTests {
     // MARK: - Choice from a decision
-
+    
     @Test
     func `No snapshot contacts no resolver`() throws {
         #expect(try decision(nil).upstreamChoice == .none)
     }
-
+    
     @Test
     func `A policy that names no resolver keeps the addressed one`() throws {
         #expect(try decision(policy([denyHost("blocked.wardaxis.test")])).upstreamChoice == .addressed)
     }
-
+    
     @Test
     func `An enforcing policy sends to its first resolver only`() throws {
         let enforcing = policy([denyHost("blocked.wardaxis.test")], dnsResolvers: [primary, other])
-
+        
         #expect(try decision(enforcing).upstreamChoice == .configured(primary))
     }
-
+    
     @Test
     func `An audit policy keeps the addressed resolver, since it never changes traffic`() throws {
         let auditing = policy([denyHost("blocked.wardaxis.test")], mode: .audit, dnsResolvers: [primary])
-
+        
         #expect(try decision(auditing).upstreamChoice == .addressed)
     }
-
+    
     @Test
     func `A default-deny policy still names its resolver`() throws {
         let denying = policy([], defaultAction: .deny, dnsResolvers: [primary])
-
+        
         #expect(try decision(denying).upstreamChoice == .configured(primary))
     }
-
+    
     // MARK: - Endpoint
-
+    
     @Test
     func `The addressed choice gives the addressed endpoint and never asks for a conversion`() {
         var asked = false
@@ -75,25 +75,25 @@ struct DNSUpstreamChoiceTests {
             asked = true
             return nil
         }
-
+        
         #expect(endpoint == Endpoint(text: "addressed"))
         #expect(!asked)
     }
-
+    
     @Test
     func `A configured choice gives the converted resolver, never the addressed one`() {
         let endpoint = DNSUpstreamChoice.configured(primary).endpoint(addressed: Endpoint(text: "addressed"), configured: convert)
-
+        
         #expect(endpoint == Endpoint(text: "1.1.1.1:53"))
     }
-
+    
     @Test
     func `A configured resolver that cannot be converted gives nothing, so the query is dropped and not redirected`() {
         let endpoint = DNSUpstreamChoice.configured(primary).endpoint(addressed: Endpoint(text: "addressed")) { _ in nil }
-
+        
         #expect(endpoint == nil)
     }
-
+    
     @Test
     func `No choice gives nothing and never asks for a conversion`() {
         var asked = false
@@ -101,13 +101,13 @@ struct DNSUpstreamChoiceTests {
             asked = true
             return Endpoint(text: "configured")
         }
-
+        
         #expect(endpoint == nil)
         #expect(!asked)
     }
-
+    
     // MARK: - Pinned flow
-
+    
     @Test(arguments: [
         DNSUpstreamChoice.addressed,
         .configured(primary)
@@ -115,7 +115,7 @@ struct DNSUpstreamChoiceTests {
     func `An equal choice shares the pinned flow`(choice: DNSUpstreamChoice) {
         #expect(choice.canShare(choice))
     }
-
+    
     @Test(arguments: [
         (DNSUpstreamChoice.addressed, DNSUpstreamChoice.configured(primary)),
         (.configured(primary), .addressed),
@@ -128,7 +128,7 @@ struct DNSUpstreamChoiceTests {
     func `A different choice cannot share the pinned flow`(choice: DNSUpstreamChoice, pinned: DNSUpstreamChoice) {
         #expect(!choice.canShare(pinned))
     }
-
+    
     @Test
     func `No choice shares nothing, not even with itself`() {
         #expect(!DNSUpstreamChoice.none.canShare(.none))

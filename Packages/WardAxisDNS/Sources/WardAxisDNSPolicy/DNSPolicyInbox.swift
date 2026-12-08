@@ -29,37 +29,37 @@ import WardAxisPolicy
 public final class DNSPolicyInbox: Sendable {
     /// The calls that may be in line at once, the running one included. The app sends one at a time.
     public static let maximumPending = 8
-
+    
     /// Identifies one registration, so a session clears only its own entry.
     public struct Registration: Equatable, Sendable {
         fileprivate let id: UInt64
     }
-
+    
     private enum Admission {
         case run(id: UInt64, handler: @Sendable (Data) -> DNSPolicyApplyOutcome)
         case notRunning
         case busy
     }
-
+    
     private struct State {
         var nextID: UInt64 = 0
         var current: (id: UInt64, handler: @Sendable (Data) -> DNSPolicyApplyOutcome)?
         var pending = 0
         var calls = 0
     }
-
+    
     private let state = Mutex(State())
     /// Held while a handler runs. Taken before `state` is ever taken inside it, never the other way round.
     private let serial = Mutex<Void>(())
-
+    
     public init() {}
-
+    
     /// Every call to ``apply(_:)`` since the inbox was made, whatever its outcome: a flood or a
     /// retry loop of the app shows here even when each call is answered busy or not running.
     public var callCount: Int {
         state.withLock { $0.calls }
     }
-
+    
     /// Makes `handler` the target of ``apply(_:)``. It replaces an earlier registration: only one
     /// session runs at a time, and a newer one has taken over from one whose stop is pending.
     public func register(_ handler: @escaping @Sendable (Data) -> DNSPolicyApplyOutcome) -> Registration {
@@ -69,7 +69,7 @@ public final class DNSPolicyInbox: Sendable {
             return Registration(id: state.nextID)
         }
     }
-
+    
     /// Removes the registration only while it is still the current one, so a late stop of an earlier
     /// session cannot unregister the session that replaced it. Returns after a handler that is
     /// running has returned, and no handler of this registration runs after it. Never call it from
@@ -82,7 +82,7 @@ public final class DNSPolicyInbox: Sendable {
         }
         serial.withLock { _ in }
     }
-
+    
     /// Runs the registered handler on `document`, after any call that is running.
     public func apply(_ document: Data) -> DNSPolicyApplyOutcome {
         let admission = state.withLock { state -> Admission in

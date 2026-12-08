@@ -17,14 +17,14 @@ public extension DNSPolicyLifecycle {
         /// The file exists but cannot be taken: every query is blocked until the app sends a policy.
         case unreadable
     }
-
+    
     /// What ``apply(_:persistingTo:)`` did: the reply for the app, and the loader's own outcome for
     /// the log. `update` is `nil` when the document never reached the loader.
     struct ApplyResult: Sendable, Equatable {
         public let outcome: DNSPolicyApplyOutcome
         public let update: ProviderPolicyLoader.UpdateOutcome?
     }
-
+    
     /// Starts with the policy the provider stored, before any flow opens.
     ///
     /// No file is the audit baseline, as a first start is. A file that cannot be read, or that the
@@ -41,7 +41,7 @@ public extension DNSPolicyLifecycle {
             return .unreadable
         }
     }
-
+    
     /// Applies a document the app sent, and stores what a restart must enforce.
     ///
     /// Trust boundary: TB2. A document over the schema's size bound is refused before anything reads

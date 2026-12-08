@@ -18,7 +18,7 @@ public enum DNSUpstreamChoice: Sendable, Equatable {
     case configured(DNSResolverEndpoint)
     /// There is no policy snapshot (deny-all, refused or stopped): contact no resolver.
     case none
-
+    
     /// The endpoint to contact, or `nil` when there is none to contact: nothing for ``none``, and
     /// nothing for a configured resolver that `configured` cannot turn into an endpoint. A `nil`
     /// result means drop the query, never fall back to `addressed`.
@@ -32,7 +32,7 @@ public enum DNSUpstreamChoice: Sendable, Equatable {
             nil
         }
     }
-
+    
     /// `true` when a flow pinned to `pinned` may carry this query. Only an equal choice may, so a
     /// policy update never moves an open connection; ``none`` contacts no resolver and shares nothing.
     public func canShare(_ pinned: DNSUpstreamChoice) -> Bool {
