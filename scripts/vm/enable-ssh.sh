@@ -18,7 +18,7 @@ readonly DIR
 source "$DIR/lib.sh"
 require_vm
 
-readonly HOST="192.168.64.1"
+readonly HOST="$UTM_HOST"
 readonly OPTIONS="from=\"$HOST\",no-port-forwarding,no-agent-forwarding,no-X11-forwarding"
 
 key="$(head -c 600 | tr -d '\r')"

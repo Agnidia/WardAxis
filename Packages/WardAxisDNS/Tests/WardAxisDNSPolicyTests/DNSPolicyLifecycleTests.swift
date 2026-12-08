@@ -10,6 +10,7 @@ import Testing
 import WardAxisCore
 import WardAxisDNS
 import WardAxisPolicy
+import WardAxisPolicyTestSupport
 @testable import WardAxisDNSPolicy
 
 private let blockedName = ["blocked", "wardaxis", "test"]
@@ -20,11 +21,11 @@ private func lifecycle() -> DNSPolicyLifecycle {
 }
 
 private func configuration(_ policy: SecurityPolicy) throws -> ProviderPolicyDocument {
-    try configuration(SchemaCodec.encode(policy))
+    try .saved(encoding: policy)
 }
 
 private func configuration(_ value: Any) -> ProviderPolicyDocument {
-    ProviderPolicyDocument(providerConfiguration: [ProviderPolicyConfiguration.policyKey: value])
+    .saved(value)
 }
 
 private func enforcing(denying host: String, revision: Int64 = 2) -> SecurityPolicy {
@@ -59,27 +60,19 @@ private func resolving(via resolvers: [DNSResolverEndpoint]?, denying host: Stri
     policy([denyHost(host)], revision: revision, dnsResolvers: resolvers)
 }
 
-private let oversizeDocument = Data(repeating: 0x20, count: SchemaLimits.maximumDocumentSize + 1)
-
 enum RefusedConfiguration: CaseIterable, Sendable {
     case malformedBytes, emptyDocument, oversize, stringValue, numberValue, nestedDictionary, nullValue
     
     var configuration: ProviderPolicyDocument {
         switch self {
-        case .malformedBytes: ProviderPolicyDocumentFixture.saved(Data("not json".utf8))
-        case .emptyDocument: ProviderPolicyDocumentFixture.saved(Data())
-        case .oversize: ProviderPolicyDocumentFixture.saved(oversizeDocument)
-        case .stringValue: ProviderPolicyDocumentFixture.saved("not data")
-        case .numberValue: ProviderPolicyDocumentFixture.saved(42)
-        case .nestedDictionary: ProviderPolicyDocumentFixture.saved(["nested": true])
-        case .nullValue: ProviderPolicyDocumentFixture.saved(NSNull())
+        case .malformedBytes: ProviderPolicyDocument.saved(Data("not json".utf8))
+        case .emptyDocument: ProviderPolicyDocument.saved(Data())
+        case .oversize: ProviderPolicyDocument.saved(ProviderPolicyDocument.oversizeBytes)
+        case .stringValue: ProviderPolicyDocument.saved("not data")
+        case .numberValue: ProviderPolicyDocument.saved(42)
+        case .nestedDictionary: ProviderPolicyDocument.saved(["nested": true])
+        case .nullValue: ProviderPolicyDocument.saved(NSNull())
         }
-    }
-}
-
-private enum ProviderPolicyDocumentFixture {
-    static func saved(_ value: Any) -> ProviderPolicyDocument {
-        ProviderPolicyDocument(providerConfiguration: [ProviderPolicyConfiguration.policyKey: value])
     }
 }
 

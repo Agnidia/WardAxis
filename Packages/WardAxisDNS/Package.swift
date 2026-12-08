@@ -43,7 +43,8 @@ let package = Package(
                 "WardAxisDNSPolicy",
                 "WardAxisDNS",
                 .product(name: "WardAxisCore", package: "WardAxisCore"),
-                .product(name: "WardAxisPolicy", package: "WardAxisPolicy")
+                .product(name: "WardAxisPolicy", package: "WardAxisPolicy"),
+                .product(name: "WardAxisPolicyTestSupport", package: "WardAxisPolicy")
             ]
         )
     ],

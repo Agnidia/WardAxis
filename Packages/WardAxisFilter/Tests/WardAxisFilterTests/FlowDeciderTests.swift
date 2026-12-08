@@ -11,52 +11,15 @@ import Testing
 import WardAxisCore
 import WardAxisFilter
 import WardAxisPolicy
-
-let curlIdentity = ApplicationIdentity(
-    signingIdentifier: "com.apple.curl",
-    teamIdentifier: nil,
-    isPlatformBinary: true,
-    bundleIdentifier: nil
-)
+import WardAxisPolicyTestSupport
 
 let curlToken = Data(repeating: 0x01, count: AuditTokenIdentityResolver.auditTokenSize)
 let otherToken = Data(repeating: 0x02, count: AuditTokenIdentityResolver.auditTokenSize)
 let safariToken = Data(repeating: 0x03, count: AuditTokenIdentityResolver.auditTokenSize)
 
-let safariIdentity = ApplicationIdentity(
-    signingIdentifier: "com.apple.Safari",
-    teamIdentifier: nil,
-    isPlatformBinary: true,
-    bundleIdentifier: "com.apple.Safari"
-)
-
-let denyCurl = PolicyRule(
-    identifier: "deny-curl",
-    priority: 100,
-    enabled: true,
-    audit: false,
-    action: .deny,
-    match: PolicyMatch(application: ApplicationMatcher(signingIdentifier: "com.apple.curl", teamIdentifier: nil, isPlatformBinary: true))
-)
-
-func curlPolicy(_ mode: PolicyMode, revision: Int64 = 2) -> SecurityPolicy {
-    SecurityPolicy(identifier: "test-app-deny", revision: revision, mode: mode, defaultAction: .allow, rules: [denyCurl])
-}
-
-func vendor(_ value: Any) -> ProviderPolicyDocument {
-    ProviderPolicyDocument(providerConfiguration: [ProviderPolicyConfiguration.policyKey: value])
-}
-
-func vendor(encoding policy: SecurityPolicy) throws -> ProviderPolicyDocument {
-    try vendor(SchemaCodec.encode(policy))
-}
-
-/// One byte over the bound that `SchemaCodec` reads.
-let oversizeDocument = Data(repeating: 0x20, count: SchemaLimits.maximumDocumentSize + 1)
-
 /// Revision 0 in an otherwise valid document: encoding refuses an invalid policy.
 func invalidPolicyDocument() throws -> Data {
-    let valid = try SchemaCodec.encode(curlPolicy(.enforce, revision: 9))
+    let valid = try SchemaCodec.encode(SecurityPolicy.denyingCurl(.enforce, revision: 9))
     let invalid = Data(String(decoding: valid, as: UTF8.self).replacingOccurrences(of: "\"revision\":9", with: "\"revision\":0").utf8)
     try #require(invalid != valid)
     return invalid
@@ -81,7 +44,7 @@ final class FakeLookup: Sendable {
     private let invalidated = Mutex(Set<Data>())
     private let known: [Data: ApplicationIdentity]
     
-    init(_ known: [Data: ApplicationIdentity] = [curlToken: curlIdentity, safariToken: safariIdentity]) {
+    init(_ known: [Data: ApplicationIdentity] = [curlToken: ApplicationIdentity.curl, safariToken: ApplicationIdentity.safari]) {
         self.known = known
     }
     
@@ -118,7 +81,7 @@ struct FlowDeciderTests {
     @Test
     func `A deny rule for a test app drops that app's flow`() throws {
         let decider = decider()
-        try decider.store.publish(curlPolicy(.enforce))
+        try decider.store.publish(SecurityPolicy.denyingCurl(.enforce))
         
         let verdict = decider.decide(observation(token: curlToken))
         
@@ -130,7 +93,7 @@ struct FlowDeciderTests {
     @Test
     func `Another app is allowed by the default action`() throws {
         let decider = decider()
-        try decider.store.publish(curlPolicy(.enforce))
+        try decider.store.publish(SecurityPolicy.denyingCurl(.enforce))
         
         #expect(decider.decide(observation(token: safariToken)).appliedAction == .allow)
         // No readable signature: the application deny fails closed (ADR 0016 D3).
@@ -140,7 +103,7 @@ struct FlowDeciderTests {
     @Test
     func `In audit the deny is recorded in the buffer and the flow is allowed`() throws {
         let decider = decider()
-        try decider.store.publish(curlPolicy(.audit))
+        try decider.store.publish(SecurityPolicy.denyingCurl(.audit))
         
         let verdict = decider.decide(observation(token: curlToken))
         let drain = decider.auditBuffer.drain()
@@ -172,7 +135,7 @@ struct FlowDeciderTests {
     func `A missing or malformed audit token applies a deny rule`(token: Data?) throws {
         let lookup = FakeLookup()
         let decider = decider(lookup: lookup)
-        try decider.store.publish(curlPolicy(.enforce))
+        try decider.store.publish(SecurityPolicy.denyingCurl(.enforce))
         
         // The deny names an application; an unknown application fails closed to it.
         #expect(decider.decide(observation(token: token)).appliedAction == .deny)
@@ -187,7 +150,7 @@ struct FlowDeciderTests {
             enabled: true,
             audit: false,
             action: .allow,
-            match: denyCurl.match
+            match: PolicyRule.denyCurl.match
         )
         let policy = SecurityPolicy(identifier: "allow-only-curl", revision: 2, mode: .enforce, defaultAction: .deny, rules: [allowCurl])
         let decider = decider()
@@ -202,7 +165,7 @@ struct FlowDeciderTests {
     @Test
     func `A restart on a new decider drops the last policy when none is saved`() throws {
         let first = decider()
-        try first.store.publish(curlPolicy(.enforce))
+        try first.store.publish(SecurityPolicy.denyingCurl(.enforce))
         #expect(first.decide(observation(token: curlToken)).appliedAction == .deny)
         
         // The provider builds a new decider on each start (ADR 0027 D2).

@@ -17,12 +17,14 @@
 
 set -euo pipefail
 
-readonly URL="${1:-http://192.168.64.1:8765/WardAxis-Debug.zip}"
+DIR="$(cd "$(dirname "$0")" && pwd)"
+readonly DIR
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+source "$DIR/lib.sh"
+
+readonly URL="${1:-http://$UTM_HOST:$SERVE_PORT/WardAxis-Debug.zip}"
 readonly APP_NAME="WardAxis.app"
 readonly MAX_BYTES=$((200 * 1024 * 1024))
-
-# shellcheck source-path=SCRIPTDIR source=lib.sh
-source "$(dirname "$0")/lib.sh"
 readonly DEST="$WARDAXIS_DEST"
 
 require_vm
@@ -46,7 +48,7 @@ pass "extracted"
 codesign --verify --deep --strict "$APP" 2>"$WORK/codesign.err" || fail "code signature: $(head -1 "$WORK/codesign.err")"
 pass "code signature verifies"
 
-TEAM="$(codesign -dv "$APP" 2>&1 | awk -F= '/^TeamIdentifier=/ {print $2}')"
+TEAM="$(team_of "$APP")"
 [[ -n "$TEAM" && "$TEAM" != "not set" ]] || fail "the app has no signing team"
 if [[ -n "${EXPECTED_TEAM:-}" && "$TEAM" != "$EXPECTED_TEAM" ]]; then
     fail "signed by team $TEAM, expected $EXPECTED_TEAM"
@@ -62,7 +64,7 @@ for info_key in WANetworkFilterBundleIdentifier WADNSProxyBundleIdentifier; do
     [[ "$ext_id" == "$APP_ID".* && "${ext_id#"$APP_ID".}" != *.* ]] || fail "extension ID $ext_id is not a direct child of $APP_ID"
     ext="$APP/Contents/Library/SystemExtensions/${ext_id}.systemextension"
     [[ -d "$ext" ]] || fail "$ext_id is not embedded"
-    ext_team="$(codesign -dv "$ext" 2>&1 | awk -F= '/^TeamIdentifier=/ {print $2}')"
+    ext_team="$(team_of "$ext")"
     [[ "$ext_team" == "$TEAM" ]] || fail "extension $ext_id signed by team $ext_team, app by $TEAM"
     pass "embeds $ext_id, same team"
     EXT_IDS+=("$ext_id")

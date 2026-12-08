@@ -10,6 +10,7 @@ import Synchronization
 import Testing
 import WardAxisCore
 import WardAxisPolicy
+import WardAxisPolicyTestSupport
 @testable import WardAxisFilter
 
 /// A clock that only the test moves, so no test sleeps or reads the wall clock.
@@ -40,7 +41,7 @@ private func snapshot(of policy: SecurityPolicy) throws -> PolicySnapshot {
 }
 
 private func vendorSnapshot(revision: Int64 = 5) throws -> PolicySnapshot {
-    try snapshot(of: curlPolicy(.enforce, revision: revision))
+    try snapshot(of: SecurityPolicy.denyingCurl(.enforce, revision: revision))
 }
 
 private func baselineSnapshot() throws -> PolicySnapshot {
@@ -327,7 +328,7 @@ struct ProviderDiagnosticsRecorderTests {
     
     @Test
     func `A vendor policy at the baseline revision still reads as a vendor policy`() throws {
-        let vendorAtRevisionOne = try snapshot(of: curlPolicy(.enforce, revision: 1))
+        let vendorAtRevisionOne = try snapshot(of: SecurityPolicy.denyingCurl(.enforce, revision: 1))
         
         #expect(ProviderDiagnostics.ActivePolicy(snapshot: vendorAtRevisionOne) == .vendor(revision: 1))
     }

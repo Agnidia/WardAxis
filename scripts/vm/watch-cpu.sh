@@ -19,7 +19,7 @@ readonly DIR
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 source "$DIR/lib.sh"
 
-[[ "$SECONDS_TO_WATCH" =~ ^[0-9]+$ && "$SECONDS_TO_WATCH" -gt 0 ]] || fail "SECONDS must be a positive whole number"
+require_positive_int SECONDS "$SECONDS_TO_WATCH"
 [[ "$LIMIT" =~ ^[0-9]+([.][0-9]+)?$ ]] || fail "MAX_AVERAGE_PERCENT must be a number"
 
 require_vm

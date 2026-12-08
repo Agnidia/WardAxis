@@ -30,17 +30,14 @@ struct RoutePrefixTests {
     ]
     
     private static func dependencies(environment: ServerEnvironment) -> ServerDependencies {
-        var dependencies = ServerDependencies.testing(environment: environment)
-        dependencies.apiDocs = APIDocs.stub
-        return dependencies
+        .testing(environment: environment, apiDocs: .stub)
     }
     
     private static func registeredRoutes(
         environment: ServerEnvironment,
         clientCertificates: ClientCertificateVerification = .required
     ) throws -> [String] {
-        try buildRouter(dependencies: dependencies(environment: environment), clientCertificates: clientCertificates)
-            .routes.map { "\($0.method.rawValue) \($0.path)" }
+        try routeList(buildRouter(dependencies: dependencies(environment: environment), clientCertificates: clientCertificates))
     }
     
     /// Each route of the versioned list without its `/v1` prefix; none of them may answer.
@@ -80,7 +77,7 @@ struct RoutePrefixTests {
         let method = try #require(HTTPRequest.Method(parts[0]))
         let path = parts[1]
         let hasBody = method == .post || method == .patch
-        let application = try Application(router: buildRouter(dependencies: Self.dependencies(environment: .development), clientCertificates: .required))
+        let application = try makeTestApplication(dependencies: Self.dependencies(environment: .development), clientCertificates: .required)
         try await application.test(.router) { client in
             let response = try await client.executeRequest(
                 uri: path,

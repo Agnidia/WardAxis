@@ -20,7 +20,7 @@ extension DatabaseSuites {
     /// resets one schema.
     @Suite(
         "Migration runner (PostgreSQL)",
-        .enabled(if: TestDatabase.url != nil, "Set TEST_DATABASE_URL to run")
+        TestDatabase.required
     )
     struct MigrationIntegrationTests {
         private static let testMigrations: [Migration] = [

@@ -21,16 +21,16 @@
 
 set -euo pipefail
 
-readonly HOST="192.168.64.1"
-readonly PORT="8765"
-readonly SHIM_PORT="1080"
 DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$DIR/../.." && pwd)"
 readonly DIR ROOT
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+source "$DIR/lib.sh"
+readonly HOST="$UTM_HOST"
+readonly PORT="$SERVE_PORT"
+readonly SHIM_PORT="1080"
 
-fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
-
-[[ "$(sysctl -n kern.hv_vmm_present 2>/dev/null)" != "1" ]] || fail "run this on the development Mac, not in the VM"
+require_host
 grep -qF "inet $HOST " <<<"$(ifconfig)" || fail "no interface has $HOST; start the VM with the UTM shared network"
 
 build=0
@@ -74,7 +74,7 @@ swiftc -O -target arm64-apple-macos26 "$DIR/ax/wardaxis-ax.swift" -o "$SERVE/vm/
 codesign -s - -f "$SERVE/vm/wardaxis-ax" 2>/dev/null || fail "wardaxis-ax could not be signed"
 (cd "$SERVE" && ditto -c -k --norsrc --keepParent vm vm-scripts.zip && rm -r vm)
 
-TEAM="$(codesign -dv "$APP" 2>&1 | awk -F= '/^TeamIdentifier=/ {print $2}')"
+TEAM="$(team_of "$APP")"
 [[ "$TEAM" =~ ^[A-Z0-9]{10}$ ]] || fail "$APP has no valid signing team"
 # The same two commands as printed below, for the typed one-liner.
 printf 'curl -fsSO http://%s:%s/vm-scripts.zip && ditto -x -k vm-scripts.zip .\nEXPECTED_TEAM=%s vm/install-build.sh && vm/run-checks.sh\n' \
@@ -82,8 +82,8 @@ printf 'curl -fsSO http://%s:%s/vm-scripts.zip && ditto -x -k vm-scripts.zip .\n
 
 # The public half of the VM ssh key (vm-ssh.sh), for enable-ssh.sh. The private half
 # never leaves the Mac.
-if [[ -f "$HOME/.ssh/wardaxis-vm_ed25519.pub" ]]; then
-    cp "$HOME/.ssh/wardaxis-vm_ed25519.pub" "$SERVE/k"
+if [[ -f "$VM_KEY.pub" ]]; then
+    cp "$VM_KEY.pub" "$SERVE/k"
     printf 'curl -fsSO http://%s:%s/vm-scripts.zip && ditto -x -k vm-scripts.zip . && curl -fsS http://%s:%s/k | vm/enable-ssh.sh\n' \
         "$HOST" "$PORT" "$HOST" "$PORT" >"$SERVE/s"
 fi
