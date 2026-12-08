@@ -86,6 +86,31 @@ public final class PolicySnapshotStore: Sendable {
         return snapshot
     }
     
+    /// Publishes `policy` as the first real policy: while the active snapshot is the audit baseline, a
+    /// revision at or above the baseline's replaces it, so a first document of the lowest revision is
+    /// enforced and not read as a repeat of the baseline. Once another snapshot is active this is
+    /// ``publish(_:)``: the revision must exceed it. The check and the swap are one critical section.
+    @discardableResult
+    func publishReplacingBaseline(_ policy: SecurityPolicy) throws(PolicyPublishError) -> PolicySnapshot {
+        let snapshot: PolicySnapshot
+        do {
+            snapshot = try PolicySnapshot(compiling: policy)
+        } catch {
+            throw .invalid(error)
+        }
+        let refusal: PolicyPublishError? = active.withLock { active in
+            if let current = active, !ProviderPolicyLoader.isBaseline(current), snapshot.revision <= current.revision {
+                return .stale(activeRevision: current.revision, offeredRevision: snapshot.revision)
+            }
+            active = snapshot
+            return nil
+        }
+        if let refusal {
+            throw refusal
+        }
+        return snapshot
+    }
+    
     /// A refusal by the source keeps the active snapshot, as ``PolicySourceProtocol`` requires.
     @discardableResult
     public func publish(from source: some PolicySourceProtocol) async throws(PolicyPublishError) -> PolicySnapshot {

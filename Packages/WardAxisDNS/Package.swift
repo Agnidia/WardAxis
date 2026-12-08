@@ -24,7 +24,9 @@ let package = Package(
             dependencies: [
                 "WardAxisDNS",
                 // No platform code: the application arrives resolved, so the tvOS tunnel reuses this target.
-                .product(name: "WardAxisPolicy", package: "WardAxisPolicy")
+                .product(name: "WardAxisPolicy", package: "WardAxisPolicy"),
+                // The document size bound of the schema, which the policy store enforces.
+                .product(name: "WardAxisCore", package: "WardAxisCore")
             ]
         ),
         .testTarget(

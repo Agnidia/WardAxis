@@ -35,6 +35,8 @@ enum ProviderDiagnosticsError: Error, Equatable, Sendable {
     }
 }
 
+extension ProviderDiagnosticsError: ExchangeFailure {}
+
 /// Reads the NetworkFilter provider's own state report, read-only.
 ///
 /// Trust boundary: TB2. A reply is trusted only from a peer that meets the extension's code-signing

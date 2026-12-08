@@ -213,7 +213,7 @@ struct ProviderDiagnosticsTests {
             startedAt: startDate
         )
         
-        #expect(try SchemaCodec.encode(record).count < ProviderDiagnosticsChannel.maximumReplySize / 4)
+        #expect(try SchemaCodec.encode(record).count < ProviderChannel.maximumReplySize / 4)
     }
     
     @Test

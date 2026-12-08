@@ -22,7 +22,7 @@ struct ProviderDiagnosticsServiceDecodeTests {
         #expect(try ProviderDiagnosticsService.decode(SchemaCodec.encode(healthy)) == healthy)
     }
     
-    @Test(arguments: [Data(), Data("not json".utf8), Data(repeating: 0x7B, count: ProviderDiagnosticsChannel.maximumReplySize + 1)])
+    @Test(arguments: [Data(), Data("not json".utf8), Data(repeating: 0x7B, count: ProviderChannel.maximumReplySize + 1)])
     func `A reply the package refuses maps to an invalid reply`(data: Data) {
         #expect(throws: ProviderDiagnosticsError.invalidReply) {
             try ProviderDiagnosticsService.decode(data)

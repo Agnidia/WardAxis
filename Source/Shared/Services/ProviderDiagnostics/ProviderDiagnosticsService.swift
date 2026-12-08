@@ -19,9 +19,6 @@ final class ProviderDiagnosticsService: ProviderDiagnosticsServiceProtocol {
     /// How long a read waits for the extension before it reports it as unavailable.
     static let defaultTimeout: Duration = .seconds(2)
     
-    /// The requirement-failure code in `NSCocoaErrorDomain`. Foundation has no Swift constant for it.
-    private static let codeSigningRequirementFailure = 4102
-    
     private let bundle: Bundle
     private let timeout: Duration
     
@@ -33,8 +30,7 @@ final class ProviderDiagnosticsService: ProviderDiagnosticsServiceProtocol {
     func fetch() async throws(ProviderDiagnosticsError) -> ProviderDiagnostics {
 #if os(macOS)
         do throws(ProviderDiagnosticsError) {
-            let endpoint = try Self.endpoint(in: bundle)
-            let data = try await Self.exchange(with: endpoint, timeout: timeout)
+            let data = try await Self.read(bundle: bundle, timeout: timeout)
             return try Self.decode(data)
         } catch {
             // A cancelled read is the caller leaving, not an unavailable provider.
@@ -49,74 +45,31 @@ final class ProviderDiagnosticsService: ProviderDiagnosticsServiceProtocol {
     }
     
     /// Maps a refused reply to ``ProviderDiagnosticsError/invalidReply``. The bound and the
-    /// decode live in ``ProviderDiagnosticsChannel/decodeReply(_:)``.
+    /// decode live in ``ProviderChannel/decodeReply(_:)``.
     static func decode(_ data: Data) throws(ProviderDiagnosticsError) -> ProviderDiagnostics {
-        guard let record = ProviderDiagnosticsChannel.decodeReply(data) else {
+        guard let record = ProviderChannel.decodeReply(data) else {
             throw .invalidReply
         }
         return record
     }
 
 #if os(macOS)
-    private struct Endpoint: Sendable {
-        let serviceName: String
-        /// The code the service must have, or the system closes the connection.
-        let extensionRequirement: String
-    }
-    
     private static let logger = Log(category: .filter)
     
-    /// Derived from the bundle and the app's own signature, so nothing is configured twice.
-    private static func endpoint(in bundle: Bundle) throws(ProviderDiagnosticsError) -> Endpoint {
-        guard let team = ProviderDiagnosticsChannel.ownTeamIdentifier(),
-              let serviceName = ProviderDiagnosticsChannel.serviceName(hostBundleID: bundle.bundleIdentifier, teamIdentifier: team),
-              let extensionID = try? SystemExtensionIdentifier.resolve(in: bundle, component: .networkFilter),
-              let requirement = ProviderDiagnosticsChannel.requirement(signingIdentifier: extensionID, teamIdentifier: team)
-        else {
+    private static func read(bundle: Bundle, timeout: Duration) async throws(ProviderDiagnosticsError) -> Data {
+        guard let endpoint = ProviderChannelClient.endpoint(in: bundle, component: .networkFilter) else {
             throw .invalidConfiguration
         }
-        return Endpoint(serviceName: serviceName, extensionRequirement: requirement)
-    }
-    
-    /// Maps the handler's error. Only a requirement failure is distinct; others mean not running.
-    private static func failure(for error: any Error) -> ProviderDiagnosticsError {
-        let nsError = error as NSError
-        guard nsError.domain == NSCocoaErrorDomain, nsError.code == codeSigningRequirementFailure else {
-            return .notRunning
+        return try await ProviderChannelClient.call(
+            to: endpoint,
+            component: .networkFilter,
+            interface: (any NetworkFilterDiagnosticsXPC).self,
+            remote: (any NetworkFilterDiagnosticsXPC).self,
+            failure: ProviderDiagnosticsError.self,
+            timeout: timeout
+        ) { remote, reply in
+            remote.diagnostics(reply: reply)
         }
-        logger.error("Diagnostics peer rejected by the code-signing requirement", privacy: .public)
-        return .peerRejected
-    }
-    
-    /// One connection per read, always invalidated, so none outlives the read.
-    private static func exchange(with endpoint: Endpoint, timeout: Duration) async throws(ProviderDiagnosticsError) -> Data {
-        let gate = ReplyGate()
-        let connection = NSXPCConnection(machServiceName: endpoint.serviceName, options: [])
-        connection.remoteObjectInterface = NSXPCInterface(with: (any NetworkFilterDiagnosticsXPC).self)
-        // Set before `resume()`, so a peer that fails the requirement is never messaged.
-        connection.setCodeSigningRequirement(endpoint.extensionRequirement)
-        // No invalidation handler ends the read. NSXPC reports each pending message to the error
-        // handler with its cause, and an earlier invalidation would hide `peerRejected`. The
-        // timeout bounds a read that gets neither.
-        connection.resume()
-        defer { connection.invalidate() }
-        
-        let timeoutTask = Task {
-            do {
-                try await Task.sleep(for: timeout)
-            } catch {
-                return
-            }
-            gate.finish(.failure(.timedOut))
-        }
-        defer { timeoutTask.cancel() }
-        
-        let proxy = connection.remoteObjectProxyWithErrorHandler { error in gate.finish(.failure(failure(for: error))) }
-        guard let remote = proxy as? any NetworkFilterDiagnosticsXPC else {
-            throw .invalidReply
-        }
-        remote.diagnostics { data in gate.finish(.success(data)) }
-        return try await gate.reply().get()
     }
 #endif
 }

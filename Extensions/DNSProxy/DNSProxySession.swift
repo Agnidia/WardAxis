@@ -13,175 +13,162 @@ import WardAxisDNSPolicy
 import WardAxisPolicy
 import WardAxisTelemetry
 
-/// One start of the provider, and the one task that owns it (ADR 0033 D6, D7).
+/// One start of the provider (ADR 0033 D6b, D7).
 ///
-/// Trust boundary: TB4, the saved configuration. The task subscribes to change notifications
-/// before it reads, so no change falls between the read and the first update. It installs
-/// the policy before any flow opens. ``stop()`` cancels and awaits the task, so nothing
-/// installs after a stop.
+/// Trust boundary: TB4, the stored policy, and TB2, the documents the app sends. ``start(completionHandler:)``
+/// loads the stored policy before any flow opens, then registers with the inbox, so a document
+/// is never applied to a provider whose flows are not yet decided. ``stop()`` withdraws the
+/// registration and waits for an apply in progress, so nothing is applied or stored after a stop.
 ///
-/// Fail closed: an unreadable configuration at start denies every query. The task retries on
-/// the ``DNSReloadBackoff`` schedule. A failed read on a change keeps the policy in force.
+/// Fail closed: a stored policy that cannot be read, or that the loader refuses, blocks every query
+/// until the app sends a valid document. The provider takes the policy only from the app's documents
+/// and its own store: macOS never returns the app's `providerConfiguration` to it.
 ///
 /// Policy outcomes are logged `.private` when they hold an issuer-chosen identifier.
 final class DNSProxySession: Sendable {
     private static let logger = Log(category: .dns)
     
     private let policy: DNSPolicyLifecycle
-    private let reader: DNSPolicyConfigurationReader
+    private let store: DNSPolicyStore
     private let statistics: DNSProxyStatistics
     private let flows: DNSFlowRegistry
     private let drain: DNSAuditDrain
-    private let task = Mutex<Task<Void, Never>?>(nil)
+    private let inbox: DNSPolicyInbox
+    
+    private enum Phase {
+        case idle
+        case starting
+        case running(DNSPolicyInbox.Registration, callsAtStart: Int)
+        case stopped
+    }
+    
+    /// Taken only for a state change, never while a flow or the inbox is called.
+    private let phase = Mutex(Phase.idle)
     
     init(
         policy: DNSPolicyLifecycle,
-        reader: DNSPolicyConfigurationReader,
+        store: DNSPolicyStore,
         statistics: DNSProxyStatistics,
         flows: DNSFlowRegistry,
-        drain: DNSAuditDrain
+        drain: DNSAuditDrain,
+        inbox: DNSPolicyInbox
     ) {
         self.policy = policy
-        self.reader = reader
+        self.store = store
         self.statistics = statistics
         self.flows = flows
         self.drain = drain
+        self.inbox = inbox
     }
     
-    /// The system calls `completionHandler` once, and the provider takes no flow before it.
+    /// The system calls `completionHandler` once, and the provider takes no flow before it. The load is one
+    /// bounded read of a small file, so nothing here waits on another process. A stop that came first
+    /// wins: nothing is opened or registered after it.
     func start(completionHandler: @escaping @Sendable (Error?) -> Void) {
-        let owned = Task { await run(completionHandler: completionHandler) }
-        task.withLock { $0 = owned }
-    }
-    
-    /// Returns when the task has ended. Call before the lifecycle, the drain and the flows are stopped.
-    func stop() async {
-        let owned = task.withLock { current in
-            defer { current = nil }
-            return current
-        }
-        owned?.cancel()
-        await owned?.value
-    }
-    
-    // MARK: - Task
-    
-    private func run(completionHandler: @escaping @Sendable (Error?) -> Void) async {
-        // A one-slot buffer: a burst of notifications is one reload, and nothing queues without bound.
-        let (wakes, trigger) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
-        // Registered before the start reads, so no change falls between them; an update that
-        // repeats the start policy is `unchanged`.
-        let observer = NotificationCenter.default.addObserver(forName: .NEDNSProxyConfigurationDidChange, object: nil, queue: nil) { [reader, statistics] _ in
-            if reader.isExternalChange() {
-                trigger.yield()
-            } else {
-                statistics.count(.changesSuppressed)
-            }
-        }
-        defer {
-            NotificationCenter.default.removeObserver(observer)
-            trigger.finish()
-        }
-        let document = await reader.read()
-        guard !Task.isCancelled else {
-            completionHandler(CancellationError())
+        guard beginStart() else {
+            completionHandler(nil)
             return
         }
-        install(document)
-        completionHandler(nil)
-        await reload(on: wakes, retrying: trigger, startedUnreadable: document == nil)
-    }
-    
-    /// Publishes the start policy, then opens the flows and arms the drain.
-    private func install(_ document: ProviderPolicyDocument?) {
-        if let document {
-            Self.log(policy.start(document))
-        } else {
-            policy.startDenyingAll()
-            Self.logger.error("DNS policy configuration not readable, every query is blocked", privacy: .public)
+        Self.log(policy.start(from: store))
+        // The check and the open are one step under the lock, so a stop cannot fall between them.
+        guard openFlowsUnlessStopped() else {
+            completionHandler(nil)
+            return
         }
-        flows.open()
         if let buffer = policy.auditBuffer {
             drain.start(buffer)
         }
-        Self.logger.info("DNS proxy started", privacy: .public)
+        // After the policy runs: a call that came earlier read as not running, and the app asks again.
+        let callsAtStart = inbox.callCount
+        let registered = inbox.register { [self] document in apply(document) }
+        let stopped = phase.withLock { phase -> Bool in
+            guard case .starting = phase else { return true }
+            phase = .running(registered, callsAtStart: callsAtStart)
+            return false
+        }
+        if stopped {
+            // A stop came between the check and the registration: take the entry back.
+            inbox.clear(registered)
+        } else {
+            Self.logger.info("DNS proxy started", privacy: .public)
+        }
+        completionHandler(nil)
     }
     
-    /// One reload at a time, in arrival order: the stream is the queue, and a retry is only
-    /// another entry in it. Ends when the task is cancelled.
-    private func reload(on wakes: AsyncStream<Void>, retrying trigger: AsyncStream<Void>.Continuation, startedUnreadable: Bool) async {
-        var unreadable = startedUnreadable
-        var backoff = DNSReloadBackoff()
-        var retry: Task<Void, Never>?
-        defer { retry?.cancel() }
-        
-        func scheduleRetry() {
-            retry?.cancel()
-            let delay = backoff.nextDelay()
-            retry = Task {
-                try? await Task.sleep(for: delay)
-                if !Task.isCancelled {
-                    trigger.yield()
-                }
-            }
+    /// Returns when no apply is in progress. Call before the lifecycle, the drain and the flows are stopped.
+    /// The wait for the inbox is for one apply at most: a bounded decode and one small file write.
+    func stop() {
+        let previous = phase.withLock { phase -> Phase in
+            defer { phase = .stopped }
+            return phase
         }
-        
-        if unreadable {
-            scheduleRetry()
+        if case .running(let registered, let callsAtStart) = previous {
+            // Only this session's entry goes, since a later session may already have registered its own.
+            inbox.clear(registered)
+            statistics.count(.applies, by: inbox.callCount - callsAtStart)
         }
-        for await _ in wakes {
-            statistics.count(.reloads)
-            if unreadable {
-                statistics.count(.reloadRetries)
-            }
-            let document = await reader.read()
-            guard !Task.isCancelled else { return }
-            guard let document else {
-                statistics.count(.reloadFailures)
-                if statistics.firstSighting(of: "reloadUnreadable") {
-                    Self.logger.warning("DNS policy configuration not readable, the policy in force stays", privacy: .public)
-                }
-                if unreadable {
-                    scheduleRetry()
-                }
-                continue
-            }
-            if unreadable {
-                unreadable = false
-                backoff.reset()
-                retry?.cancel()
-                retry = nil
-                Self.logger.info("DNS policy configuration readable again", privacy: .public)
-            }
-            Self.log(policy.update(document))
+    }
+    
+    private func beginStart() -> Bool {
+        phase.withLock { phase in
+            guard case .idle = phase else { return false }
+            phase = .starting
+            return true
         }
+    }
+    
+    private func openFlowsUnlessStopped() -> Bool {
+        phase.withLock { phase in
+            guard case .starting = phase else { return false }
+            flows.open()
+            return true
+        }
+    }
+    
+    // MARK: - Apply
+    
+    /// Runs inside the inbox's lock, one document at a time. Nothing here logs the document.
+    private func apply(_ document: Data) -> DNSPolicyApplyOutcome {
+        let result = policy.apply(document, persistingTo: store)
+        Self.log(result)
+        return result.outcome
     }
     
     // MARK: - Log
     
-    private static func log(_ outcome: ProviderPolicyLoader.Outcome) {
-        switch outcome {
-        case .saved, .unchanged:
-            logger.info("DNS policy: \(outcome.logDescription)", privacy: .private)
-        case .baseline:
-            logger.info("DNS policy: \(outcome.logDescription)", privacy: .public)
-        case .refused(let refusal):
-            logger.error("DNS policy refused, every query is blocked: \(refusal.logDescription)", privacy: .public)
+    private static func log(_ start: DNSPolicyLifecycle.StoredStart) {
+        switch start {
+        case .loaded(let outcome):
+            switch outcome {
+            case .saved, .unchanged:
+                logger.info("DNS policy: \(outcome.logDescription)", privacy: .private)
+            case .baseline:
+                logger.info("DNS policy: \(outcome.logDescription)", privacy: .public)
+            case .refused(let refusal):
+                logger.error("DNS policy refused, every query is blocked: \(refusal.logDescription)", privacy: .public)
+            }
+        case .unreadable:
+            logger.error("Stored DNS policy not readable, every query is blocked", privacy: .public)
         }
     }
     
-    /// `nil` (a change after a stop) and `unchanged` (the same policy saved again) are not logged.
-    private static func log(_ outcome: ProviderPolicyLoader.UpdateOutcome?) {
-        guard let outcome else { return }
-        switch outcome {
+    private static func log(_ result: DNSPolicyLifecycle.ApplyResult) {
+        guard let update = result.update else {
+            logger.warning("DNS policy not applied: \(result.outcome.logName)", privacy: .public)
+            return
+        }
+        switch update {
         case .unchanged:
-            break
+            logger.info("DNS policy unchanged", privacy: .public)
         case .saved:
-            logger.info("DNS policy updated: \(outcome.logDescription)", privacy: .private)
+            logger.info("DNS policy updated: \(update.logDescription)", privacy: .private)
         case .resetToBaseline:
-            logger.info("DNS policy updated: \(outcome.logDescription)", privacy: .public)
+            logger.info("DNS policy updated: \(update.logDescription)", privacy: .public)
         case .replayRefused, .refused:
-            logger.error("DNS policy update refused: \(outcome.logDescription)", privacy: .public)
+            logger.error("DNS policy update refused: \(update.logDescription)", privacy: .public)
+        }
+        if result.outcome == .notPersisted {
+            logger.error("DNS policy in force but not stored: a restart returns to the stored one", privacy: .public)
         }
     }
 }
