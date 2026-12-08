@@ -45,8 +45,6 @@
     }
   ],
   "supported-platforms" : {
-    "squares" : [
-      "iOS"
-    ]
+    "squares" : "shared"
   }
 }
