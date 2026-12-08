@@ -10,6 +10,7 @@ import NetworkExtension
 import Synchronization
 import WardAxisDNS
 import WardAxisDNSPolicy
+import WardAxisFilter
 import WardAxisPolicy
 import WardAxisTelemetry
 
@@ -32,7 +33,7 @@ final class DNSProxySession: Sendable {
     private let store: DNSPolicyStore
     private let statistics: DNSProxyStatistics
     private let flows: DNSFlowRegistry
-    private let drain: DNSAuditDrain
+    private let drain: AuditVerdictDrain
     private let inbox: DNSPolicyInbox
     
     private enum Phase {
@@ -50,7 +51,7 @@ final class DNSProxySession: Sendable {
         store: DNSPolicyStore,
         statistics: DNSProxyStatistics,
         flows: DNSFlowRegistry,
-        drain: DNSAuditDrain,
+        drain: AuditVerdictDrain,
         inbox: DNSPolicyInbox
     ) {
         self.policy = policy

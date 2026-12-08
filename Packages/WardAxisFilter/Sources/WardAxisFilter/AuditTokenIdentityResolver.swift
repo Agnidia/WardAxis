@@ -144,7 +144,7 @@ enum CodeSignatureLookup {
         }
         var staticCode: SecStaticCode?
         guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
-              let information = signingInformation(staticCode, flags: kSecCSSigningInformation),
+              let information = CodeSigning.signingInformation(staticCode, flags: kSecCSSigningInformation),
               let signingIdentifier = information[kSecCodeInfoIdentifier as String] as? String,
               let onDisk = information[kSecCodeInfoUnique as String] as? Data,
               let running = runningCDHash(code),
@@ -165,29 +165,19 @@ enum CodeSignatureLookup {
         return identity.map { (code, $0) }
     }
     
-    /// A dynamic `SecCode` is accepted where `SecStaticCode` is declared; with
-    /// `kSecCSDynamicInformation` the answer is the kernel's, not the file's.
     private static func runningCDHash(_ code: SecCode) -> Data? {
-        signingInformation(unsafeBitCast(code, to: SecStaticCode.self), flags: kSecCSDynamicInformation)?[kSecCodeInfoUnique as String] as? Data
-    }
-    
-    private static func signingInformation(_ code: SecStaticCode, flags: UInt32) -> [String: Any]? {
-        var information: CFDictionary?
-        guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: flags), &information) == errSecSuccess else {
-            return nil
-        }
-        return information as? [String: Any]
+        CodeSigning.dynamicInformation(code)?[kSecCodeInfoUnique as String] as? Data
     }
     
     private static func isValid(_ code: SecCode, satisfying requirements: [SignatureClaims.Requirement]) -> Bool {
         var compiled: SecRequirement?
         if !requirements.isEmpty {
             guard let text = SignatureClaims.text(of: requirements),
-                  SecRequirementCreateWithString(text as CFString, [], &compiled) == errSecSuccess,
-                  compiled != nil
+                  let requirement = CodeSigning.requirement(compiling: text)
             else {
                 return false
             }
+            compiled = requirement
         }
         return SecCodeCheckValidity(code, [.noNetworkAccess], compiled) == errSecSuccess
     }
@@ -207,15 +197,7 @@ private final class CodeHandle: @unchecked Sendable {
     /// The kernel's current `CS_VALID` bit for the process; it reads no code from disk.
     /// The kernel clears it when the process maps a page that fails its signature.
     var isDynamicallyValid: Bool {
-        var information: CFDictionary?
-        // A dynamic `SecCode` is accepted where `SecStaticCode` is declared.
-        let status = SecCodeCopySigningInformation(
-            unsafeBitCast(code, to: SecStaticCode.self),
-            SecCSFlags(rawValue: kSecCSDynamicInformation),
-            &information
-        )
-        guard status == errSecSuccess,
-              let information = information as? [String: Any],
+        guard let information = CodeSigning.dynamicInformation(code),
               let flags = (information[kSecCodeInfoStatus as String] as? NSNumber)?.uint32Value
         else {
             return false

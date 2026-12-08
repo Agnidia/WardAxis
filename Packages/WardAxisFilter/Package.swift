@@ -13,14 +13,16 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../WardAxisCore"),
-        .package(path: "../WardAxisPolicy")
+        .package(path: "../WardAxisPolicy"),
+        .package(path: "../WardAxisTelemetry")
     ],
     targets: [
         .target(
             name: "WardAxisFilter",
             dependencies: [
                 .product(name: "WardAxisCore", package: "WardAxisCore"),
-                .product(name: "WardAxisPolicy", package: "WardAxisPolicy")
+                .product(name: "WardAxisPolicy", package: "WardAxisPolicy"),
+                .product(name: "WardAxisTelemetry", package: "WardAxisTelemetry")
             ]
         ),
         .testTarget(

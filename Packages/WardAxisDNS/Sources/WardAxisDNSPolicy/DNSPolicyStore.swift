@@ -44,7 +44,7 @@ public struct DNSPolicyStore: Sendable {
         /// file, or unreadable.
         case unreadable
     }
-
+    
     public enum Failure: Error, Sendable, Equatable {
         /// The store has no location, or no file implementation on this platform.
         case unavailable
@@ -53,12 +53,12 @@ public struct DNSPolicyStore: Sendable {
         case tooLarge
         case io
     }
-
+    
     /// The largest file the store reads or writes; the schema's document bound.
     public static let maximumSize = SchemaLimits.maximumDocumentSize
-
+    
     private let fileURL: URL?
-
+    
     /// `nil` makes a store with no location: ``load()`` is ``LoadResult/unreadable`` and the writes fail, so
     /// a provider whose container cannot be found fails closed.
     public init(fileURL: URL?) {
@@ -97,7 +97,7 @@ public extension DNSPolicyStore {
         }
         return .document(.document(bytes))
     }
-
+    
     /// Replaces the stored document with `document`, which the caller has already decided.
     func save(_ document: Data) throws(Failure) {
         guard let path = fileURL?.path else { throw .unavailable }
@@ -116,7 +116,7 @@ public extension DNSPolicyStore {
             throw .io
         }
     }
-
+    
     /// Removes the stored document. A missing file is success: the goal is no file.
     func remove() throws(Failure) {
         guard let path = fileURL?.path else { throw .unavailable }
@@ -130,7 +130,7 @@ public extension DNSPolicyStore {
         // The removal must survive a crash, or the old policy would come back at the next start.
         try Self.flushDirectory(fileURL?.deletingLastPathComponent().path ?? "")
     }
-
+    
     /// Leaves an empty file, which ``load()`` reads as ``LoadResult/unreadable``: the next start blocks
     /// every query. For a document that was refused but could not be saved, so that a restart cannot go
     /// back to an older, more open policy. Creates the file when none exists.
@@ -141,18 +141,18 @@ public extension DNSPolicyStore {
             let descriptor = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, filePermissions)
             guard descriptor >= 0 else { throw Failure.io }
             defer { close(descriptor) }
-            guard fchmod(descriptor, filePermissions) == 0, Self.flush(descriptor) else { throw Failure.io }
+            guard fchmod(descriptor, filePermissions) == 0, DurableFile.flush(descriptor) else { throw Failure.io }
         } catch {
             throw .io
         }
     }
-
+    
     // MARK: - File calls
-
+    
     private static func isRegular(_ status: stat) -> Bool {
         (status.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG)
     }
-
+    
     private static func readBytes(_ descriptor: Int32, atMost limit: Int) -> Data? {
         var bytes = Data(count: limit)
         var total = 0
@@ -173,7 +173,7 @@ public extension DNSPolicyStore {
         }
         return Data(bytes.prefix(total))
     }
-
+    
     /// Creates `path` and every directory above it; the last one is then set to mode 0700 whether it
     /// was created now or existed.
     private static func prepareDirectory(_ path: String) throws(Failure) {
@@ -188,7 +188,7 @@ public extension DNSPolicyStore {
         }
         guard chmod(path, directoryPermissions) == 0 else { throw .io }
     }
-
+    
     /// A new file that must not exist yet, written whole and flushed before it is closed.
     private static func writeNewFile(_ path: String, _ document: Data) throws(Failure) {
         let descriptor = open(path, O_CREAT | O_EXCL | O_NOFOLLOW | O_WRONLY | O_CLOEXEC, filePermissions)
@@ -209,25 +209,14 @@ public extension DNSPolicyStore {
             }
             written += count
         }
-        guard flush(descriptor) else { throw .io }
+        guard DurableFile.flush(descriptor) else { throw .io }
     }
-
+    
     private static func flushDirectory(_ path: String) throws(Failure) {
         let descriptor = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard descriptor >= 0 else { throw .io }
         defer { close(descriptor) }
-        guard flush(descriptor) else { throw .io }
-    }
-
-    /// Asks the device to write the data out: `F_FULLFSYNC` on Darwin, where `fsync` stops at the drive's
-    /// cache, and `fsync` elsewhere or when the file system has no full flush.
-    private static func flush(_ descriptor: Int32) -> Bool {
-#if canImport(Darwin)
-        if fcntl(descriptor, F_FULLFSYNC) == 0 {
-            return true
-        }
-#endif
-        return fsync(descriptor) == 0
+        guard DurableFile.flush(descriptor) else { throw .io }
     }
 }
 
@@ -237,16 +226,16 @@ public extension DNSPolicyStore {
     func load() -> LoadResult {
         .unreadable
     }
-
+    
     func save(_ document: Data) throws(Failure) {
         guard !document.isEmpty else { throw .empty }
         throw .unavailable
     }
-
+    
     func remove() throws(Failure) {
         throw .unavailable
     }
-
+    
     func truncate() throws(Failure) {
         throw .unavailable
     }

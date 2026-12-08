@@ -117,17 +117,8 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
     }
     
     func changes() -> AsyncStream<Void> {
-        AsyncStream { continuation in
-            let task = Task { @MainActor [weak self] in
-                for await _ in NotificationCenter.default.notifications(named: .NEFilterConfigurationDidChange) {
-                    guard let self else { break }
-                    if ownChanges.shouldDeliver(at: .now) {
-                        continuation.yield()
-                    }
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }
+        OwnChangeWindow.changes(named: .NEFilterConfigurationDidChange) { [weak self] in
+            self?.ownChanges.shouldDeliver(at: .now)
         }
     }
     

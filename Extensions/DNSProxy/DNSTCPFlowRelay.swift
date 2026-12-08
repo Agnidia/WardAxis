@@ -466,18 +466,14 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     /// Each wait closes the flow when its task is cancelled, so a pending read or write
     /// cannot hang the relay.
     private func readFlow() async throws -> Data? {
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data?, any Error>) in
-                flow.readData { data, error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else {
-                        continuation.resume(returning: data)
-                    }
+        try await cancellableCompletion(onCancel: close) { (continuation: CheckedContinuation<Data?, any Error>) in
+            flow.readData { data, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: data)
                 }
             }
-        } onCancel: {
-            close()
         }
     }
     
@@ -486,18 +482,14 @@ final class DNSTCPFlowRelay: DNSFlowRelay, @unchecked Sendable {
     private func writeFlow(_ data: Data) async throws {
         await writeGate.enter()
         defer { writeGate.leave() }
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                flow.write(data) { error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else {
-                        continuation.resume()
-                    }
+        try await cancellableCompletion(onCancel: close) { (continuation: CheckedContinuation<Void, any Error>) in
+            flow.write(data) { error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume()
                 }
             }
-        } onCancel: {
-            close()
         }
     }
 }

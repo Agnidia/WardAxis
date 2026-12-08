@@ -15,7 +15,9 @@ import WardAxisTelemetry
 /// process, so they are made here once and live until the process ends. The system creates
 /// the provider itself, so it receives the recorder through one write-once handoff.
 private func runNetworkFilter() {
-    enableFilterLogging()
+    // The filter category stays on in every preset, so the listener's failure line is written.
+    // Only this process's `filter` category is turned on; its lines carry no flow field.
+    Log.enable(.filter)
     let diagnostics = ProviderDiagnosticsRecorder()
     let listener = openDiagnosticsListener(recorder: diagnostics)
     FilterDataProvider.inject(diagnostics: diagnostics)
@@ -36,14 +38,6 @@ private func openDiagnosticsListener(recorder: ProviderDiagnosticsRecorder) -> P
     }
     listener.resume()
     return listener
-}
-
-/// The filter category stays on in every preset, so the listener's failure line is written.
-/// Only this process's `filter` category is turned on; its lines carry no flow field.
-private func enableFilterLogging() {
-    var configuration = Log.configuration
-    configuration.categoryStates[.filter] = true
-    Log.configure(configuration)
 }
 
 runNetworkFilter()

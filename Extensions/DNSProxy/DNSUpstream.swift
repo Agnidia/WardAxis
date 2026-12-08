@@ -94,105 +94,103 @@ final class DNSUpstreamConnection: Sendable {
     /// or a refusal to start a connection that was cancelled before.
     func start() async throws {
         let outcome = ResumeOnce()
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                connection.stateUpdateHandler = { state in
-                    switch state {
-                    case .ready:
-                        if outcome.claim() {
-                            continuation.resume()
-                        }
-                    case .waiting, .failed:
-                        if outcome.claim() {
-                            continuation.resume(throwing: DNSUpstreamError.connectionFailed)
-                        }
-                    case .cancelled:
-                        if outcome.claim() {
-                            continuation.resume(throwing: CancellationError())
-                        }
-                    case .setup, .preparing:
-                        break
-                    @unknown default:
-                        break
+        try await cancellableCompletion(onCancel: cancel) { (continuation: CheckedContinuation<Void, any Error>) in
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    if outcome.claim() {
+                        continuation.resume()
                     }
-                }
-                let mayStart = phase.withLock { phase in
-                    guard phase == .idle else { return false }
-                    phase = .starting
-                    return true
-                }
-                guard mayStart else {
+                case .waiting, .failed:
+                    if outcome.claim() {
+                        continuation.resume(throwing: DNSUpstreamError.connectionFailed)
+                    }
+                case .cancelled:
                     if outcome.claim() {
                         continuation.resume(throwing: CancellationError())
                     }
-                    return
-                }
-                connection.start(queue: Self.queue)
-                let cancelledWhileStarting = phase.withLock { phase in
-                    guard phase == .starting else { return true }
-                    phase = .started
-                    return false
-                }
-                if cancelledWhileStarting {
-                    // `cancel()` ran during `start(queue:)`; the handler resumes with `.cancelled`.
-                    connection.cancel()
+                case .setup, .preparing:
+                    break
+                @unknown default:
+                    break
                 }
             }
-        } onCancel: {
-            cancel()
+            let mayStart = phase.withLock { phase in
+                guard phase == .idle else { return false }
+                phase = .starting
+                return true
+            }
+            guard mayStart else {
+                if outcome.claim() {
+                    continuation.resume(throwing: CancellationError())
+                }
+                return
+            }
+            connection.start(queue: Self.queue)
+            let cancelledWhileStarting = phase.withLock { phase in
+                guard phase == .starting else { return true }
+                phase = .started
+                return false
+            }
+            if cancelledWhileStarting {
+                // `cancel()` ran during `start(queue:)`; the handler resumes with `.cancelled`.
+                connection.cancel()
+            }
         }
     }
     
     func send(_ data: Data) async throws {
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                connection.send(content: data, completion: .contentProcessed { error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else {
-                        continuation.resume()
-                    }
-                })
-            }
-        } onCancel: {
-            cancel()
+        try await cancellableCompletion(onCancel: cancel) { (continuation: CheckedContinuation<Void, any Error>) in
+            connection.send(content: data, completion: .contentProcessed { error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume()
+                }
+            })
         }
     }
     
     /// One UDP datagram.
     func receiveMessage() async throws -> Data {
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, any Error>) in
-                connection.receiveMessage { data, _, _, error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else {
-                        continuation.resume(returning: data ?? Data())
-                    }
+        try await cancellableCompletion(onCancel: cancel) { (continuation: CheckedContinuation<Data, any Error>) in
+            connection.receiveMessage { data, _, _, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: data ?? Data())
                 }
             }
-        } onCancel: {
-            cancel()
         }
     }
     
     /// The next chunk of a TCP stream; `nil` when the peer ended it.
     func receiveChunk() async throws -> Data? {
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data?, any Error>) in
-                connection.receive(minimumIncompleteLength: 1, maximumLength: Self.maximumChunk) { data, _, isComplete, error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else if let data, !data.isEmpty {
-                        continuation.resume(returning: data)
-                    } else {
-                        continuation.resume(returning: isComplete ? nil : Data())
-                    }
+        try await cancellableCompletion(onCancel: cancel) { (continuation: CheckedContinuation<Data?, any Error>) in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: Self.maximumChunk) { data, _, isComplete, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if let data, !data.isEmpty {
+                    continuation.resume(returning: data)
+                } else {
+                    continuation.resume(returning: isComplete ? nil : Data())
                 }
             }
-        } onCancel: {
-            cancel()
         }
+    }
+}
+
+/// Bridges one callback-style call of a connection or flow to async. `onCancel` must make the
+/// pending callback fire, by cancelling or closing what it waits on, so a cancelled task cannot
+/// leave the wait hanging.
+func cancellableCompletion<Value>(
+    onCancel: @escaping @Sendable () -> Void,
+    _ start: (CheckedContinuation<Value, any Error>) -> Void
+) async throws -> Value {
+    try await withTaskCancellationHandler {
+        try await withCheckedThrowingContinuation(start)
+    } onCancel: {
+        onCancel()
     }
 }
 

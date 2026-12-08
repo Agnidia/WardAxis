@@ -93,7 +93,17 @@ private struct DNSProxyForm: View {
             RoutingSection(model: model)
             
             if model.showsRecovery {
-                RecoverySection(model: model)
+                SystemExtensionRecoverySection(
+                    approvalStateText: model.approvalStateText,
+                    recoverySteps: model.recoverySteps,
+                    canOpenApprovalSettings: model.canOpenApprovalSettings,
+                    openApprovalSettings: model.openApprovalSettings,
+                    ids: .init(
+                        approvalState: AccessibilityID.DNSProxy.approvalState,
+                        recoverySteps: AccessibilityID.DNSProxy.recoverySteps,
+                        openSettingsButton: AccessibilityID.DNSProxy.openSettingsButton
+                    )
+                )
             }
         }
         .formStyle(.grouped)
@@ -113,48 +123,6 @@ private struct DNSProxyForm: View {
         }
         .task {
             await model.monitorConfiguration()
-        }
-    }
-}
-
-/// Lists what the user does next. The button only opens System Settings: the user
-/// allows the extension there, and the polled state shows the result.
-@MainActor
-private struct RecoverySection: View {
-    let model: DNSProxyViewModel
-    
-    var body: some View {
-        Section(L.NetworkFilter.recoveryTitle) {
-            LabeledContent(L.NetworkFilter.approvalTitle) {
-                Text(model.approvalStateText)
-            }
-            .accessibilityIdentifier(AccessibilityID.DNSProxy.approvalState.id)
-            .accessibilityHint(AccessibilityID.DNSProxy.approvalState.hint)
-            .accessibilityAddTraits(.updatesFrequently)
-            
-            VStack(alignment: .leading, spacing: CGFloat.spacing.m) {
-                ForEach(Array(model.recoverySteps.enumerated()), id: \.offset) { index, step in
-                    HStack(alignment: .firstTextBaseline, spacing: CGFloat.spacing.l) {
-                        Text(verbatim: "\(index + 1).")
-                            .monospacedDigit()
-                        Text(step)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-            .bodyText()
-            .foregroundStyle(Color.Text.secondary)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier(AccessibilityID.DNSProxy.recoverySteps.id)
-            .accessibilityHint(AccessibilityID.DNSProxy.recoverySteps.hint)
-            
-            if model.canOpenApprovalSettings {
-                Button(L.NetworkFilter.openSettings) {
-                    model.openApprovalSettings()
-                }
-                .accessibilityIdentifier(AccessibilityID.DNSProxy.openSettingsButton.id)
-                .accessibilityHint(AccessibilityID.DNSProxy.openSettingsButton.hint)
-            }
         }
     }
 }

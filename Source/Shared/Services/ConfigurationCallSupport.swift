@@ -62,6 +62,27 @@ struct OwnChangeWindow {
     }
 }
 
+@MainActor
+extension OwnChangeWindow {
+    /// The system's change notifications named `name`, less the ones `shouldDeliver` drops. The
+    /// stream ends when `shouldDeliver` returns `nil`, which an owner that has gone away returns,
+    /// and its observer ends when the consumer stops listening.
+    static func changes(named name: Notification.Name, shouldDeliver: @escaping @MainActor () -> Bool?) -> AsyncStream<Void> {
+        AsyncStream { continuation in
+            let task = Task { @MainActor in
+                for await _ in NotificationCenter.default.notifications(named: name) {
+                    guard let deliver = shouldDeliver() else { break }
+                    if deliver {
+                        continuation.yield()
+                    }
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
 /// The name System Settings shows for one of the app's Network Extension configurations, read from
 /// the app's own Info.plist and cut to ``maxLength`` so a long localized name cannot overflow it.
 enum ConfigurationDisplayName {
