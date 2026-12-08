@@ -30,12 +30,13 @@ public final class AuditVerdictDrain: Sendable {
     
     /// Starts draining `buffer`; a running timer is replaced.
     public func start(_ buffer: AuditVerdictBuffer) {
-        let source = DispatchSource.makeTimerSource(queue: queue)
-        source.schedule(deadline: .now() + Self.interval, repeating: Self.interval)
-        source.setEventHandler { [logger] in Self.report(buffer.drain(), to: logger) }
-        source.resume()
-        timer.withLock { current in
+        // Made inside the lock, so the timer never leaves the slot that owns it.
+        timer.withLock { [queue, logger] current in
             current?.cancel()
+            let source = DispatchSource.makeTimerSource(queue: queue)
+            source.schedule(deadline: .now() + Self.interval, repeating: Self.interval)
+            source.setEventHandler { Self.report(buffer.drain(), to: logger) }
+            source.resume()
             current = source
         }
     }

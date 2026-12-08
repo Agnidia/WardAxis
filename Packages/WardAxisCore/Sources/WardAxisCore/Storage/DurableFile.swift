@@ -20,7 +20,7 @@ public enum DurableFile {
     /// Asks the device to write `descriptor`'s data out. On Darwin `fsync` stops at the drive's
     /// write cache, so `F_FULLFSYNC` comes first and `fsync` is the fallback for a file system
     /// that refuses it. Elsewhere `fsync` also flushes the drive's cache. `false` when neither
-    /// call succeeds.
+    /// call succeeds; `errno` is then the last call's, so a caller can report its cause.
     public static func flush(_ descriptor: Int32) -> Bool {
 #if canImport(Darwin)
         if fcntl(descriptor, F_FULLFSYNC) == 0 {
