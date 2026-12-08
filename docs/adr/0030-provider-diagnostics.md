@@ -4,6 +4,8 @@
 
 Accepted on 2026-12-05 (NET-006, #27). The first slice of roadmap IPC-002 (versioned XPC protocol), IPC-003 (peer code-signing validation) and IPC-005 (input size and schema validation), for one read-only method.
 
+Amended on 2026-12-07 by [ADR 0033](0033-dns-domain-policy.md) D6a: the same channel, as `ProviderChannel`, also serves the DNSProxy extension, where the app may send one command; since D6b that is `apply`, which carries the policy document, bounded to 64 KiB. The NetworkFilter service stays read-only. With it, `ProviderDiagnosticsChannel` became `ProviderChannel`, `ReplyGate` became the shared `ExchangeGate` in `Services/ProviderChannel/`, and the tests named below moved to `ProviderChannelTests` and `ExchangeGateTests`.
+
 ## Context
 
 NET-006 needs: "Given a failed provider, when diagnostics are opened, then the state and last error are shown". The app already knows its own errors: the system extension request, the install state and the `NEFilterManager` save and read ([ADR 0025](0025-system-extension-lifecycle.md), [ADR 0026](0026-filter-configuration.md)). The provider's own failures reach only the unified log: a refused policy that denies every flow, a refused replay, a failed `apply(NEFilterSettings)` at start ([ADR 0027](0027-content-filter-provider.md), [ADR 0028](0028-filter-policy-updates.md)).
