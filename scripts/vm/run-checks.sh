@@ -1,7 +1,7 @@
 #!/bin/bash
 # Guides the system extension and filter configuration checks in the macOS test VM
 # (docs/TEST-DEVICES.md, steps 4 to 10, with the curl and live update checks of step 8 and
-# the DNS checks, domain policy and upstream resolver of step 10). Each step starts on
+# the DNS checks, domain policy, upstream resolver and failover of step 10). Each step starts on
 # Return. With Accessibility (wardaxis-ax, enable-ssh.sh) the script takes the in-app
 # actions and reads the app's rows itself; without it, it asks the tester to. It always
 # asks the tester for System Settings, macOS prompts and passwords, checks what it can
@@ -12,7 +12,7 @@
 # Safari or a System Settings pane to the front.
 #
 # Usage: run-checks.sh [--from STEP]
-#   --from STEP   Start at step STEP (1 to 17), for example after a restart.
+#   --from STEP   Start at step STEP (1 to 18), for example after a restart.
 
 set -uo pipefail
 
@@ -286,6 +286,30 @@ resolver_echo() {
 # (https://www.cloudflare.com/ips/). The configured resolver of the demo policy is 1.1.1.1.
 is_cloudflare_egress() {
     grep -qiE '^(172\.(6[4-9]|7[01])\.|162\.15[89]\.|108\.162\.|104\.(1[6-9]|2[0-3])\.|2400:cb00:|2a06:98c[0-7]:)' <<<"$1"
+}
+
+# now_ms: milliseconds since the epoch, to time a lookup.
+now_ms() {
+    perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000'
+}
+
+# timed_lookup_status [dig options]: sets LOOKUP_STATUS and LOOKUP_MS for a lookup of example.com.
+# +time=8 holds dig past the proxy's own 5 s limit, so the proxy's answer, not dig's timeout,
+# ends the lookup.
+timed_lookup_status() {
+    local started reply
+    started="$(now_ms)"
+    reply="$(dig "$@" +time=8 +tries=1 +noall +comments example.com A 2>/dev/null)"
+    LOOKUP_MS=$(($(now_ms) - started))
+    LOOKUP_STATUS="$(reply_status "$reply")"
+}
+
+# timed_resolver_echo [dig options]: sets LOOKUP_ECHO and LOOKUP_MS for a RESOLVER_ECHO lookup.
+timed_resolver_echo() {
+    local started
+    started="$(now_ms)"
+    LOOKUP_ECHO="$(resolver_echo "$@")"
+    LOOKUP_MS=$(($(now_ms) - started))
 }
 
 # reply_is_blocked reply: NXDOMAIN with no authority record and EDE 15 (`EDE: 15` in dig 9.18 and
@@ -610,6 +634,75 @@ if step "Upstream resolver" "Leave DNS protection on. The script reopens WardAxi
         record "pass" "DNS provider took up revision 4 without a restart (pid $dns_pid_after)"
     else
         record "FAIL" "DNS provider took up revision 4 without a restart (pid ${dns_pid_before:-none} -> ${dns_pid_after:-none})"
+    fi
+fi
+
+if step "Resolver failover and timeout" "Leave DNS protection on. The script reopens WardAxis twice on DNS Protection: with a policy whose first resolver is unreachable and the second 1.1.1.1 (revision 5), then with only the unreachable resolver (revision 6)."; then
+    # 192.0.2.1 is TEST-NET-1: no host answers there. A try waits 2 s, a query 5 s in all (ADR 0037).
+    # The failover answer is not cached under the first resolver's key, so every lookup tries the
+    # first resolver again. Its try usually waits the full 2 s; a NAT that refuses 192.0.2.1 at once
+    # (ICMP) fails it sooner, so the time is reported, not required.
+    dns_pid_before="$(dns_provider_pid)"
+    relaunch_with_demo_policy dnsProxy -WardAxisDemoFilterPolicy -WardAxisDemoFailoverResolver
+    await_row dnsProxy.routingState "On" "Wait until Routing reads On"
+    failed_over=false
+    for _ in {1..15}; do
+        timed_resolver_echo
+        if is_cloudflare_egress "$LOOKUP_ECHO" && ((LOOKUP_MS < 5000)); then
+            failed_over=true
+            break
+        fi
+        sleep 1
+    done
+    if $failed_over; then
+        record "pass" "lookup fails over to the second resolver within 5 s ($LOOKUP_ECHO after $LOOKUP_MS ms)"
+    else
+        record "FAIL" "lookup fails over to the second resolver within 5 s (asked from ${LOOKUP_ECHO:-none} after ${LOOKUP_MS:-?} ms)"
+    fi
+    timed_resolver_echo +tcp
+    if is_cloudflare_egress "$LOOKUP_ECHO" && ((LOOKUP_MS < 5000)); then
+        record "pass" "TCP lookup fails over to the second resolver within 5 s ($LOOKUP_ECHO after $LOOKUP_MS ms)"
+    else
+        record "FAIL" "TCP lookup fails over to the second resolver within 5 s (asked from ${LOOKUP_ECHO:-none} after ${LOOKUP_MS:-?} ms)"
+    fi
+    if lookup_answers && wait_for_block; then
+        record "pass" "other names answer and the denied name stays blocked under failover"
+    else
+        record "FAIL" "other names answer and the denied name stays blocked under failover"
+    fi
+    relaunch_with_demo_policy dnsProxy -WardAxisDemoFilterPolicy -WardAxisDemoUnreachableResolver
+    await_row dnsProxy.routingState "On" "Wait until Routing reads On"
+    servfail=false
+    for _ in {1..15}; do
+        timed_lookup_status
+        [[ "$LOOKUP_STATUS" == SERVFAIL ]] && { servfail=true; break; }
+        sleep 1
+    done
+    # The limit is 5 s; the half second is the clock and dig's start.
+    if $servfail && ((LOOKUP_MS <= 5500)); then
+        record "pass" "lookup with no reachable resolver gets SERVFAIL within 5 s ($LOOKUP_MS ms)"
+    else
+        record "FAIL" "lookup with no reachable resolver gets SERVFAIL within 5 s (status ${LOOKUP_STATUS:-none} after ${LOOKUP_MS:-?} ms)"
+    fi
+    timed_lookup_status +tcp
+    if [[ "$LOOKUP_STATUS" == SERVFAIL ]] && ((LOOKUP_MS <= 5500)); then
+        record "pass" "TCP lookup with no reachable resolver gets SERVFAIL within 5 s ($LOOKUP_MS ms)"
+    else
+        record "FAIL" "TCP lookup with no reachable resolver gets SERVFAIL within 5 s (status ${LOOKUP_STATUS:-none} after ${LOOKUP_MS:-?} ms)"
+    fi
+    # A policy decision needs no resolver: the denied name is still answered by the proxy.
+    if wait_for_block && wait_for_block +tcp; then
+        record "pass" "denied name still answered by the proxy with no reachable resolver"
+    else
+        record "FAIL" "denied name still answered by the proxy with no reachable resolver ($(summarize_reply "$(denied_reply)"))"
+    fi
+    dns_pid_after="$(dns_provider_pid)"
+    if ! $failed_over || ! $servfail; then
+        record "FAIL" "DNS provider took up revisions 5 and 6 without a restart (policy not in force)"
+    elif [[ -n "$dns_pid_before" && "$dns_pid_before" == "$dns_pid_after" ]]; then
+        record "pass" "DNS provider took up revisions 5 and 6 without a restart (pid $dns_pid_after)"
+    else
+        record "FAIL" "DNS provider took up revisions 5 and 6 without a restart (pid ${dns_pid_before:-none} -> ${dns_pid_after:-none})"
     fi
 fi
 

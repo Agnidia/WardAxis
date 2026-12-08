@@ -35,7 +35,28 @@ enum DemoFilterPolicy {
     /// way back to ``policy`` (revision 3) is refused as a replay until the provider restarts.
     static let policyWithUpstreamResolver = makePolicy(revision: 4, upstreamResolver: upstreamResolver)
     
+    /// With ``launchArgument``, lists ``unreachableResolver`` then ``upstreamResolver``, so each
+    /// query fails over after one try. Wins over ``upstreamResolverLaunchArgument``.
+    static let failoverResolverLaunchArgument = "-WardAxisDemoFailoverResolver"
+    
+    /// With ``launchArgument``, lists only ``unreachableResolver``, so each query ends in SERVFAIL.
+    /// Wins over ``failoverResolverLaunchArgument``.
+    static let unreachableResolverLaunchArgument = "-WardAxisDemoUnreachableResolver"
+    
+    /// An address in TEST-NET-1 (RFC 5737): valid for a policy, and no host answers there.
+    static let unreachableResolver = DNSResolverEndpoint(address: "192.0.2.1", port: 53)
+    
+    /// Revision 5: the unreachable resolver first, then ``upstreamResolver``.
+    static let policyWithFailoverResolver = makePolicy(revision: 5, resolvers: [unreachableResolver, upstreamResolver])
+    
+    /// Revision 6: only the unreachable resolver.
+    static let policyWithUnreachableResolver = makePolicy(revision: 6, resolvers: [unreachableResolver])
+    
     private static func makePolicy(revision: Int64, upstreamResolver: DNSResolverEndpoint?) -> SecurityPolicy {
+        makePolicy(revision: revision, resolvers: upstreamResolver.map { [$0] })
+    }
+    
+    private static func makePolicy(revision: Int64, resolvers: [DNSResolverEndpoint]?) -> SecurityPolicy {
         SecurityPolicy(
             identifier: "demo-deny-curl",
             revision: revision,
@@ -63,7 +84,7 @@ enum DemoFilterPolicy {
                     match: PolicyMatch(destinationHosts: [blockedHost])
                 )
             ],
-            dnsResolvers: upstreamResolver.map { [$0] }
+            dnsResolvers: resolvers
         )
     }
     
@@ -82,7 +103,15 @@ enum DemoFilterPolicy {
         guard arguments.contains(launchArgument) else {
             return nil
         }
-        let chosen = arguments.contains(upstreamResolverLaunchArgument) ? policyWithUpstreamResolver : policy
+        let chosen = if arguments.contains(unreachableResolverLaunchArgument) {
+            policyWithUnreachableResolver
+        } else if arguments.contains(failoverResolverLaunchArgument) {
+            policyWithFailoverResolver
+        } else if arguments.contains(upstreamResolverLaunchArgument) {
+            policyWithUpstreamResolver
+        } else {
+            policy
+        }
         do {
             return try SchemaCodec.encode(chosen)
         } catch {
