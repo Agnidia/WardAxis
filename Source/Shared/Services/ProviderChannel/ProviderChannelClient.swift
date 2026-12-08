@@ -5,6 +5,14 @@
 //  Copyright © 2026 Agnidia. All rights reserved.
 //
 
+/// Bounds shared by every app-side channel client, defined on every platform so the clients'
+/// defaults compile where the channel itself is unsupported.
+enum ProviderChannelLimits {
+    /// How long one call waits for the extension before the caller reports it as unavailable.
+    /// Short, because a provider that does not answer in this time is treated as not running.
+    static let callTimeout: Duration = .seconds(2)
+}
+
 #if os(macOS)
 import Foundation
 import WardAxisFilter

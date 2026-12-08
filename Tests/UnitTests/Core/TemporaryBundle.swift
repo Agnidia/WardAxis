@@ -29,3 +29,13 @@ final class TemporaryBundle {
         try? FileManager.default.removeItem(at: directory)
     }
 }
+
+/// The unit-test bundle, whose Info.plist names no extension, for tests of a host that is
+/// missing its extension identifiers.
+enum TestBundle {
+    private final class Token {}
+    
+    static var unitTests: Bundle {
+        Bundle(for: Token.self)
+    }
+}

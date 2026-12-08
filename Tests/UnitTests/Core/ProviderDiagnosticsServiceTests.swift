@@ -11,8 +11,6 @@ import WardAxisCore
 import WardAxisFilter
 @testable import WardAxis
 
-private final class BundleToken {}
-
 @Suite("ProviderDiagnosticsService error mapping")
 struct ProviderDiagnosticsServiceDecodeTests {
     @Test
@@ -44,7 +42,7 @@ struct ProviderDiagnosticsServiceDecodeTests {
 #if os(macOS)
     @Test
     func `A bundle that names no NetworkFilter extension fails every read as an invalid configuration`() async {
-        let service = ProviderDiagnosticsService(bundle: Bundle(for: BundleToken.self), timeout: .milliseconds(50))
+        let service = ProviderDiagnosticsService(bundle: TestBundle.unitTests, timeout: .milliseconds(50))
         
         await #expect(throws: ProviderDiagnosticsError.invalidConfiguration) {
             _ = try await service.fetch()
@@ -53,7 +51,7 @@ struct ProviderDiagnosticsServiceDecodeTests {
 #else
     @Test
     func `Off macOS every read fails as unsupported, never as a record`() async {
-        let service = ProviderDiagnosticsService(bundle: Bundle(for: BundleToken.self))
+        let service = ProviderDiagnosticsService(bundle: TestBundle.unitTests)
         
         await #expect(throws: ProviderDiagnosticsError.unsupportedPlatform) {
             _ = try await service.fetch()

@@ -69,11 +69,11 @@ public struct DNSCheckedResponse: Sendable, Equatable {
     public let wire: [UInt8]
     public let message: DNSMessage
     
-    /// The response with every non-OPT TTL lowered to at most ``DNSCacheLimits/maximumTTL``,
+    /// The response with every non-OPT TTL lowered to at most ``DNSProxyLimits/maximumTTL``,
     /// so a fresh answer reaches the client no longer-lived than a cached one. A resolver
     /// chooses the TTLs; the proxy does not let one pin a name for a day.
     public func cappingTTLs() -> DNSCheckedResponse {
-        let limit = DNSCacheLimits.maximumTTL
+        let limit = DNSProxyLimits.maximumTTL
         var patched = wire
         var changed = false
         for offset in message.ttlOffsets where offset + 4 <= wire.count {

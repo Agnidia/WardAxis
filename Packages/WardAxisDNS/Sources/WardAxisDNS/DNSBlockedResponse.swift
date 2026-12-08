@@ -39,10 +39,10 @@ public enum DNSBlockedResponse {
     private static func build(answering admitted: DNSAdmittedQuery, code: UInt16, extendedError: Bool) -> [UInt8] {
         let query = admitted.message
         let question = admitted.identity.question
-        let flags: UInt16 = 0x8000
-            | (query.header.recursionDesired ? 0x0100 : 0)
-            | (query.header.checkingDisabled ? 0x0010 : 0)
-            | 0x0080
+        let flags: UInt16 = DNSWireBits.response
+            | (query.header.recursionDesired ? DNSWireBits.recursionDesired : 0)
+            | (query.header.checkingDisabled ? DNSWireBits.checkingDisabled : 0)
+            | DNSWireBits.recursionAvailable
             | code
         let optPresent = query.opt != nil
         var wire: [UInt8] = []
@@ -61,7 +61,7 @@ public enum DNSBlockedResponse {
         append(question.type.rawValue, to: &wire)
         append(question.recordClass.rawValue, to: &wire)
         if let opt = query.opt {
-            appendOPT(dnssecOK: opt.ttl & 0x8000 != 0, extendedError: extendedError, to: &wire)
+            appendOPT(dnssecOK: opt.ttl & DNSWireBits.dnssecOK != 0, extendedError: extendedError, to: &wire)
         }
         return wire
     }
@@ -73,7 +73,7 @@ public enum DNSBlockedResponse {
         // Extended RCODE 0, version 0, then the flags: only DO is ever set.
         wire.append(0)
         wire.append(0)
-        append(dnssecOK ? 0x8000 : 0, to: &wire)
+        append(dnssecOK ? DNSWireBits.dnssecOKFlag : 0, to: &wire)
         guard extendedError else {
             append(0, to: &wire)
             return

@@ -210,14 +210,14 @@ public struct DNSMessage: Sendable, Equatable {
         
         header = DNSHeader(
             id: id,
-            isResponse: flags & 0x8000 != 0,
+            isResponse: flags & DNSWireBits.response != 0,
             opcode: UInt8((flags >> 11) & 0x000F),
-            isAuthoritative: flags & 0x0400 != 0,
-            isTruncated: flags & 0x0200 != 0,
-            recursionDesired: flags & 0x0100 != 0,
-            recursionAvailable: flags & 0x0080 != 0,
-            isAuthenticData: flags & 0x0020 != 0,
-            checkingDisabled: flags & 0x0010 != 0,
+            isAuthoritative: flags & DNSWireBits.authoritative != 0,
+            isTruncated: flags & DNSWireBits.truncated != 0,
+            recursionDesired: flags & DNSWireBits.recursionDesired != 0,
+            recursionAvailable: flags & DNSWireBits.recursionAvailable != 0,
+            isAuthenticData: flags & DNSWireBits.authenticData != 0,
+            checkingDisabled: flags & DNSWireBits.checkingDisabled != 0,
             responseCode: UInt8(flags & 0x000F)
         )
         self.question = question

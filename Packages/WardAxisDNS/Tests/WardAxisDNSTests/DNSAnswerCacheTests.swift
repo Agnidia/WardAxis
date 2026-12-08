@@ -23,7 +23,7 @@ struct CacheOPT: Sendable {
     var payloadSize: UInt16 = 1232
     var ttl: UInt32 = 0
     var options: [UInt8] = []
-
+    
     var wire: [UInt8] {
         Wire.record([0], type: .opt, recordClass: DNSRecordClass(rawValue: payloadSize), ttl: ttl, rdata: options)
     }
@@ -88,7 +88,7 @@ private func responseWire(length: Int, ttl: UInt32 = 60, opt: CacheOPT? = nil) -
 private struct Probe {
     let query: DNSAdmittedQuery
     let key: Cache.Key
-
+    
     init(_ wire: [UInt8], resolver: String = resolverA) throws {
         query = try DNSExchangeCheck.query(wire)
         key = try #require(Cache.key(for: query, resolver: resolver))
@@ -124,7 +124,7 @@ struct CacheStoreCase: Sendable, CustomTestStringConvertible {
     let name: String
     let query: [UInt8]
     let response: [UInt8]
-
+    
     var testDescription: String {
         name
     }
@@ -168,7 +168,7 @@ struct CacheShape: Sendable {
     var type: DNSRecordType = .a
     var flags: UInt16 = 0x0100
     var opt: CacheOPT?
-
+    
     var wire: [UInt8] {
         queryWire(type: type, flags: flags, opt: opt)
     }
@@ -178,7 +178,7 @@ struct CacheKeyCase: Sendable, CustomTestStringConvertible {
     let name: String
     let stored: CacheShape
     let other: CacheShape
-
+    
     var testDescription: String {
         name
     }
@@ -202,7 +202,7 @@ private func admitted(_ wire: [UInt8]) throws -> DNSAdmittedQuery {
 struct CacheBypassCase: Sendable, CustomTestStringConvertible {
     let name: String
     let wire: [UInt8]
-
+    
     var testDescription: String {
         name
     }
@@ -223,76 +223,76 @@ private let bypassing: [CacheBypassCase] = [
 @Suite("DNS answer cache")
 struct DNSAnswerCacheTests {
     // MARK: - Expiry (acceptance, ticket #31)
-
+    
     @Test
     func `Given a cached answer with TTL 60, a lookup at 59 seconds hits and at 60 seconds goes upstream`() throws {
         let cache = Cache()
         let probe = try Probe(plainQuery)
         #expect(try store(cache, responseWire(answers: [aRecord(ttl: 60)]), for: probe))
-
+        
         #expect(serve(cache, probe, at: t0 + .seconds(59)) != nil)
         #expect(cache.count == 1)
         #expect(serve(cache, probe, at: t0 + .seconds(60)) == nil)
     }
-
+    
     @Test
     func `An entry is live until the last instant before its expiry`() throws {
         let cache = Cache()
         let probe = try Probe(plainQuery)
         try store(cache, responseWire(answers: [aRecord(ttl: 60)]), for: probe)
-
+        
         #expect(serve(cache, probe, at: t0 + .milliseconds(59_999)) != nil)
         #expect(serve(cache, probe, at: t0 + .seconds(60)) == nil)
     }
-
+    
     @Test(arguments: [60, 61, 600, 3600, 86_400])
     func `An entry stays a miss at and after its expiry, and the expired entry is removed`(seconds: Int) throws {
         let cache = Cache()
         let probe = try Probe(plainQuery)
         try store(cache, responseWire(answers: [aRecord(ttl: 60)]), for: probe)
         #expect(cache.count == 1)
-
+        
         #expect(serve(cache, probe, at: t0 + .seconds(seconds)) == nil)
         #expect(cache.count == 0)
         #expect(serve(cache, probe, at: t0 + .seconds(seconds)) == nil)
     }
-
+    
     @Test
     func `A hit does not extend the life of its entry`() throws {
         let cache = Cache()
         let probe = try Probe(plainQuery)
         try store(cache, responseWire(answers: [aRecord(ttl: 60)]), for: probe)
-
+        
         for second in stride(from: 10, through: 59, by: 7) {
             #expect(serve(cache, probe, at: t0 + .seconds(second)) != nil)
         }
         #expect(serve(cache, probe, at: t0 + .seconds(60)) == nil)
     }
-
+    
     @Test
     func `The entry lives as long as its shortest record`() throws {
         let cache = Cache()
         let probe = try Probe(plainQuery)
         try store(cache, responseWire(answers: [aRecord(ttl: 3000), aRecord(ttl: 45)], additionals: [aRecord(ttl: 900)]), for: probe)
-
+        
         #expect(serve(cache, probe, at: t0 + .seconds(44)) != nil)
         #expect(serve(cache, probe, at: t0 + .seconds(45)) == nil)
     }
-
+    
     @Test
     func `Storing again replaces the entry and restarts its life`() throws {
         let cache = Cache()
         let probe = try Probe(plainQuery)
         try store(cache, responseWire(answers: [aRecord(ttl: 60)]), for: probe)
         try store(cache, responseWire(answers: [aRecord(ttl: 60)]), for: probe, at: t0 + .seconds(30))
-
+        
         #expect(cache.count == 1)
         #expect(serve(cache, probe, at: t0 + .seconds(89)) != nil)
         #expect(serve(cache, probe, at: t0 + .seconds(90)) == nil)
     }
-
+    
     // MARK: - Serving (D4)
-
+    
     @Test(arguments: [(0, 0), (999, 0), (1000, 1), (30_900, 30), (119_999, 119)])
     func `Every served TTL falls by the elapsed whole seconds and the OPT field stays`(milliseconds: Int, elapsed: UInt32) throws {
         let optTTL: UInt32 = 0x00008000
@@ -306,15 +306,15 @@ struct DNSAnswerCacheTests {
             opt: CacheOPT(ttl: optTTL)
         )
         try store(cache, stored, for: probe)
-
+        
         let served = try DNSMessage(wire: #require(serve(cache, probe, at: t0 + .milliseconds(milliseconds))))
-
+        
         #expect(served.answers.map(\.ttl) == [300 - elapsed, 120 - elapsed])
         #expect(served.authorities.map(\.ttl) == [600 - elapsed])
         #expect(served.additionals.filter { $0.type != .opt }.map(\.ttl) == [200 - elapsed])
         #expect(served.opt?.ttl == optTTL)
     }
-
+    
     @Test
     func `Serving rewrites the TTL fields and nothing else, so opaque RDATA is not re-encoded`() throws {
         let optTTL: UInt32 = 0x00008000
@@ -327,10 +327,10 @@ struct DNSAnswerCacheTests {
             opt: CacheOPT(ttl: optTTL)
         )
         try store(cache, stored, for: probe)
-
+        
         let unchanged = try #require(serve(cache, probe, at: t0))
         let aged = try #require(serve(cache, probe, at: t0 + .seconds(40)))
-
+        
         #expect(unchanged == stored)
         #expect(aged.count == stored.count)
         let allowed = try Set(DNSMessage(wire: stored).ttlOffsets.flatMap { $0..<$0 + 4 })
@@ -338,54 +338,54 @@ struct DNSAnswerCacheTests {
         #expect(!changed.isEmpty)
         #expect(changed.allSatisfy(allowed.contains))
     }
-
+    
     @Test
     func `A TTL above 3600 is served as 3600 less the elapsed time and the entry expires at 3600`() throws {
         let cache = Cache()
         let probe = try Probe(plainQuery)
         try store(cache, responseWire(answers: [aRecord(ttl: 86_400)]), for: probe)
-
+        
         let early = try DNSMessage(wire: #require(serve(cache, probe, at: t0 + .seconds(10))))
         let late = try DNSMessage(wire: #require(serve(cache, probe, at: t0 + .seconds(3599))))
-
+        
         #expect(early.answers.map(\.ttl) == [3590])
         #expect(late.answers.map(\.ttl) == [1])
         #expect(serve(cache, probe, at: t0 + .seconds(3600)) == nil)
     }
-
+    
     @Test
     func `A record above the cap falls from the cap, not from its own TTL, next to a shorter one`() throws {
         let cache = Cache()
         let probe = try Probe(plainQuery)
         try store(cache, responseWire(answers: [aRecord(ttl: 7200), aRecord(ttl: 100)]), for: probe)
-
+        
         let served = try DNSMessage(wire: #require(serve(cache, probe, at: t0 + .seconds(10))))
-
+        
         #expect(served.answers.map(\.ttl) == [3590, 90])
     }
-
+    
     @Test
     func `The largest TTL a resolver may send is stored and capped, not refused`() throws {
         let cache = Cache()
         let probe = try Probe(plainQuery)
-
+        
         #expect(try store(cache, responseWire(answers: [aRecord(ttl: 0x7FFFFFFF)]), for: probe))
-
+        
         let served = try DNSMessage(wire: #require(serve(cache, probe)))
-        #expect(served.answers.map(\.ttl) == [DNSCacheLimits.maximumTTL])
+        #expect(served.answers.map(\.ttl) == [DNSProxyLimits.maximumTTL])
     }
-
+    
     @Test
     func `A lookup that reads a clock before the store serves the stored TTL, never a larger one`() throws {
         let cache = Cache()
         let probe = try Probe(plainQuery)
         try store(cache, responseWire(answers: [aRecord(ttl: 60)]), for: probe, at: t0 + .seconds(10))
-
+        
         let served = try DNSMessage(wire: #require(serve(cache, probe, at: t0)))
-
+        
         #expect(served.answers.map(\.ttl) == [60])
     }
-
+    
     @Test
     func `The served ID is the new query's and the answer passes the exchange check`() throws {
         let cache = Cache()
@@ -393,16 +393,16 @@ struct DNSAnswerCacheTests {
         let second = try Probe(queryWire(id: 0xBEEF))
         try store(cache, responseWire(id: 0x1111), for: first)
         #expect(first.key == second.key)
-
+        
         let served = try #require(serve(cache, second, at: t0 + .seconds(5)))
-
+        
         let message = try DNSExchangeCheck.response(served, to: second.query.identity).message
         #expect(message.header.id == 0xBEEF)
         #expect(throws: DNSExchangeRejection.idMismatch) {
             try DNSExchangeCheck.response(served, to: first.query.identity)
         }
     }
-
+    
     @Test
     func `A DNS 0x20 query gets the case of its own name echoed`() throws {
         let cache = Cache()
@@ -410,9 +410,9 @@ struct DNSAnswerCacheTests {
         let randomized = try Probe(queryWire(labels: ["eXaMpLe", "CoM"]))
         try store(cache, responseWire(), for: lower)
         #expect(lower.key == randomized.key)
-
+        
         let served = try #require(serve(cache, randomized, at: t0 + .seconds(1)))
-
+        
         let message = try DNSExchangeCheck.response(served, to: randomized.query.identity).message
         #expect(message.question?.name == Wire.dnsName("eXaMpLe", "CoM"))
         #expect(message.answers.first?.name == Wire.dnsName("eXaMpLe", "CoM"))
@@ -420,37 +420,37 @@ struct DNSAnswerCacheTests {
             try DNSExchangeCheck.response(served, to: lower.query.identity)
         }
     }
-
+    
     @Test
     func `An answer stored with a randomized case is served to a lowercase query in lowercase`() throws {
         let cache = Cache()
         let randomized = try Probe(queryWire(labels: ["eXaMpLe", "CoM"]))
         let lower = try Probe(queryWire())
-
+        
         #expect(try store(cache, responseWire(labels: ["eXaMpLe", "CoM"]), for: randomized))
-
+        
         let served = try #require(serve(cache, lower))
         try DNSExchangeCheck.response(served, to: lower.query.identity)
     }
-
+    
     // MARK: - Bounds (D3, C3)
-
+    
     @Test
     func `The 1,025th entry evicts the least recently used one, and a lookup counts as a use`() throws {
         let cache = Cache()
         try fill(cache, maximumEntries)
         #expect(cache.count == maximumEntries)
         #expect(try serve(cache, probe(0), at: t0 + .seconds(1)) != nil)
-
+        
         try store(cache, response(for: maximumEntries), for: probe(maximumEntries), at: t0 + .seconds(2))
-
+        
         #expect(cache.count == maximumEntries)
         #expect(try serve(cache, probe(1), at: t0 + .seconds(3)) == nil)
         #expect(try serve(cache, probe(0), at: t0 + .seconds(3)) != nil)
         #expect(try serve(cache, probe(2), at: t0 + .seconds(3)) != nil)
         #expect(try serve(cache, probe(maximumEntries), at: t0 + .seconds(3)) != nil)
     }
-
+    
     @Test
     func `Expired entries are evicted before a live one, even when the expired one was used last`() throws {
         let cache = Cache()
@@ -461,9 +461,9 @@ struct DNSAnswerCacheTests {
             #expect(try serve(cache, probe(index), at: t0 + .seconds(1)) != nil)
         }
         #expect(cache.count == maximumEntries)
-
+        
         try store(cache, response(for: maximumEntries), for: probe(maximumEntries), at: t0 + .seconds(11))
-
+        
         #expect(cache.count == maximumEntries)
         #expect(try serve(cache, probe(0), at: t0 + .seconds(11)) != nil)
         #expect(try serve(cache, probe(maximumEntries), at: t0 + .seconds(11)) != nil)
@@ -471,102 +471,102 @@ struct DNSAnswerCacheTests {
         let live = try (0..<maximumEntries - expiring).filter { try serve(cache, probe($0), at: t0 + .seconds(11)) != nil }
         #expect(live.count == maximumEntries - expiring)
     }
-
+    
     @Test
     func `Storing a key that is already held at the limit evicts nothing`() throws {
         let cache = Cache()
         try fill(cache, maximumEntries)
-
+        
         #expect(try store(cache, response(for: 7), for: probe(7), at: t0 + .seconds(1)))
-
+        
         #expect(cache.count == maximumEntries)
         #expect(try serve(cache, probe(0), at: t0 + .seconds(2)) != nil)
         #expect(try serve(cache, probe(maximumEntries - 1), at: t0 + .seconds(2)) != nil)
     }
-
+    
     @Test
     func `A flood of 10,000 unique names keeps the cache at or below 1,024 entries`() throws {
         let cache = Cache()
         var peak = 0
-
+        
         for index in 0..<10_000 {
             try store(cache, response(for: index), for: probe(index), at: t0 + .milliseconds(index))
             peak = max(peak, cache.count)
         }
-
+        
         #expect(peak <= maximumEntries)
         #expect(cache.count == maximumEntries)
     }
-
+    
     @Test
     func `An answer of 4,096 bytes is stored and one of 4,097 is not`() throws {
         let cache = Cache()
         let probe = try Probe(plainQuery)
-
+        
         #expect(try store(cache, responseWire(length: DNSCacheLimits.maximumEntryLength + 1), for: probe) == false)
         #expect(cache.count == 0)
         #expect(try store(cache, responseWire(length: DNSCacheLimits.maximumEntryLength), for: probe))
         #expect(cache.count == 1)
     }
-
+    
     // MARK: - Store refusals (D3)
-
+    
     @Test(arguments: refusedStores)
     func `A response that breaks a store rule is not stored and never answers`(refused: CacheStoreCase) throws {
         let cache = Cache()
         let probe = try Probe(refused.query)
-
+        
         #expect(try store(cache, refused.response, for: probe) == false)
-
+        
         #expect(cache.count == 0)
         #expect(serve(cache, probe) == nil)
     }
-
+    
     @Test
     func `A response that repeats the RD and CD flags of its query is stored`() throws {
         let cache = Cache()
         let probe = try Probe(queryWire(flags: 0x0110))
-
+        
         #expect(try store(cache, responseWire(flags: 0x8190), for: probe))
         #expect(serve(cache, probe) != nil)
     }
-
+    
     @Test
     func `Two pipelined queries with one ID and name but another CD cannot fill each other's key`() throws {
         let cache = Cache()
         let checking = try Probe(queryWire(flags: 0x0100))
         let validating = try Probe(queryWire(flags: 0x0110))
         #expect(checking.key != validating.key)
-
+        
         // The resolver's answer to the second query is matched to the first.
         #expect(try store(cache, responseWire(flags: 0x8190), for: checking) == false)
         #expect(try store(cache, responseWire(flags: 0x8190), for: validating))
-
+        
         #expect(serve(cache, checking) == nil)
         #expect(serve(cache, validating) != nil)
     }
-
+    
     @Test
     func `A response whose question differs from the key only by case is stored`() throws {
         let cache = Cache()
         let probe = try Probe(plainQuery)
-
+        
         #expect(try store(cache, responseWire(labels: ["EXAMPLE", "Com"]), for: probe))
     }
-
+    
     @Test
     func `A response OPT without options is stored when the query had an OPT`() throws {
         let cache = Cache()
         let probe = try Probe(queryWire(opt: CacheOPT(ttl: 0x8000)))
-
+        
         #expect(try store(cache, responseWire(opt: CacheOPT(ttl: 0x8000)), for: probe))
-
+        
         let served = try DNSMessage(wire: #require(serve(cache, probe)))
         #expect(served.opt?.ttl == 0x8000)
     }
-
+    
     // MARK: - Key isolation (D2, C2, C7)
-
+    
     @Test(arguments: isolatedKeys)
     func `A query that differs in the key never gets the stored answer`(isolated: CacheKeyCase) throws {
         let cache = Cache()
@@ -574,92 +574,92 @@ struct DNSAnswerCacheTests {
         let other = try Probe(isolated.other.wire, resolver: isolated.other.resolver)
         let opt = isolated.stored.opt.map { CacheOPT(ttl: $0.ttl) }
         try store(cache, responseWire(type: isolated.stored.type, opt: opt), for: stored)
-
+        
         #expect(other.key != stored.key)
         #expect(serve(cache, other) == nil)
         #expect(serve(cache, stored) != nil)
     }
-
+    
     @Test
     func `The AD bit of a query is not part of the key, and the answer keeps the resolver's own AD`() throws {
         let cache = Cache()
         let plain = try Probe(queryWire(flags: 0x0100))
         let asking = try Probe(queryWire(flags: 0x0120))
         #expect(plain.key == asking.key)
-
+        
         #expect(try store(cache, responseWire(flags: 0x81A0), for: asking))
-
+        
         let served = try DNSMessage(wire: #require(serve(cache, plain)))
         #expect(served.header.isAuthenticData)
     }
-
+    
     @Test
     func `Two pipelined queries with one ID and name, one with EDNS and one without, cannot fill each other's key`() throws {
         let cache = Cache()
         let plain = try Probe(queryWire())
         let extended = try Probe(queryWire(opt: edns))
         #expect(plain.key != extended.key)
-
+        
         // Each response is matched to the other's query.
         #expect(try store(cache, responseWire(opt: edns), for: plain) == false)
         #expect(try store(cache, responseWire(), for: extended) == false)
         #expect(try store(cache, responseWire(opt: edns), for: extended))
         #expect(try store(cache, responseWire(), for: plain))
     }
-
+    
     // MARK: - Close and reopen (ADR 0035 D3)
-
+    
     @Test
     func `A store after removeAll is refused, so a late exchange cannot fill a stopped cache`() throws {
         let cache = Cache()
         let probe = try Probe(plainQuery)
         try store(cache, responseWire(), for: probe)
-
+        
         cache.removeAll()
-
+        
         #expect(try store(cache, responseWire(), for: probe) == false)
         #expect(cache.count == 0)
         #expect(serve(cache, probe) == nil)
     }
-
+    
     @Test
     func `Reopening lets the cache store again, and it starts empty`() throws {
         let cache = Cache()
         let probe = try Probe(plainQuery)
         try store(cache, responseWire(), for: probe)
         cache.removeAll()
-
+        
         cache.reopen()
-
+        
         #expect(cache.count == 0)
         #expect(try store(cache, responseWire(), for: probe))
         #expect(serve(cache, probe) != nil)
     }
-
+    
     @Test
     func `A different ID, case, or advertised UDP size shares the entry`() throws {
         let stored = try Probe(queryWire(opt: CacheOPT(payloadSize: 1232)))
-
+        
         #expect(try Probe(queryWire(id: 0x0001, opt: CacheOPT(payloadSize: 1232))).key == stored.key)
         #expect(try Probe(queryWire(labels: ["EXAMPLE", "COM"], opt: CacheOPT(payloadSize: 1232))).key == stored.key)
         #expect(try Probe(queryWire(opt: CacheOPT(payloadSize: 4096))).key == stored.key)
     }
-
+    
     @Test(arguments: bypassing)
     func `A query that must bypass the cache has no key`(bypass: CacheBypassCase) throws {
         let query = try admitted(bypass.wire)
-
+        
         #expect(Cache.key(for: query, resolver: resolverA) == nil)
     }
-
+    
     @Test
     func `A query with an empty OPT or none has a key`() throws {
         #expect(try Cache.key(for: admitted(plainQuery), resolver: resolverA) != nil)
         #expect(try Cache.key(for: admitted(queryWire(opt: CacheOPT(ttl: 0x8000))), resolver: resolverA) != nil)
     }
-
+    
     // MARK: - UDP size (D4, C9)
-
+    
     @Test(arguments: [
         (nil as UInt16?, 512),
         (1232 as UInt16?, 1232),
@@ -670,10 +670,10 @@ struct DNSAnswerCacheTests {
     ])
     func `The UDP limit is 512 bytes, or the larger OPT payload size`(payloadSize: UInt16?, expected: Int) throws {
         let query = try admitted(queryWire(opt: payloadSize.map { CacheOPT(payloadSize: $0) }))
-
+        
         #expect(Cache.udpLimit(for: query) == expected)
     }
-
+    
     @Test(arguments: [
         (nil as UInt16?, 512, true),
         (nil as UInt16?, 513, false),
@@ -686,14 +686,14 @@ struct DNSAnswerCacheTests {
         let cache = Cache()
         let probe = try Probe(queryWire(opt: payloadSize.map { CacheOPT(payloadSize: $0) }))
         try store(cache, responseWire(length: length, opt: payloadSize.map { _ in CacheOPT() }), for: probe)
-
+        
         #expect((serve(cache, probe, transport: .datagram) != nil) == hits)
         #expect(serve(cache, probe, transport: .stream) != nil)
         #expect(cache.count == 1)
     }
-
+    
     // MARK: - Poisoning (C1)
-
+    
     @Test
     func `An additional record for another name never answers a query for that name`() throws {
         let cache = Cache()
@@ -704,13 +704,13 @@ struct DNSAnswerCacheTests {
             answers: [aRecord(ttl: 300)],
             additionals: [aRecord(ttl: 300, owner: Wire.name(["bank", "example"]))]
         )
-
+        
         #expect(try store(cache, poisoned, for: evil))
-
+        
         #expect(serve(cache, bank) == nil)
         #expect(cache.count == 1)
     }
-
+    
     @Test
     func `An answer record for another name never answers a query for that name`() throws {
         let cache = Cache()
@@ -720,40 +720,40 @@ struct DNSAnswerCacheTests {
             labels: ["evil", "example"],
             answers: [aRecord(ttl: 300), aRecord(ttl: 300, owner: Wire.name(["bank", "example"]))]
         )
-
+        
         try store(cache, poisoned, for: evil)
-
+        
         #expect(serve(cache, bank) == nil)
     }
-
+    
     @Test
     func `A response that answers another question than its key is refused, so a key cannot be filled with it`() throws {
         let cache = Cache()
         let bank = try Probe(queryWire(labels: ["bank", "example"]))
-
+        
         #expect(try store(cache, responseWire(labels: ["evil", "example"]), for: bank) == false)
-
+        
         #expect(serve(cache, bank) == nil)
     }
-
+    
     // MARK: - Lifetime
-
+    
     @Test
     func `removeAll empties the cache and every lookup goes upstream`() throws {
         let cache = Cache()
         try fill(cache, 3)
         #expect(cache.count == 3)
-
+        
         cache.removeAll()
-
+        
         #expect(cache.count == 0)
         for index in 0..<3 {
             #expect(try serve(cache, probe(index)) == nil)
         }
     }
-
+    
     // MARK: - Concurrency
-
+    
     @Test
     func `Concurrent stores and lookups stay within the bound and serve intact answers`() async {
         let cache = Cache()
@@ -773,7 +773,7 @@ struct DNSAnswerCacheTests {
             }
             return await group.reduce(0, +)
         }
-
+        
         #expect(defects == 0)
         #expect(cache.count <= maximumEntries)
     }

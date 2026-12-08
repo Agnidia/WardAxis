@@ -61,3 +61,15 @@ struct OwnChangeWindow {
         return now >= quietUntil
     }
 }
+
+/// The name System Settings shows for one of the app's Network Extension configurations, read from
+/// the app's own Info.plist and cut to ``maxLength`` so a long localized name cannot overflow it.
+enum ConfigurationDisplayName {
+    static let maxLength = 64
+    
+    static func resolve(in bundle: Bundle) -> String? {
+        let name = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+            ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
+        return name.map { String($0.prefix(maxLength)) }
+    }
+}

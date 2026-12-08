@@ -23,9 +23,6 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
     private var ownChanges = OwnChangeWindow()
     private let calls = SerialCalls()
     
-    /// Upper bound for the name macOS shows in System Settings.
-    static let maxDisplayNameLength = 64
-    
     /// `policyDocument` is saved with every configuration; `nil` leaves the provider
     /// on its audit baseline (ADR 0027 D2).
     init(bundle: Bundle, policyDocument: Data? = nil) {
@@ -35,9 +32,7 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
         } catch {
             providerIdentifier = .failure(.invalidIdentifier)
         }
-        let name = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
-            ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
-        displayName = name.map { String($0.prefix(Self.maxDisplayNameLength)) }
+        displayName = ConfigurationDisplayName.resolve(in: bundle)
     }
     
     /// The configuration ``savePolicy()`` saves; `nil` when it must save nothing.

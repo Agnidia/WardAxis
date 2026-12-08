@@ -222,13 +222,13 @@ struct InitialTabLaunchArgumentTests {
     @Test
     func `The value after the argument names the tab`() {
         #expect(InitialTabLaunchArgument.tab(arguments: ["WardAxis", Self.name, "settings"]) == .settings)
-        #expect(InitialTabLaunchArgument.tab(arguments: ["WardAxis", "-WardAxisDemoFilterPolicy", Self.name, "decisions"]) == .decisions)
+        #expect(InitialTabLaunchArgument.tab(arguments: ["WardAxis", DemoFilterPolicy.launchArgument, Self.name, "decisions"]) == .decisions)
     }
     
     @Test
     func `Without the argument the app keeps its usual tab`() {
         #expect(InitialTabLaunchArgument.tab(arguments: ["WardAxis"]) == nil)
-        #expect(InitialTabLaunchArgument.tab(arguments: ["WardAxis", "-WardAxisInitialTabX", "settings"]) == nil)
+        #expect(InitialTabLaunchArgument.tab(arguments: ["WardAxis", Self.name + "X", "settings"]) == nil)
     }
     
     @Test

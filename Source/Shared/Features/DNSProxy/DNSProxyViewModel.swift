@@ -57,10 +57,10 @@ final class DNSProxyViewModel {
     
     private let lifecycle: SystemExtensionLifecycleModel
     private let configurationService: any DNSProxyConfigurationServiceProtocol
-    private let logger = Log(category: .dns)
+    private let logger = SystemExtensionComponent.dnsProxy.logger
     
     init(service: any SystemExtensionServiceProtocol, configurationService: any DNSProxyConfigurationServiceProtocol) {
-        lifecycle = SystemExtensionLifecycleModel(service: service, logger: Log(category: .dns))
+        lifecycle = SystemExtensionLifecycleModel(service: service, logger: SystemExtensionComponent.dnsProxy.logger)
         self.configurationService = configurationService
     }
     
@@ -151,7 +151,7 @@ final class DNSProxyViewModel {
     
     /// Polls ``installState`` until the calling task is cancelled, which happens when
     /// the DNS Protection tab leaves the screen.
-    func monitorInstallState(every interval: Duration = .seconds(1)) async {
+    func monitorInstallState(every interval: Duration = SystemExtensionLifecycleModel.installPollInterval) async {
         await lifecycle.monitorInstallState(every: interval)
     }
     

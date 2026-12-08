@@ -41,6 +41,11 @@ public enum ASCII {
     /// Folds `A-Z` to `a-z` and leaves every other byte as it is, so the result
     /// has exactly the input's bytes outside ASCII letters.
     public static func lowercased(_ value: some StringProtocol) -> String {
-        String(decoding: value.utf8.map { uppercaseLetters.contains($0) ? $0 | 0x20 : $0 }, as: UTF8.self)
+        String(decoding: value.utf8.map(lowercased), as: UTF8.self)
+    }
+    
+    /// The same fold for one byte, so byte-level matchers fold exactly as the string form does.
+    public static func lowercased(_ byte: UInt8) -> UInt8 {
+        uppercaseLetters.contains(byte) ? byte | 0x20 : byte
     }
 }

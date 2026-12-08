@@ -14,10 +14,6 @@ enum DNSCacheLimits {
     static let maximumEntries = 1024
     /// The longest answer stored. A longer one is forwarded and not kept.
     static let maximumEntryLength = 4096
-    /// The longest an answer is kept or advertised, in seconds, whatever its TTL says. A
-    /// resolver chooses the TTLs, so the cap keeps one answer from outliving a policy change
-    /// or a renumbering by more than an hour.
-    static let maximumTTL: UInt32 = 3600
     /// The UDP payload size a requester without EDNS can take (RFC 1035 §4.2.1).
     static let classicUDPPayloadSize = 512
 }
@@ -46,12 +42,8 @@ public struct DNSCacheKey<Resolver: Hashable & Sendable>: Hashable, Sendable {
     /// that did not ask for one, and the other way round.
     let optFlags: UInt32?
     
-    private static var dnssecOK: UInt32 {
-        0x8000
-    }
-    
     var wantsDNSSEC: Bool {
-        optFlags.map { $0 & Self.dnssecOK != 0 } ?? false
+        optFlags.map { $0 & DNSWireBits.dnssecOK != 0 } ?? false
     }
 }
 
@@ -75,7 +67,7 @@ public final class DNSAnswerCache<Resolver: Hashable & Sendable>: Sendable {
         /// The length of the question name's labels, without the root octet.
         let nameLength: Int
         let ttlOffsets: [Int]
-        /// Each record's TTL as stored, already capped at ``DNSCacheLimits/maximumTTL``.
+        /// Each record's TTL as stored, already capped at ``DNSProxyLimits/maximumTTL``.
         let ttls: [UInt32]
         let stored: ContinuousClock.Instant
         let expiry: ContinuousClock.Instant
@@ -283,7 +275,7 @@ public final class DNSAnswerCache<Resolver: Hashable & Sendable>: Sendable {
             else {
                 return nil
             }
-            responseDNSSEC = opt.ttl & 0x8000 != 0
+            responseDNSSEC = opt.ttl & DNSWireBits.dnssecOK != 0
         } else {
             responseDNSSEC = false
         }
@@ -298,13 +290,13 @@ public final class DNSAnswerCache<Resolver: Hashable & Sendable>: Sendable {
         }
         var ttls: [UInt32] = []
         ttls.reserveCapacity(counted.count)
-        var shortest = DNSCacheLimits.maximumTTL
+        var shortest = DNSProxyLimits.maximumTTL
         for record in counted {
             // RFC 2181 §8: a TTL with the top bit set reads as 0. A zero TTL is a request not to cache.
             guard record.ttl > 0, record.ttl <= 0x7FFFFFFF else {
                 return nil
             }
-            let capped = min(record.ttl, DNSCacheLimits.maximumTTL)
+            let capped = min(record.ttl, DNSProxyLimits.maximumTTL)
             ttls.append(capped)
             shortest = min(shortest, capped)
         }

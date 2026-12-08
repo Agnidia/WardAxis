@@ -246,9 +246,13 @@ final class SystemExtensionLifecycleModel {
         service.openApprovalSettings()
     }
     
+    /// How often a tab on screen asks the OS for ``installState``. The OS posts no change for an
+    /// approval made in System Settings, so polling is the only way to see it.
+    static let installPollInterval: Duration = .seconds(1)
+    
     /// Polls ``installState`` until the calling task is cancelled, which happens when
     /// the tab leaves the screen.
-    func monitorInstallState(every interval: Duration = .seconds(1)) async {
+    func monitorInstallState(every interval: Duration = SystemExtensionLifecycleModel.installPollInterval) async {
         while !Task.isCancelled {
             await refreshInstallState()
             try? await Task.sleep(for: interval)

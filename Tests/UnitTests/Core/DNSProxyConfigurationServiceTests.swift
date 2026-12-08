@@ -271,7 +271,7 @@ struct DNSProxyConfigurationServiceTests {
     
     @Test @MainActor
     func `An invalid identifier refuses every call`() async {
-        let service = DNSProxyConfigurationService(bundle: Bundle(for: BundleMarker.self), policyClient: MockDNSProxyPolicyClient(), preferences: MockDNSProxyPreferences())
+        let service = DNSProxyConfigurationService(bundle: TestBundle.unitTests, policyClient: MockDNSProxyPolicyClient(), preferences: MockDNSProxyPreferences())
 
 #if os(macOS)
         let expected = DNSProxyConfigurationError.invalidIdentifier
@@ -298,7 +298,7 @@ struct DNSProxyConfigurationServiceTests {
     @Test @MainActor
     func `A refused policy save sends nothing`() async {
         let client = MockDNSProxyPolicyClient()
-        let service = DNSProxyConfigurationService(bundle: Bundle(for: BundleMarker.self), policyClient: client, preferences: MockDNSProxyPreferences())
+        let service = DNSProxyConfigurationService(bundle: TestBundle.unitTests, policyClient: client, preferences: MockDNSProxyPreferences())
         
         _ = try? await service.savePolicy()
         _ = try? await service.setEnabled(true)
@@ -840,6 +840,3 @@ struct DNSProxyConfigurationServiceTests {
     }
 #endif
 }
-
-/// The test bundle carries no DNSProxy identifier, so the service must refuse it.
-private final class BundleMarker {}

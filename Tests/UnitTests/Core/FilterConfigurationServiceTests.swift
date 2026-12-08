@@ -46,7 +46,7 @@ struct FilterConfigurationServiceTests {
     @Test
     func `The demo policy is off unless the launch argument is present`() {
         #expect(DemoFilterPolicy.document(arguments: ["WardAxis"]) == nil)
-        #expect(DemoFilterPolicy.document(arguments: ["WardAxis", "-WardAxisDemoFilterPolicyX"]) == nil)
+        #expect(DemoFilterPolicy.document(arguments: ["WardAxis", DemoFilterPolicy.launchArgument + "X"]) == nil)
     }
     
     @Test
@@ -123,7 +123,7 @@ struct FilterConfigurationServiceTests {
     
     @Test @MainActor
     func `An invalid identifier refuses every call`() async {
-        let service = FilterConfigurationService(bundle: Bundle(for: BundleMarker.self))
+        let service = FilterConfigurationService(bundle: TestBundle.unitTests)
 
 #if os(macOS)
         let expected = FilterConfigurationError.invalidIdentifier
@@ -233,6 +233,3 @@ struct FilterConfigurationServiceTests {
         #expect(events == ["start 1", "end 1", "start 2", "end 2"])
     }
 }
-
-/// The test bundle carries no NetworkFilter identifier, so the service must refuse it.
-private final class BundleMarker {}

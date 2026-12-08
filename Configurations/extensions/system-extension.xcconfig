@@ -1,0 +1,19 @@
+//
+//  system-extension.xcconfig
+//  WardAxis
+//
+//  Created on 08.12.2026.
+//
+
+// Configuration settings file format documentation can be found at:
+// https://help.apple.com/xcode/#/dev745c5c974
+
+// Settings every macOS system extension shares. A target file includes this one and adds
+// its identity, display name and entitlements.
+
+#include "extension.xcconfig"
+
+//Packaging
+// App Store validation requires the bundle name to equal the bundle ID (ITMS 90939).
+PRODUCT_NAME = $(PRODUCT_BUNDLE_IDENTIFIER)
+SUPPORTED_PLATFORMS = macosx
