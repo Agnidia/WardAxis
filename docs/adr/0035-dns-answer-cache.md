@@ -144,7 +144,7 @@ The check runs in `DNSResponseIdentity.match(among:)`, after the ID and the ques
 - `WardAxisPolicy` gains `PolicySnapshotStore.decide(_:on:)`, which decides on a snapshot the caller holds and still reports audit-only verdicts.
 - `DNSExchangeCheck.response(_:to:)` returns the parsed message, `DNSResponseIdentity` carries it, and `DNSOpenQueryTable` keeps each query's cache key and admitted query: one parse per response serves the match, the cache and the alias check.
 - The stop summary adds `cacheHits`, `cacheStores` and `aliasesBlocked`.
-- A resolver that adds unrelated records to the answer section of an A or AAAA answer is no longer usable through the proxy (D7): over UDP its answers are dropped and the lookup times out after 5 s, over TCP the client gets SERVFAIL. Standard resolvers never do this. A captive portal that answers AAAA queries with A records now stalls each AAAA lookup over UDP instead of being ignored by the client. A server that sends a DNAME without its synthesized CNAME (not RFC 6672 conforming) is rejected too.
+- A resolver that adds unrelated records to the answer section of an A or AAAA answer is no longer usable through the proxy (D7): over UDP its answers are dropped and the client gets SERVFAIL after 5 s ([ADR 0037](0037-dns-timeout-retry.md) D3), over TCP the client gets SERVFAIL. Standard resolvers never do this. A captive portal that answers AAAA queries with A records now stalls each AAAA lookup over UDP instead of being ignored by the client. A server that sends a DNAME without its synthesized CNAME (not RFC 6672 conforming) is rejected too.
 - Open items: negative caching (deferred); D7 for types other than A and AAAA (deferred); a VM step that shows a falling TTL on a repeated lookup.
 
 ## Validation

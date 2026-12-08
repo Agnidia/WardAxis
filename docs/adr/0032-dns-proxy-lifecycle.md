@@ -76,7 +76,7 @@ The DNS proxy gets its own macOS-only tab (`AppCoordinator.Tab.dnsProxy`), not a
 | A query goes to remote port 53, is at most 4,096 bytes, parses with `DNSMessage(wire:)`, has `QR = 0` and exactly one question (`DNSQueryAdmission`, `DNSExchangeCheck.query`) | Otherwise the query is dropped and counted. A TCP flow to another port is closed before any upstream connection |
 | A response must parse, have `QR = 1`, the same ID and a byte-identical question (`DNSExchangeCheck.response`); an A or AAAA answer must also fit its question ([ADR 0035](0035-dns-answer-cache.md) D7) | Otherwise it is dropped and the wait continues; a TCP answer that matches but does not fit gets SERVFAIL |
 | Rejected answers per UDP exchange or TCP flow | 8, then the exchange or flow is abandoned |
-| UDP: one upstream connection per query, with a fresh source port. A connection is never cancelled before it starts, and every wait ends at its deadline (`withDeadline`) | — |
+| UDP: one upstream connection per try, with a fresh source port ([ADR 0037](0037-dns-timeout-retry.md)). A connection is never cancelled before it starts, and every wait ends at its deadline (`withDeadline`) | — |
 | TCP: two-byte length framing in both directions (`DNSStreamFramer`); zero length or a framing error closes the flow; buffer at most 2 + 65,535 bytes | — |
 | Concurrent flows, across all processes | 512; over the cap the flow is refused |
 | UDP datagrams or open TCP queries per flow | 32; over the cap a UDP datagram is dropped, a TCP flow is closed |
@@ -91,7 +91,7 @@ The pure rules live in `WardAxisDNS` (`DNSProxyLimits`, `DNSQueryAdmission`, `DN
 
 The worst case a local process can hold is 1,024 queries of 4,096 bytes for 5 s each, plus 512 TCP framers of at most 2 + 65,535 bytes.
 
-The byte-exact question match refuses an answer that changes the case of the name, so DNS 0x20 randomization keeps working. One query gets one answer: a zone transfer (AXFR, IXFR), which answers with several messages, fails over TCP after the first, and no app lookup needs one. A resolver that answers FORMERR without a question gets no answer through the proxy: the client times out instead of trusting a message that cannot be matched.
+The byte-exact question match refuses an answer that changes the case of the name, so DNS 0x20 randomization keeps working. One query gets one answer: a zone transfer (AXFR, IXFR), which answers with several messages, fails over TCP after the first, and no app lookup needs one. A resolver that answers FORMERR without a question gets no answer through the proxy: the next try goes on, and when the tries end the client gets SERVFAIL ([ADR 0037](0037-dns-timeout-retry.md) D3) instead of trusting a message that cannot be matched.
 
 The sandbox blocks outbound sockets, so DNSProxy gets `com.apple.security.network.client` and nothing more ([ADR 0004](0004-network-extension-entitlements.md) D4, amended).
 
@@ -102,7 +102,7 @@ The sandbox blocks outbound sockets, so DNSProxy gets `com.apple.security.networ
 | Domain policy and the `labels` → `FlowHost` converter | NET-018, done in [ADR 0033](0033-dns-domain-policy.md) |
 | TTL cache | NET-019, done in [ADR 0035](0035-dns-answer-cache.md) |
 | A chosen upstream resolver instead of the one the app addressed | NET-021, [ADR 0036](0036-upstream-resolver-configuration.md) |
-| Retry and per-resolver timeout | NET-022 |
+| Retry and per-resolver timeout | NET-022, [ADR 0037](0037-dns-timeout-retry.md) |
 | DoH and DoT | NET-023 |
 | Per-process caps | Open; today one process can fill the shared caps (see THREAT-MODEL known gaps) |
 | A remedy for a declined macOS allow prompt on save | Open: `NEDNSProxyManagerError` has no permission-denied case, so the tab shows the generic failure with its code. The VM run records the code macOS returns |

@@ -97,6 +97,8 @@ Rules that both tabs share:
 | Release | None. Both providers run on the audit baseline |
 | DEBUG with `-WardAxisDemoFilterPolicy` | `DemoFilterPolicy`, revision 3: drops the flows of `/usr/bin/curl` and answers `blocked.wardaxis.test` with NXDOMAIN |
 | DEBUG with `-WardAxisDemoFilterPolicy -WardAxisDemoUpstreamResolver` | The same policy at revision 4 with `dnsResolvers` `1.1.1.1:53`: the DNS proxy sends every query there ([ADR 0036](adr/0036-upstream-resolver-configuration.md)) |
+| DEBUG with `-WardAxisDemoFilterPolicy -WardAxisDemoFailoverResolver` | Revision 5 with `dnsResolvers` `192.0.2.1:53` (unreachable) then `1.1.1.1:53`: each query fails over to Cloudflare after 2 s ([ADR 0037](adr/0037-dns-timeout-retry.md)) |
+| DEBUG with `-WardAxisDemoFilterPolicy -WardAxisDemoUnreachableResolver` | Revision 6 with `dnsResolvers` `192.0.2.1:53` only: each query gets SERVFAIL within 5 s ([ADR 0037](adr/0037-dns-timeout-retry.md)) |
 | DEBUG with `-WardAxisDemoRefusedFilterPolicy` | A document of schema version 999. The providers refuse it: the filter drops every flow, the DNS proxy blocks every query |
 
 The same document goes into both configurations. The server configuration feed does not deliver a policy to the providers yet.
@@ -253,7 +255,7 @@ Details:
 | Queries in flight across flows | 1024 |
 | Query size | 4096 bytes |
 | Resolver port | 53 |
-| Answer wait | 5 s |
+| Answer wait | 2 s per try, at most 3 tries along the policy's resolver list, 5 s in all ([ADR 0037](adr/0037-dns-timeout-retry.md)) |
 | Flow idle time | 30 s |
 | Rejected answers per query | 8 |
 | DNS message | 65,535 bytes, at most 1024 records, name at most 255 bytes |
@@ -456,7 +458,8 @@ The DNS decision comes first and prevents the connection. The filter is the seco
 | Configuration not read | Does not occur: the system hands it to the provider | Every query gets NXDOMAIN; retries back off up to 30 s | The same, or wait for a retry |
 | Extension not running, configuration on | Flows are not filtered (the system does not start the provider) | DNS queries get no answer | Turn the configuration off |
 | DNS cap reached | — | New flows close, queries over the cap are dropped | Clears by itself; or turn DNS Protection off |
-| Resolver silent for 5 s | — | Query without an answer, `timeouts` counter | — |
+| Resolver silent for 2 s | — | Next try, on the next resolver of the list; `retries` counter | — |
+| Every try fails, or 5 s pass | — | SERVFAIL to the app; `timeouts` or `upstreamFailures` counter | — |
 | App signature fails the requirement | The extension refuses the XPC connection | — | The app shows `peerRejected` |
 | Extension restart | New provider object: empty store, new cache, the policy is read again. The recorder keeps the last error if the process is the same | New object: everything from zero | — |
 
