@@ -46,6 +46,7 @@ The `docs/` directory holds the long-form reference. Read these instead of guess
 | [docs/RECOVERY.md](docs/RECOVERY.md) | Removing every component per platform, recovering from an invalid configuration, the recovery test |
 | [docs/PRIVACY.md](docs/PRIVACY.md) | Data inventory, App Privacy label, privacy manifests per bundle, consent copy (EN, UK); policy source in [docs/privacy/PRIVACY-POLICY.md](docs/privacy/PRIVACY-POLICY.md) |
 | [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) | Scope and out of scope, assets, attackers, trust boundaries (`TB1`–`TB10`), known gaps |
+| [docs/ENCRYPTED-DNS.md](docs/ENCRYPTED-DNS.md) | Visibility limits of encrypted DNS (DoH, DoT) per platform |
 | [docs/adr/](docs/adr/) | Recorded architecture decisions; new ones start from [docs/adr/TEMPLATE.md](docs/adr/TEMPLATE.md) |
 | [roadmap/README.md](roadmap/README.md) | Product scope and phase plan |
 | [Agents/README.md](Agents/README.md) | Linux and Windows agent placeholders and their checks |

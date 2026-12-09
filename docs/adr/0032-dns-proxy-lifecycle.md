@@ -12,6 +12,8 @@ Amended on 2026-12-07 (#33): a policy can name the upstream resolver, which then
 
 Amended on 2026-12-07 (#32): an A or AAAA answer must also fit its question; over TCP one that does not fit gets SERVFAIL. See [ADR 0035](0035-dns-answer-cache.md) D7.
 
+Amended on 2026-12-08 (#35): the DoH and DoT deferral (NET-023) is analyzed in [ENCRYPTED-DNS.md](../ENCRYPTED-DNS.md); the follow-ups are #269 to #272 (NET-030 to NET-033).
+
 ## Context
 
 The DNSProxy system extension has been signed, embedded and entitled since PRE-005, but it was a shell. Its `startProxy` failed ([ADR 0005](0005-extension-shells.md) D2), and nothing in the app could activate it. NET-016 adds its lifecycle and removal, and its acceptance criterion is: *given the DNS proxy enabled, when a query is made, then it is proxied*. Domain policy (NET-018), the cache (NET-019), the choice of upstream resolver (NET-021), retry (NET-022) and DoH or DoT (NET-023) are separate tickets.

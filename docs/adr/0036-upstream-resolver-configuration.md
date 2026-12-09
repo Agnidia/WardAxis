@@ -6,6 +6,8 @@ Accepted on 2026-12-07 (NET-021, #33).
 
 Amended on 2026-12-08 (NET-022, #34): the choice carries the whole list, a query tries it in order, at most 3 times in 5 s, and gets SERVFAIL when the tries end. A policy lists at most 3 resolvers, down from 4, so every entry can be tried. See [ADR 0037](0037-dns-timeout-retry.md) D1 to D4; the first-entry and "times out as before" sentences of [D3](#d3-every-query-goes-to-the-first-configured-resolver-with-no-fallback-u1-u4-u8) no longer hold.
 
+Amended on 2026-12-08 (#35): the DoH and DoT deferral (NET-023) is analyzed in [ENCRYPTED-DNS.md](../ENCRYPTED-DNS.md); the follow-ups are #269 to #272 (NET-030 to NET-033).
+
 ## Context
 
 The DNS proxy of [ADR 0032](0032-dns-proxy-lifecycle.md) sends each query to the resolver the app addressed (D5), and D6 defers the choice of an upstream to NET-021. Its acceptance criterion is: *given a configured resolver, when a query is made, then it uses that resolver*. Retry and failover are NET-022. DoH and DoT are NET-023.

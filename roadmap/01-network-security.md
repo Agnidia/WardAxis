@@ -99,6 +99,10 @@ The policy engine is a pure package that builds for all three platforms. Rule pr
 | NET-021 | Upstream resolver configuration |
 | NET-022 | Timeout and retry handling |
 | NET-023 | DoH / DoT compatibility analysis |
+| NET-030 | Content filter visibility of DNS proxy upstream flows |
+| NET-031 | Encrypted DNS lockdown policy preset |
+| NET-032 | Strict DoT to the configured upstream resolver |
+| NET-033 | Evaluate `disableEncryptedDNSSettings` and the Private Relay opt-out |
 
 The DNS proxy ships on macOS only. On iOS it requires supervision (Phase 5). The DNS parser and cache are shared with the tvOS packet tunnel (NET-025). Encrypted DNS and application-specific resolution can limit visibility. Avoid equating an IP address with a unique domain or process.
 
