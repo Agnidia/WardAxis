@@ -522,7 +522,7 @@ No bundle accepts incoming connections. The macOS App Group is `<team>.com.agnid
 | Whether DNSProxy can read its own `NEDNSProxyManager` and receives `NEDNSProxyConfigurationDidChange` is not yet verified on the VM | If the read does not work, every query on the Mac is blocked, Release builds included. The DNS step of `scripts/vm/run-checks.sh` checks it | NET-018, VM check |
 | Whose audit token a DNS flow carries: the app's or `mDNSResponder`'s | An application rule for DNS may not apply as expected | VM check |
 | The proxy reads no answers: a CNAME or DNAME to a denied name resolves | The filter still decides the connection by address | NET-019 |
-| Without a configured upstream ([ADR 0036](adr/0036-upstream-resolver-configuration.md)), the proxy trusts the answers of the resolver each app addressed; DoH and DoT bypass the proxy either way | Domain policy does not apply to it | NET-023 |
+| Without a configured upstream ([ADR 0036](adr/0036-upstream-resolver-configuration.md)), the proxy trusts the answers of the resolver each app addressed; DoH, DoT, DoQ and Private Relay bypass the proxy either way | Domain policy does not apply to it | Accepted: residual DoH to unknown endpoints, proxies and tunnels (no TLS interception). Partial: lockdown preset #270 (NET-031), see [ENCRYPTED-DNS.md](ENCRYPTED-DNS.md#recommendations) |
 | A host allow in the filter trusts the name the process chose ([ADR 0027](adr/0027-content-filter-provider.md) F7) | A hostile process can connect to any address under an allowed name | Open |
 | The DNS caps are shared by every process | One process can exhaust them and deny DNS to the others | Open: per-process caps |
 | Audit verdicts do not reach the app | Visible in the unified log only | Future work |
