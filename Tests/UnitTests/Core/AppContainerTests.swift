@@ -30,6 +30,7 @@ struct AppContainerTests {
         #expect(container.dnsProxyExtensionService is MockSystemExtensionService)
         #expect(container.dnsProxyConfigurationService is MockDNSProxyConfigurationService)
         #expect(container.urlFilterConfiguration is MockURLFilterConfigurationService)
+        #expect(container.packetTunnelConfiguration is MockPacketTunnelConfigurationService)
     }
     
     @Test

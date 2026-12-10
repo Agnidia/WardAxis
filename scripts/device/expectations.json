@@ -81,6 +81,11 @@
       ],
       "pixelDiff": false
     },
+    "tour-11-dns-protection": {
+      "mustContain": [
+        "DNS Protection"
+      ]
+    },
     "tour-10-refused-link": {
       "mustNotContain": [
         "Cannot Open"
@@ -142,6 +147,30 @@
         "refused"
       ],
       "maxChangedRatio": 0.05
+    },
+    "dt-01-running": {
+      "mustContain": [
+        "Running",
+        "Not found",
+        "Resolves"
+      ],
+      "mustNotContain": [
+        "Failed",
+        "Timed out"
+      ],
+      "pixelDiff": false
+    },
+    "dt-02-off": {
+      "mustContain": [
+        "Stopped",
+        "Resolves"
+      ],
+      "mustNotContain": [
+        "Not found",
+        "Failed",
+        "Timed out"
+      ],
+      "pixelDiff": false
     }
   }
 }

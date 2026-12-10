@@ -52,6 +52,28 @@ enum DemoFilterPolicy {
     /// Revision 6: only the unreachable resolver.
     static let policyWithUnreachableResolver = makePolicy(revision: 6, resolvers: [unreachableResolver])
     
+    /// With ``launchArgument``, saves ``policyWithProbeBlock`` and shows the lookup probe of the
+    /// DNS Protection tab (``DemoLookupProbe``). Wins over ``unreachableResolverLaunchArgument``.
+    static let lookupProbeLaunchArgument = "-WardAxisDemoLookupProbe"
+    
+    /// A documentation name that resolves on the open internet (RFC 2606), so a check on a device
+    /// tells a blocked lookup from a name that does not exist. ``blockedHost`` cannot do that:
+    /// it is not found either way.
+    static let probeBlockedHost = "example.net"
+    
+    /// Revision 7, above every other demo revision, so a provider that keeps its highest accepted
+    /// revision (the packet tunnel) never refuses it as a replay after another demo policy. It has
+    /// host rules only: the tunnel decides with an unknown application, to which the curl rule
+    /// would apply, denying every lookup (ADR 0040 D3).
+    static let policyWithProbeBlock = SecurityPolicy(
+        identifier: "demo-deny-hosts",
+        revision: 7,
+        mode: .enforce,
+        defaultAction: .allow,
+        rules: [blockedHostRule(hosts: [blockedHost, probeBlockedHost])],
+        dnsResolvers: nil
+    )
+    
     private static func makePolicy(revision: Int64, upstreamResolver: DNSResolverEndpoint?) -> SecurityPolicy {
         makePolicy(revision: revision, resolvers: upstreamResolver.map { [$0] })
     }
@@ -75,16 +97,20 @@ enum DemoFilterPolicy {
                         isPlatformBinary: true
                     ))
                 ),
-                PolicyRule(
-                    identifier: "deny-blocked-host",
-                    priority: 100,
-                    enabled: true,
-                    audit: false,
-                    action: .deny,
-                    match: PolicyMatch(destinationHosts: [blockedHost])
-                )
+                blockedHostRule(hosts: [blockedHost])
             ],
             dnsResolvers: resolvers
+        )
+    }
+    
+    private static func blockedHostRule(hosts: [String]) -> PolicyRule {
+        PolicyRule(
+            identifier: "deny-blocked-host",
+            priority: 100,
+            enabled: true,
+            audit: false,
+            action: .deny,
+            match: PolicyMatch(destinationHosts: hosts)
         )
     }
     
@@ -103,7 +129,9 @@ enum DemoFilterPolicy {
         guard arguments.contains(launchArgument) else {
             return nil
         }
-        let chosen = if arguments.contains(unreachableResolverLaunchArgument) {
+        let chosen = if arguments.contains(lookupProbeLaunchArgument) {
+            policyWithProbeBlock
+        } else if arguments.contains(unreachableResolverLaunchArgument) {
             policyWithUnreachableResolver
         } else if arguments.contains(failoverResolverLaunchArgument) {
             policyWithFailoverResolver

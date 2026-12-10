@@ -6,6 +6,8 @@ Accepted on 2026-12-05 (NET-017, #28).
 
 Amended on 2026-12-06 (#30): the DNS converter admits `_` in a label, and NET-018 decides only a query with opcode 0 and class IN. See [ADR 0033](0033-dns-domain-policy.md) D1, D2, D5.
 
+Amended on 2026-12-10 (NET-025, #37): the packet tunnel links `WardAxisDNS`. `DNSTunnelDatagram` parses the IP and UDP headers before `DNSMessage(wire:)` and passes the payload from index 0. See [ADR 0040](0040-packet-tunnel-dns-filter.md) D2.
+
 ## Context
 
 The macOS DNS proxy (NET-016) and the tvOS packet tunnel (NET-025) both read DNS messages in wire form ([roadmap 1.4](../../roadmap/01-network-security.md#14-optional-dns-security)). Domain policy (NET-018) and the TTL cache (NET-019) need the query name, the answers and their TTLs. Both providers run on every DNS query of the device, so one parser serves both. It lives in the new `WardAxisDNS` package. `WardAxisFilter` is the macOS content filter and does not suit a tvOS consumer.

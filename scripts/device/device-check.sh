@@ -7,9 +7,9 @@
 # and PIR_BIND in the environment.
 # Bash 3.2 compatible (macOS /bin/bash).
 #
-# Usage: device-check.sh --device UDID [--suite tour|url-filter|all] [--accept [--force-accept]] [--no-record]
+# Usage: device-check.sh --device UDID [--suite tour|url-filter|dns-tunnel|all] [--accept [--force-accept]] [--no-record]
 #   --device UDID    A paired physical device (xcrun devicectl list devices).
-#   --suite SUITE    tour, url-filter or all (default all). url-filter needs iOS or iPadOS.
+#   --suite SUITE    tour, url-filter, dns-tunnel or all (default all). url-filter needs iOS or iPadOS.
 #   --accept         Make this run's screenshots the new baseline. compare-screens refuses
 #                    while a checkpoint fails or is missing.
 #   --force-accept   With --accept, take the baseline anyway.
@@ -30,7 +30,8 @@
 #
 # A failed or interrupted url-filter run can leave the system filter on, and a filter left on
 # sends the host of every URL to the PIR server. The script runs the turn-off test before it
-# stops the server; when that fails, turning the filter off is a person step.
+# stops the server; when that fails, turning the filter off is a person step. A dns-tunnel run
+# that ends the same way gets the tunnel's turn-off test, since a tunnel left on blocks example.net.
 
 set -Eeuo pipefail
 shopt -s inherit_errexit 2>/dev/null || true
@@ -101,8 +102,8 @@ done
 }
 [[ "$device" =~ ^[0-9A-Fa-f-]{8,64}$ ]] || die "--device must be a UDID (hex digits and dashes only)"
 case "$suite" in
-    tour | url-filter | all) ;;
-    *) die "--suite must be tour, url-filter or all" ;;
+    tour | url-filter | dns-tunnel | all) ;;
+    *) die "--suite must be tour, url-filter, dns-tunnel or all" ;;
 esac
 ! $force_accept || $accept || die "--force-accept needs --accept"
 
@@ -131,6 +132,7 @@ interrupted=false
 sig_status=0
 pir_started=false
 uses_url_filter=false
+uses_dns_tunnel=false
 teardown_done=false
 teardown_failed=false
 
@@ -175,22 +177,33 @@ xc_command() {
         -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile "$@" "$action")
 }
 
-# Turns the system filter off again after a url-filter run that failed or was interrupted,
+# Turns the system filter and the tunnel off again after a run that failed or was interrupted,
 # while the PIR server still runs. Runs once.
 person_steps_extra=""
 ensure_filter_off() {
-    $uses_url_filter && $xc_started && ! $teardown_done || return 0
+    ($uses_url_filter || $uses_dns_tunnel) && $xc_started && ! $teardown_done || return 0
     $interrupted || ((xc_rc != 0)) || return 0
     teardown_done=true
     if grep -q 'BUILD FAILED' "$RUN/xcodebuild.log" 2>/dev/null; then
-        note "the build failed before any test ran; the filter was not touched"
+        note "the build failed before any test ran; the filter and the tunnel were not touched"
         return 0
     fi
-    note "turning the URL filter off on the device"
-    local pid rc=0
-    xc_command "$RUN/teardown.xcresult" url-filter test-without-building \
-        "-only-testing:UITests/URLFilterDeviceUITests/testTurnFilterOff"
-    "${xc_cmd[@]}" >"$RUN/teardown.log" 2>&1 &
+    if $uses_url_filter; then
+        turn_off url-filter "URL filter" URLFilterDeviceUITests/testTurnFilterOff \
+            "Turn the URL filter off on the device now (Settings, or the URL Filter tab); the turn-off test failed"
+    fi
+    if $uses_dns_tunnel; then
+        turn_off dns-tunnel "DNS protection tunnel" DNSTunnelDeviceUITests/testTurnTunnelOff \
+            "Turn DNS protection off on the device now (the DNS Protection tab, or Settings, VPN); the turn-off test failed"
+    fi
+}
+
+# turn_off MODE NAME TEST PERSON_STEP runs one turn-off test and records a person step when it fails.
+turn_off() {
+    local mode="$1" name="$2" test="$3" step="$4" pid rc=0
+    note "turning the $name off on the device"
+    xc_command "$RUN/teardown-$mode.xcresult" "$mode" test-without-building "-only-testing:UITests/$test"
+    "${xc_cmd[@]}" >"$RUN/teardown-$mode.log" 2>&1 &
     pid=$!
     for _ in $(seq 1 600); do
         kill -0 "$pid" 2>/dev/null || break
@@ -204,8 +217,8 @@ ensure_filter_off() {
     wait "$pid" 2>/dev/null || rc=$?
     if ((rc != 0)); then
         teardown_failed=true
-        person_steps_extra="Turn the URL filter off on the device now (Settings, or the URL Filter tab); the turn-off test failed"
-        printf '\nPERSON STEP: Turn the URL filter off on the device now. The turn-off test failed, and a filter left on breaks browsing once the PIR server stops.\n\n' >&2
+        person_steps_extra="${person_steps_extra:+$person_steps_extra; }$step"
+        printf '\nPERSON STEP: %s.\n\n' "$step" >&2
     fi
 }
 
@@ -315,12 +328,13 @@ if [[ "$platform" == "tvOS" ]]; then
             exit 0
             ;;
         all)
+            # The URL filter tests are not built for tvOS, so `all` runs the tour and the tunnel.
             note "skipping the url-filter suite on $platform"
-            effective_suite="tour"
             ;;
     esac
 fi
-case "$effective_suite" in url-filter | all) uses_url_filter=true ;; esac
+case "$effective_suite" in url-filter | all) [[ "$platform" == "tvOS" ]] || uses_url_filter=true ;; esac
+case "$effective_suite" in dns-tunnel | all) uses_dns_tunnel=true ;; esac
 
 timestamp="$(date +%Y%m%d-%H%M%S)"
 RUN="$ROOT/.device-checks/runs/$timestamp-$model_slug-$os_version"
@@ -454,7 +468,7 @@ for test in manifest if isinstance(manifest, list) else []:
         if ext.lower() not in (".png", ".jpg", ".jpeg", ".heic", ""):
             stem = stem + ext
         stem = re.sub(uuid, "", stem)
-        if not re.fullmatch(r"(tour|uf)-[0-9]{2}-[A-Za-z0-9._-]{1,80}", stem):
+        if not re.fullmatch(r"(tour|uf|dt)-[0-9]{2}-[A-Za-z0-9._-]{1,80}", stem):
             continue
         shutil.copyfile(source_file, os.path.join(screens, stem + (extension or ".png")))
         shots += 1

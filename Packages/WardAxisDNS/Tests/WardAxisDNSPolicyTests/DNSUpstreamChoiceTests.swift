@@ -162,6 +162,67 @@ struct DNSUpstreamChoiceTests {
         #expect(!asked)
     }
     
+    // MARK: - Endpoint for a provider with network resolvers
+    
+    private static let networkEndpoints = [Endpoint(text: "network-1"), Endpoint(text: "network-2")]
+    
+    @Test
+    func `The addressed choice gives the network resolvers in their order and never asks for a conversion`() {
+        var asked = false
+        let endpoints = DNSUpstreamChoice.addressed.endpoints(network: Self.networkEndpoints) { _ in
+            asked = true
+            return nil
+        }
+        
+        #expect(endpoints == Self.networkEndpoints)
+        #expect(!asked)
+    }
+    
+    @Test
+    func `The addressed choice with no network resolver gives nothing, so the query is dropped`() {
+        let endpoints = DNSUpstreamChoice.addressed.endpoints(network: [Endpoint]()) { _ in Endpoint(text: "configured") }
+        
+        #expect(endpoints.isEmpty)
+    }
+    
+    @Test
+    func `A configured choice gives its own resolvers and never the network ones`() {
+        let endpoints = DNSUpstreamChoice.configured([primary, other]).endpoints(network: Self.networkEndpoints, configured: convert)
+        
+        #expect(endpoints == [Endpoint(text: "1.1.1.1:53"), Endpoint(text: "9.9.9.9:53")])
+    }
+    
+    @Test
+    func `A configured resolver that cannot be converted is skipped and not replaced by a network one`() {
+        let skipFirst = DNSUpstreamChoice.configured([primary, other]).endpoints(network: Self.networkEndpoints) { resolver in
+            resolver == primary ? nil : convert(resolver)
+        }
+        let skipAll = DNSUpstreamChoice.configured([primary, other]).endpoints(network: Self.networkEndpoints) { _ in nil }
+        
+        #expect(skipFirst == [Endpoint(text: "9.9.9.9:53")])
+        #expect(skipAll.isEmpty)
+    }
+    
+    @Test
+    func `No choice gives no network resolver and never asks for a conversion`() {
+        var asked = false
+        let endpoints = DNSUpstreamChoice.none.endpoints(network: Self.networkEndpoints) { _ in
+            asked = true
+            return Endpoint(text: "configured")
+        }
+        
+        #expect(endpoints.isEmpty)
+        #expect(!asked)
+    }
+    
+    @Test
+    func `An audit policy with a resolver list still takes the network resolvers`() throws {
+        let auditing = policy([denyHost("blocked.wardaxis.test")], mode: .audit, dnsResolvers: [primary])
+        let choice = try decision(auditing).upstreamChoice
+        
+        #expect(choice.endpoints(network: Self.networkEndpoints, configured: convert) == Self.networkEndpoints)
+    }
+    
     // MARK: - Pinned flow
     
     @Test(arguments: [

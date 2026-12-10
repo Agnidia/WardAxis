@@ -100,6 +100,9 @@ struct CoordinatedMainTabView: View {
 #if os(macOS) || os(iOS)
             urlFilterTab
 #endif
+#if os(iOS) || os(tvOS)
+            packetTunnelTab
+#endif
         }
         .logAppearance("CoordinatedMainTabView")
         .onChange(of: coordinator.selectedTab) { _, newTab in
@@ -176,6 +179,21 @@ struct CoordinatedMainTabView: View {
             Label(AppCoordinator.Tab.urlFilter.title, systemImage: AppCoordinator.Tab.urlFilter.systemImage)
         }
         .tag(AppCoordinator.Tab.urlFilter)
+    }
+#endif
+
+#if os(iOS) || os(tvOS)
+    private var packetTunnelTab: some View {
+        NavigationStack(path: $coordinator.packetTunnelNavigationPath) {
+            PacketTunnelView()
+                .navigationDestination(for: Route.self) { route in
+                    resolver.view(for: route)
+                }
+        }
+        .tabItem {
+            Label(AppCoordinator.Tab.packetTunnel.title, systemImage: AppCoordinator.Tab.packetTunnel.systemImage)
+        }
+        .tag(AppCoordinator.Tab.packetTunnel)
     }
 #endif
 }

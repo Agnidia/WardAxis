@@ -4,6 +4,8 @@
 
 Accepted on 2026-12-05 (NET-005, #26). Builds on [ADR 0025](0025-system-extension-lifecycle.md) D5; replaces its static approval guidance.
 
+Amended on 2026-12-10 (NET-025, #37): D4 is not done through `ApprovalState`. The URL filter (NET-024) and the packet tunnel (NET-025) report a declined configuration prompt as a `permissionDenied` error of their own service, with a recovery step in their tab. See [ADR 0040](0040-packet-tunnel-dns-filter.md) D7.
+
 ## Context
 
 [ADR 0025](0025-system-extension-lifecycle.md) shows the install state, the request status and one static guidance text. NET-005 needs: "Given the user denies approval, when the app opens, then the status and recovery steps are shown".

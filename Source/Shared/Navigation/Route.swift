@@ -27,6 +27,9 @@ enum Route: Hashable, Sendable {
     /// URL Filter tab content (macOS and iOS): the URL filter configuration.
     case urlFilter
     
+    /// DNS Protection tab content (iOS and tvOS): the packet tunnel configuration.
+    case packetTunnel
+    
     // MARK: - Push Routes
     
     /// Application settings screen.

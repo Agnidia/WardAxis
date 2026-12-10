@@ -91,6 +91,48 @@ struct AppCoordinatorTests {
     }
     
     @Test
+    func `The Packet Tunnel tab follows URL Filter, comes before Settings and keeps its own stack`() {
+        let tabs = AppCoordinator.Tab.allCases
+        #expect(tabs.suffix(2) == [.packetTunnel, .settings])
+        #expect(tabs.firstIndex(of: .packetTunnel) == tabs.firstIndex(of: .urlFilter).map { $0 + 1 })
+        let coordinator = AppCoordinator()
+        coordinator.push(.help, in: .packetTunnel)
+        #expect(coordinator.packetTunnelNavigationPath.count == 1)
+        #expect(coordinator.navigationPath.isEmpty)
+        #expect(coordinator.urlFilterNavigationPath.isEmpty)
+        #expect(coordinator.settingsNavigationPath.isEmpty)
+        coordinator.reset()
+        #expect(coordinator.packetTunnelNavigationPath.isEmpty)
+    }
+    
+    @Test
+    func `The Packet Tunnel tab is selectable on iOS and tvOS, not on macOS`() {
+        let coordinator = AppCoordinator()
+        
+        coordinator.switchTab(to: .packetTunnel)
+
+#if os(iOS) || os(tvOS)
+        #expect(AppCoordinator.Tab.packetTunnel.isAvailable)
+        #expect(coordinator.selectedTab == .packetTunnel)
+#else
+        #expect(!AppCoordinator.Tab.packetTunnel.isAvailable)
+        #expect(coordinator.selectedTab == .home)
+        #expect(coordinator.blockedTabSwitch == nil)
+#endif
+    }
+    
+    @Test
+    func `Exactly one DNS protection tab shows on each platform`() {
+        let shown = AppCoordinator.Tab.allCases.filter { $0 == .dnsProxy || $0 == .packetTunnel }.filter(\.isAvailable)
+
+#if os(macOS)
+        #expect(shown == [.dnsProxy])
+#else
+        #expect(shown == [.packetTunnel])
+#endif
+    }
+    
+    @Test
     func `The Network Filter tab is selectable only where system extensions exist`() {
         let coordinator = AppCoordinator()
         
@@ -273,6 +315,16 @@ struct InitialTabLaunchArgumentTests {
         #expect(dnsProxy == .dnsProxy)
 #else
         #expect(dnsProxy == nil)
+#endif
+    }
+    
+    @Test
+    func `The Packet Tunnel tab opens from the launch argument on iOS and tvOS`() {
+        let packetTunnel = InitialTabLaunchArgument.tab(arguments: ["WardAxis", Self.name, "packetTunnel"])
+#if os(iOS) || os(tvOS)
+        #expect(packetTunnel == .packetTunnel)
+#else
+        #expect(packetTunnel == nil)
 #endif
     }
     

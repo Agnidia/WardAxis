@@ -4,6 +4,8 @@
 
 Accepted on 2026-12-09 (follow-up of NET-024, #36).
 
+Amended on 2026-12-10 (NET-025, #37): a fourth mode, `dns-tunnel` (also in `all`), runs `DNSTunnelDeviceUITests` on iPhone, iPad and Apple TV. It may answer only the system prompt that names WardAxis and mentions VPN (Allow in the test, Don't Allow for one a failed run left open), and `device-check.sh` runs `testTurnTunnelOff` after a failed or interrupted run (D1, D4). The check reads a DEBUG lookup probe on the DNS Protection tab, because tvOS has no Safari. On iOS the passcode after the VPN prompt stays a person step (D5).
+
 ## Context
 
 Each device check ran by hand: a person turned switches on and off, accepted system prompts, opened Safari and read the result. The URL filter checks of [ADR 0038](0038-url-filter.md) took about 20 round trips per device, and a person had to describe each screen. A screen nobody looked at closely was a check nobody ran. The refusal loop of ADR 0038 D3 was found only by chance.

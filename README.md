@@ -14,7 +14,7 @@ Plan: [roadmap](roadmap/README.md). How the components work alone and together: 
 | DNSProxy | macOS (system extension) | DNS proxy: parses every query, answers a name that the policy denies with NXDOMAIN, forwards the rest to the resolver the app addressed ([ADR 0032](docs/adr/0032-dns-proxy-lifecycle.md), [ADR 0033](docs/adr/0033-dns-domain-policy.md)) | TTL cache, resolver configuration, DoH/DoT analysis |
 | TransparentProxy | macOS (system extension) | Shell: refuses to start | TLS lab proxy (Phase 2) |
 | URLFilter | macOS, iOS | Shell: refuses to start | Policy domains as a URL filter, without supervision on iOS |
-| PacketTunnel | iOS, tvOS | Shell: refuses to start | DNS filter on tvOS |
+| PacketTunnel | iOS, tvOS | DNS-only tunnel; blocks denied lookups | DNS filter on iOS and tvOS |
 | SafariWebExtension | macOS, iOS | Shell: no permissions, cancels every native message | Content blocking, then prompt DLP |
 | MailExtension | macOS | Shell: no capabilities | Compose DLP |
 | Agent | macOS (login item) | Shell: exits at launch | Sandboxed agent, XPC, policy distribution |
@@ -64,7 +64,7 @@ Status on 2026-12-06, from the GitHub milestones. "In progress" is work on a bra
 | DNS (macOS) | NET-016 DNS proxy lifecycle · NET-017 DNS parsing · NET-018 domain policy evaluation | Done |
 | DNS (macOS) | NET-019 TTL cache · NET-020 IPv4/IPv6 resolution · NET-021 upstream resolver · NET-022 timeout and retry · NET-023 DoH/DoT analysis | Planned |
 | URL filter (macOS, iOS) | NET-024 | Planned |
-| Packet tunnel (tvOS) | NET-025 DNS filter | Planned |
+| Packet tunnel (iOS, tvOS) | NET-025 DNS filter | Built |
 | App | NET-026 consent and activation flow · network UI screens | Planned |
 | Safari | NET-027 rule compilation · NET-028 rule updates · NET-029 rule-count limits | Planned |
 | Testing | Network integration test matrix | Planned |
@@ -80,7 +80,7 @@ Status on 2026-12-06, from the GitHub milestones. "In progress" is work on a bra
 | DNSProxy | Bounded pass-through, domain policy with NXDOMAIN | Cache, resolver configuration, answer checks for CNAME chains |
 | Policy engine | Every NET-007 to NET-015 task | Public-suffix wildcard check; signed policies (Phase 5) |
 | Management server | Configuration feed with mutual TLS, health check, OpenAPI contract | Management API v1, enrollment, signed policies, dashboard |
-| TransparentProxy, URLFilter, PacketTunnel, Safari, Mail, Agent | Fail-closed shells with entitlements and privacy manifests | Phases 1 to 5 |
+| TransparentProxy, Safari, Mail, Agent | Fail-closed shells with entitlements and privacy manifests | Phases 1 to 5 |
 | Linux and Windows agents | Fail-closed placeholders; shared packages tested on Linux | Native agents after v1.0.0 |
 | Security documentation | Threat model, 34 ADRs, privacy, recovery, test devices | STRIDE model and security tests (Phase 6) |
 

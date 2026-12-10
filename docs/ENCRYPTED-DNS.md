@@ -93,17 +93,17 @@ The URL filter is the iOS default ([ADR 0038](adr/0038-url-filter.md)). The DNS 
 | DoT, DoQ, DoH, browser-own resolvers | Nothing at the DNS level | Every lookup and every flow | Planned scope: roadmap §1.1, §1.4 |
 | System encrypted DNS | Nothing | Every lookup | Planned scope: roadmap §1.1, §1.4 |
 | URLs | Only what the URL filter sees (above) | Apps with their own network stack | Planned scope: roadmap §1.1, §1.4 |
-| Optional packet tunnel (NET-025, not built) | The same as tvOS (below) | The same as tvOS | Planned scope: roadmap §1.1, §1.4 |
+| Packet tunnel (NET-025) | The same as tvOS (below) | The same as tvOS | Built, [ADR 0040](adr/0040-packet-tunnel-dns-filter.md); Unverified on a device |
 | The app's own `NEDNSSettingsManager` (not built) | Nothing on the device; it needs no supervision but points system DNS at a resolver someone runs | Every decision moves to that resolver | Planned scope: roadmap §1.1, §1.4; Unverified: TN3134 check |
 
-### tvOS packet tunnel (NET-025, not built)
+### tvOS packet tunnel (NET-025)
 
 | Form | Sees | Misses | Status |
 |---|---|---|---|
-| Plain DNS to the DNS server address the tunnel sets | Each query, through DNS-only routes | Lookups to other addresses | Planned scope: roadmap §1.1 |
-| DoH, DoT, DoQ to other addresses | Nothing | Every lookup; the traffic goes around the tunnel | Planned scope: roadmap §1.1 |
-| DoT to a routed address | A TLS stream on port 853 | Its content | Planned scope: roadmap §1.1 |
-| Another VPN app | Nothing | Everything: only one VPN runs at a time, so it replaces the tunnel | Planned scope: roadmap §1.1 |
+| Plain DNS over UDP to the DNS server address the tunnel sets | Each query, through DNS-only routes ([ADR 0040](adr/0040-packet-tunnel-dns-filter.md) D1) | Lookups to other addresses; DNS over TCP to the tunnel address is dropped, so an answer that needs TCP fails | Built; Unverified on a device |
+| DoH, DoT, DoQ to other addresses | Nothing | Every lookup; the traffic goes around the tunnel | Built: by design, only the DNS server address is routed |
+| DoT to a routed address | Nothing: only UDP port 53 is parsed, the rest is dropped | Its content; the lookup fails | Built |
+| Another VPN app | Nothing | Everything: only one VPN runs at a time, so it replaces the tunnel | Built: by design of the system |
 
 ### Linux and Windows
 

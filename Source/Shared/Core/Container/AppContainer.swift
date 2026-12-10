@@ -58,6 +58,9 @@ final class AppContainer {
     /// Saves and loads the macOS and iOS URL filter configuration.
     let urlFilterConfiguration: any URLFilterConfigurationServiceProtocol
     
+    /// Saves and loads the iOS and tvOS packet tunnel configuration, and starts and stops the tunnel.
+    let packetTunnelConfiguration: any PacketTunnelConfigurationServiceProtocol
+    
     // MARK: - Initialization
     
     private init(
@@ -72,7 +75,8 @@ final class AppContainer {
         providerDiagnostics: any ProviderDiagnosticsServiceProtocol,
         dnsProxyExtensionService: any SystemExtensionServiceProtocol,
         dnsProxyConfigurationService: any DNSProxyConfigurationServiceProtocol,
-        urlFilterConfiguration: any URLFilterConfigurationServiceProtocol
+        urlFilterConfiguration: any URLFilterConfigurationServiceProtocol,
+        packetTunnelConfiguration: any PacketTunnelConfigurationServiceProtocol
     ) {
         self.alertManager = alertManager
         self.logReaderService = logReaderService
@@ -86,6 +90,7 @@ final class AppContainer {
         self.dnsProxyExtensionService = dnsProxyExtensionService
         self.dnsProxyConfigurationService = dnsProxyConfigurationService
         self.urlFilterConfiguration = urlFilterConfiguration
+        self.packetTunnelConfiguration = packetTunnelConfiguration
     }
     
     // MARK: - Factories
@@ -122,13 +127,19 @@ final class AppContainer {
                 policyDocument: policyDocument,
                 policyStore: URLFilterPolicyStore.appGroup(in: .main),
                 manager: SystemURLFilterManager()
+            ),
+            packetTunnelConfiguration: PacketTunnelConfigurationService(
+                bundle: .main,
+                policyDocument: policyDocument,
+                manager: SystemTunnelManager()
             )
         )
     }
     
     /// No policy delivery exists yet (NET-004), so the content filter and the DNS proxy
     /// start on their audit baseline, and both take the same document (ADR 0033). The URL
-    /// filter takes it too, as a file in the App Group (ADR 0038 D3). A DEBUG
+    /// filter takes it too, as a file in the App Group (ADR 0038 D3), and the packet tunnel
+    /// in its saved configuration (ADR 0040). A DEBUG
     /// build launched with the demo argument saves the demo deny policy.
     private static var providerPolicyDocument: Data? {
 #if DEBUG
@@ -177,7 +188,8 @@ final class AppContainer {
             providerDiagnostics: MockProviderDiagnosticsService(),
             dnsProxyExtensionService: MockSystemExtensionService(),
             dnsProxyConfigurationService: MockDNSProxyConfigurationService(),
-            urlFilterConfiguration: MockURLFilterConfigurationService()
+            urlFilterConfiguration: MockURLFilterConfigurationService(),
+            packetTunnelConfiguration: MockPacketTunnelConfigurationService()
         )
     }
 #endif

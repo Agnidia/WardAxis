@@ -1,10 +1,11 @@
 //
-//  DNSUpstream.swift
+//  DNSUpstreamConnection.swift
 //
-//  Created on 06.12.2026.
+//  Created on 10.12.2026.
 //  Copyright © 2026 Agnidia. All rights reserved.
 //
 
+#if canImport(Network)
 import Foundation
 import Network
 import Synchronization
@@ -12,11 +13,12 @@ import WardAxisCore
 import WardAxisDNS
 import WardAxisPolicy
 
-enum DNSUpstreamError: Error, Sendable {
+/// A failed upstream connection. The case names no address and no system text.
+public enum DNSUpstreamError: Error, Sendable {
     case connectionFailed
 }
 
-extension NWEndpoint {
+public extension NWEndpoint {
     /// The port of a host and port endpoint; `nil` for any other kind.
     var dnsPort: UInt16? {
         if case .hostPort(_, let port) = self {
@@ -27,7 +29,7 @@ extension NWEndpoint {
     }
 }
 
-extension NWEndpoint {
+public extension NWEndpoint {
     /// The endpoint of a resolver that a policy names. `nil` for anything but a canonical IP
     /// literal and a valid port; the caller then drops the query, so a configured resolver is
     /// never replaced by another one. The canonical check comes first because Network's parsers
@@ -48,12 +50,16 @@ extension NWEndpoint {
 }
 
 /// An `NWConnection` to one resolver, as async calls: the one the policy names, or else the one
-/// the flow was addressed to.
+/// the flow was addressed to. The DNS proxy and the packet tunnel share it, so both apply the
+/// same canonical-address check and the same cancellation rules.
+///
+/// The caller owns the `NWParameters`: the DNS proxy sets the flow's metadata on them, so the
+/// upstream traffic is attributed to the app that asked; the tunnel passes plain `.udp`.
 ///
 /// `close()` may run before the connection starts. A connection cancelled before it starts is
 /// never started. Every wait ends when its task is cancelled, and callers bound the total
 /// time with ``withDeadline(_:_:)``.
-final class DNSUpstreamConnection: Sendable {
+public final class DNSUpstreamConnection: Sendable {
     private enum Phase {
         case idle
         case starting
@@ -62,21 +68,21 @@ final class DNSUpstreamConnection: Sendable {
     }
     
     /// Longest chunk read from a stream: a full message and its length prefix.
-    static let maximumChunk = DNSStreamFramer.prefixLength + DNSLimits.maximumMessageLength
+    public static let maximumChunk = DNSStreamFramer.prefixLength + DNSLimits.maximumMessageLength
     
-    private static let queue = DispatchQueue(label: "dnsproxy.upstream", qos: .userInitiated)
+    private static let queue = DispatchQueue(label: "wardaxis.dns.upstream", qos: .userInitiated)
     
     private let connection: NWConnection
     private let phase = Mutex(Phase.idle)
     
-    /// Each connection gets its own copy of `parameters`: the flow's metadata is set once,
+    /// Each connection gets its own copy of `parameters`: any metadata is set once by the caller,
     /// and no two connections share a mutable `NWParameters`.
-    init(endpoint: NWEndpoint, parameters: NWParameters) {
+    public init(endpoint: NWEndpoint, parameters: NWParameters) {
         connection = NWConnection(to: endpoint, using: parameters.copy())
     }
     
     /// Safe from any thread and any number of times.
-    func cancel() {
+    public func cancel() {
         let shouldCancel = phase.withLock { phase in
             defer { phase = .cancelled }
             // `starting`: `start()` has not returned from `start(queue:)` yet and cancels
@@ -92,7 +98,7 @@ final class DNSUpstreamConnection: Sendable {
     /// (`waiting`) fails at once instead of holding the flow until the deadline. The
     /// continuation resumes exactly once: the first of ready, waiting, failed, cancelled,
     /// or a refusal to start a connection that was cancelled before.
-    func start() async throws {
+    public func start() async throws {
         let outcome = ResumeOnce()
         try await cancellableCompletion(onCancel: cancel) { (continuation: CheckedContinuation<Void, any Error>) in
             connection.stateUpdateHandler = { state in
@@ -139,7 +145,7 @@ final class DNSUpstreamConnection: Sendable {
         }
     }
     
-    func send(_ data: Data) async throws {
+    public func send(_ data: Data) async throws {
         try await cancellableCompletion(onCancel: cancel) { (continuation: CheckedContinuation<Void, any Error>) in
             connection.send(content: data, completion: .contentProcessed { error in
                 if let error {
@@ -152,7 +158,7 @@ final class DNSUpstreamConnection: Sendable {
     }
     
     /// One UDP datagram.
-    func receiveMessage() async throws -> Data {
+    public func receiveMessage() async throws -> Data {
         try await cancellableCompletion(onCancel: cancel) { (continuation: CheckedContinuation<Data, any Error>) in
             connection.receiveMessage { data, _, _, error in
                 if let error {
@@ -165,7 +171,7 @@ final class DNSUpstreamConnection: Sendable {
     }
     
     /// The next chunk of a TCP stream; `nil` when the peer ended it.
-    func receiveChunk() async throws -> Data? {
+    public func receiveChunk() async throws -> Data? {
         try await cancellableCompletion(onCancel: cancel) { (continuation: CheckedContinuation<Data?, any Error>) in
             connection.receive(minimumIncompleteLength: 1, maximumLength: Self.maximumChunk) { data, _, isComplete, error in
                 if let error {
@@ -183,7 +189,7 @@ final class DNSUpstreamConnection: Sendable {
 /// Bridges one callback-style call of a connection or flow to async. `onCancel` must make the
 /// pending callback fire, by cancelling or closing what it waits on, so a cancelled task cannot
 /// leave the wait hanging.
-func cancellableCompletion<Value>(
+public func cancellableCompletion<Value>(
     onCancel: @escaping @Sendable () -> Void,
     _ start: (CheckedContinuation<Value, any Error>) -> Void
 ) async throws -> Value {
@@ -206,3 +212,4 @@ private final class ResumeOnce: Sendable {
         }
     }
 }
+#endif

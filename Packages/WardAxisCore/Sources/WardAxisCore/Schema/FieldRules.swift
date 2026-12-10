@@ -102,6 +102,21 @@ public enum FieldRules {
         return canonicalIPv6(groups) == value
     }
     
+    /// The one canonical text (``isCanonicalIPv4(_:)``) of 4 address bytes, or of 16 bytes as
+    /// IPv6 (``isCanonicalIPv6(_:)``); `nil` for any other length. For an address read as bytes,
+    /// so it reaches validation in the one spelling a policy uses.
+    public static func canonicalAddressText(_ bytes: [UInt8]) -> String? {
+        switch bytes.count {
+        case 4:
+            return bytes.map { String($0) }.joined(separator: ".")
+        case 16:
+            let groups = stride(from: 0, to: 16, by: 2).map { UInt16(bytes[$0]) << 8 | UInt16(bytes[$0 + 1]) }
+            return canonicalIPv6(groups)
+        default:
+            return nil
+        }
+    }
+    
     public static func isPort(_ value: Int) -> Bool {
         SchemaLimits.validPorts.contains(value)
     }

@@ -19,6 +19,12 @@ TARGETED_DEVICE_FAMILY = 1,2,3
 // Xcode adds arm64 for the iOS extension but not the tvOS one; App Store validation requires it.
 INFOPLIST_KEY_UIRequiredDeviceCapabilities[sdk=appletv*] = arm64
 
+//Build
+// libresolv reads the DNS servers of the underlying network (ADR 0040). Its header is public on
+// iOS and tvOS but outside the Darwin module, so the extension imports it through a bridging header.
+SWIFT_OBJC_BRIDGING_HEADER = Extensions/PacketTunnel/PacketTunnel-Bridging-Header.h
+OTHER_LDFLAGS = $(inherited) -lresolv
+
 //Signing
 CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*] = Configurations/Entitlements/PacketTunnel.entitlements
 CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*] = Configurations/Entitlements/PacketTunnel.entitlements

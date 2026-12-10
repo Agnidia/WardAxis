@@ -28,6 +28,17 @@ public struct DNSResolverEndpoint: Sendable, Hashable, Codable {
         self.port = port
     }
     
+    /// The endpoint, or `nil` unless `address` and `port` pass every rule a policy's resolver
+    /// passes. For a resolver that does not come from a policy, as one the network hands the
+    /// provider, so it is held to the same bar.
+    public init?(validating address: String, port: Int) {
+        let candidate = DNSResolverEndpoint(address: address, port: port)
+        guard (try? candidate.validate(at: "")) != nil else {
+            return nil
+        }
+        self = candidate
+    }
+    
     func validate(at path: String) throws(SchemaViolation) {
         let parsed: FlowAddress.Value
         if FieldRules.isCanonicalIPv4(address) {

@@ -34,6 +34,21 @@ public enum DNSUpstreamChoice: Sendable, Equatable {
         }
     }
     
+    /// As ``endpoints(addressed:configured:)`` for a provider that has no addressed resolver: the
+    /// tunnel's queries are all addressed to its own DNS server, so ``addressed`` means the
+    /// resolvers of the network instead, in `network`'s order. An empty `network` gives no
+    /// endpoint, so the query is dropped and never sent to a resolver nobody chose.
+    public func endpoints<Endpoint>(network: [Endpoint], configured: (DNSResolverEndpoint) -> Endpoint?) -> [Endpoint] {
+        switch self {
+        case .addressed:
+            network
+        case .configured(let resolvers):
+            resolvers.compactMap(configured)
+        case .none:
+            []
+        }
+    }
+    
     /// `true` when a flow pinned to `pinned` may carry this query. Only an equal choice may, so a
     /// policy update never moves an open connection; ``none`` contacts no resolver and shares nothing.
     public func canShare(_ pinned: DNSUpstreamChoice) -> Bool {
