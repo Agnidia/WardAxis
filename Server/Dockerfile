@@ -9,7 +9,10 @@ FROM swift:6.4-noble AS build
 WORKDIR /workspace
 
 # Resolve dependencies in their own layer so a source edit does not refetch them.
+# Every package the manifest names by path, so resolution finds each of them.
+COPY Packages/WardAxisCore ./Packages/WardAxisCore
 COPY Packages/WardAxisManagementAPI ./Packages/WardAxisManagementAPI
+COPY Packages/WardAxisPolicy ./Packages/WardAxisPolicy
 COPY Server/Package.swift Server/Package.resolved ./Server/
 RUN cd Server && swift package resolve --force-resolved-versions
 

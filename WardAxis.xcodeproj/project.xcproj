@@ -80,6 +80,9 @@
             "UnitTests/Core/SystemExtensionIdentifierTests.swift",
             "UnitTests/Core/SystemExtensionServiceTests.swift",
             "UnitTests/Core/TemporaryBundle.swift",
+            "UnitTests/Core/URLFilterConfigurationServiceTests.swift",
+            "UnitTests/Core/URLFilterPIRSettingsTests.swift",
+            "UnitTests/Core/URLFilterPolicyStoreTests.swift",
             "UnitTests/Features/Decisions/DecisionEventServiceTests.swift",
             "UnitTests/Features/Decisions/DecisionsViewModelTests.swift",
             "UnitTests/Features/DNSProxy/DNSProxyViewModelTests.swift",
@@ -87,6 +90,7 @@
             "UnitTests/Features/NetworkFilter/ProviderDiagnosticsViewModelTests.swift",
             "UnitTests/Features/Settings/SettingsViewModelTests.swift",
             "UnitTests/Features/SystemExtension/SystemExtensionLifecycleModelTests.swift",
+            "UnitTests/Features/URLFilter/URLFilterViewModelTests.swift",
             "UnitTests/Logger/LogEntryParserTests.swift",
             "UnitTests/Logger/LogReaderServiceTests.swift",
             "UnitTests/Logger/LogsViewerViewModelTests.swift",
@@ -417,6 +421,18 @@
         "compile-sources",
         "frameworks",
         "resources",
+      ],
+      "package-product-members": [
+        {
+          "product-name": "WardAxisCore",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "WardAxisPolicy",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "WardAxisTelemetry",
+          "build-phase": { "build-phase": "frameworks" },
+        },
       ],
       "build-settings": {
         "CODE_SIGN_IDENTITY[config=Lab]": "Apple Development",

@@ -1,0 +1,29 @@
+//
+//  local.xcconfig.example
+//  WardAxis
+//
+//  Created on 09.12.2026.
+//
+
+// Copy to local.xcconfig (untracked, listed in .gitignore) and fill in the values.
+// base.xcconfig includes local.xcconfig last, when it exists, so these override the
+// empty committed values. Never commit local.xcconfig or a real token.
+
+// URL filter PIR server (ADR 0038 D4). Both are needed: with either empty the URL
+// filter refuses to turn on (pirNotConfigured).
+//
+// In xcconfig `//` starts a comment, so a URL must be written with `/$()/`
+// instead of `//`:
+//   URL_FILTER_PIR_SERVER_URL = http:/$()/192.168.1.10:8081
+// Release accepts https only (U6). Debug also accepts http, for the LAN server
+// of a device check. No user, password, query or fragment, and a host is required.
+//
+// URL_FILTER_PIR_SERVER_URL = https:/$()/pir.example.com
+//
+// The token is the value of PIR_AUTH_TOKEN the PIR server runs with: 16 to 512
+// characters from A-Z a-z 0-9 . _ ~ + / = - (the rule of the server entry point;
+// the app refuses any other token). Generate one with:
+//   openssl rand -hex 24
+// Use hex, not base64: a "//" in the value would start an xcconfig comment.
+//
+// URL_FILTER_PIR_TOKEN = <token>

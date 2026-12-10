@@ -28,5 +28,13 @@
 	<string>$(NETWORK_FILTER_BUNDLE_ID)</string>
 	<key>WADNSProxyBundleIdentifier</key>
 	<string>$(DNS_PROXY_BUNDLE_ID)</string>
+	<key>WAURLFilterBundleIdentifier</key>
+	<string>$(URL_FILTER_BUNDLE_ID)</string>
+	<key>WAURLFilterPIRServerURL</key>
+	<string>$(URL_FILTER_PIR_SERVER_URL)</string>
+	<key>WAURLFilterPIRToken</key>
+	<string>$(URL_FILTER_PIR_TOKEN)</string>
+	<key>WardAxisAppGroupIdentifier</key>
+	<string>$(APP_GROUP_ID)</string>
 </dict>
 </plist>

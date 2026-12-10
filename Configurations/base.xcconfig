@@ -42,6 +42,14 @@ APP_GROUP_ID[sdk=macosx*] = $(DEVELOPMENT_TEAM).$(APP_BUNDLE_ID)
 // the shared container without reading shared secrets.
 KEYCHAIN_SHARED_GROUP = $(APP_BUNDLE_ID).shared
 
+//URL filter PIR server (ADR 0038 D4)
+// Empty in the repository: the URL filter stays unconfigured until a local override or a
+// deploy sets both. The token only gates the server's Privacy Pass issuance and ships in
+// every bundle, but it stays out of the repository. Set them in the untracked local.xcconfig (see
+// local.xcconfig.example), included last in this file so that it wins.
+URL_FILTER_PIR_SERVER_URL =
+URL_FILTER_PIR_TOKEN =
+
 //Architectures
 SUPPORTED_PLATFORMS = macosx iphoneos iphonesimulator appletvos appletvsimulator
 SDKROOT = auto
@@ -167,3 +175,7 @@ CLANG_ANALYZER_NONNULL = YES
 //Static Analysis - Issues - Apple APIs
 CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE
 CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES
+
+//Local overrides
+// Optional and untracked: a missing file is not an error. Last, so every setting above can be overridden.
+#include? "local.xcconfig"

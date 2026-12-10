@@ -64,6 +64,33 @@ struct AppCoordinatorTests {
     }
     
     @Test
+    func `The URL Filter tab follows DNS Protection and keeps its own stack`() {
+        #expect(AppCoordinator.Tab.allCases.prefix(5) == [.home, .decisions, .networkFilter, .dnsProxy, .urlFilter])
+        let coordinator = AppCoordinator()
+        coordinator.push(.help, in: .urlFilter)
+        #expect(coordinator.urlFilterNavigationPath.count == 1)
+        #expect(coordinator.navigationPath.isEmpty)
+        #expect(coordinator.dnsProxyNavigationPath.isEmpty)
+        coordinator.reset()
+        #expect(coordinator.urlFilterNavigationPath.isEmpty)
+    }
+    
+    @Test
+    func `The URL Filter tab is selectable on macOS and iOS, not on tvOS`() {
+        let coordinator = AppCoordinator()
+        
+        coordinator.switchTab(to: .urlFilter)
+
+#if os(macOS) || os(iOS)
+        #expect(AppCoordinator.Tab.urlFilter.isAvailable)
+        #expect(coordinator.selectedTab == .urlFilter)
+#else
+        #expect(!AppCoordinator.Tab.urlFilter.isAvailable)
+        #expect(coordinator.selectedTab == .home)
+#endif
+    }
+    
+    @Test
     func `The Network Filter tab is selectable only where system extensions exist`() {
         let coordinator = AppCoordinator()
         
@@ -246,6 +273,16 @@ struct InitialTabLaunchArgumentTests {
         #expect(dnsProxy == .dnsProxy)
 #else
         #expect(dnsProxy == nil)
+#endif
+    }
+    
+    @Test
+    func `The URL Filter tab opens from the launch argument where it exists`() {
+        let urlFilter = InitialTabLaunchArgument.tab(arguments: ["WardAxis", Self.name, "urlFilter"])
+#if os(macOS) || os(iOS)
+        #expect(urlFilter == .urlFilter)
+#else
+        #expect(urlFilter == nil)
 #endif
     }
 }

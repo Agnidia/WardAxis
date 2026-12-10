@@ -55,6 +55,9 @@ final class AppContainer {
     /// Saves and loads the macOS DNS proxy configuration.
     let dnsProxyConfigurationService: any DNSProxyConfigurationServiceProtocol
     
+    /// Saves and loads the macOS and iOS URL filter configuration.
+    let urlFilterConfiguration: any URLFilterConfigurationServiceProtocol
+    
     // MARK: - Initialization
     
     private init(
@@ -68,7 +71,8 @@ final class AppContainer {
         decisionEvents: any DecisionEventServiceProtocol,
         providerDiagnostics: any ProviderDiagnosticsServiceProtocol,
         dnsProxyExtensionService: any SystemExtensionServiceProtocol,
-        dnsProxyConfigurationService: any DNSProxyConfigurationServiceProtocol
+        dnsProxyConfigurationService: any DNSProxyConfigurationServiceProtocol,
+        urlFilterConfiguration: any URLFilterConfigurationServiceProtocol
     ) {
         self.alertManager = alertManager
         self.logReaderService = logReaderService
@@ -81,6 +85,7 @@ final class AppContainer {
         self.providerDiagnostics = providerDiagnostics
         self.dnsProxyExtensionService = dnsProxyExtensionService
         self.dnsProxyConfigurationService = dnsProxyConfigurationService
+        self.urlFilterConfiguration = urlFilterConfiguration
     }
     
     // MARK: - Factories
@@ -111,12 +116,19 @@ final class AppContainer {
                 policyDocument: policyDocument,
                 policyClient: DNSProxyPolicyClient(bundle: .main),
                 preferences: SystemDNSProxyPreferences()
+            ),
+            urlFilterConfiguration: URLFilterConfigurationService(
+                bundle: .main,
+                policyDocument: policyDocument,
+                policyStore: URLFilterPolicyStore.appGroup(in: .main),
+                manager: SystemURLFilterManager()
             )
         )
     }
     
     /// No policy delivery exists yet (NET-004), so the content filter and the DNS proxy
-    /// start on their audit baseline, and both take the same document (ADR 0033). A DEBUG
+    /// start on their audit baseline, and both take the same document (ADR 0033). The URL
+    /// filter takes it too, as a file in the App Group (ADR 0038 D3). A DEBUG
     /// build launched with the demo argument saves the demo deny policy.
     private static var providerPolicyDocument: Data? {
 #if DEBUG
@@ -164,7 +176,8 @@ final class AppContainer {
             decisionEvents: decisionEvents,
             providerDiagnostics: MockProviderDiagnosticsService(),
             dnsProxyExtensionService: MockSystemExtensionService(),
-            dnsProxyConfigurationService: MockDNSProxyConfigurationService()
+            dnsProxyConfigurationService: MockDNSProxyConfigurationService(),
+            urlFilterConfiguration: MockURLFilterConfigurationService()
         )
     }
 #endif

@@ -97,6 +97,9 @@ struct CoordinatedMainTabView: View {
             networkFilterTab
             dnsProxyTab
 #endif
+#if os(macOS) || os(iOS)
+            urlFilterTab
+#endif
         }
         .logAppearance("CoordinatedMainTabView")
         .onChange(of: coordinator.selectedTab) { _, newTab in
@@ -158,6 +161,21 @@ struct CoordinatedMainTabView: View {
             Label(AppCoordinator.Tab.dnsProxy.title, systemImage: AppCoordinator.Tab.dnsProxy.systemImage)
         }
         .tag(AppCoordinator.Tab.dnsProxy)
+    }
+#endif
+
+#if os(macOS) || os(iOS)
+    private var urlFilterTab: some View {
+        NavigationStack(path: $coordinator.urlFilterNavigationPath) {
+            URLFilterView()
+                .navigationDestination(for: Route.self) { route in
+                    resolver.view(for: route)
+                }
+        }
+        .tabItem {
+            Label(AppCoordinator.Tab.urlFilter.title, systemImage: AppCoordinator.Tab.urlFilter.systemImage)
+        }
+        .tag(AppCoordinator.Tab.urlFilter)
     }
 #endif
 }

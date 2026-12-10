@@ -1,0 +1,186 @@
+//
+//  SystemURLFilterManager.swift
+//
+//  Created on 09.12.2026.
+//  Copyright © 2026 Agnidia. All rights reserved.
+//
+
+import Foundation
+#if os(macOS) || os(iOS)
+import NetworkExtension
+
+/// The system's URL filter preferences, through the shared `NEURLFilterManager`.
+@MainActor
+final class SystemURLFilterManager: URLFilterManagerProtocol {
+    /// Fetched per use, so building the container touches no system state.
+    private var manager: NEURLFilterManager {
+        NEURLFilterManager.shared
+    }
+    
+    var controlProviderBundleIdentifier: String? {
+        manager.controlProviderBundleIdentifier
+    }
+    
+    var isEnabled: Bool {
+        manager.isEnabled
+    }
+    
+    var shouldFailClosed: Bool {
+        manager.shouldFailClosed
+    }
+    
+    var status: URLFilterStatus {
+        get async {
+            await URLFilterStatus(manager.status)
+        }
+    }
+    
+    var lastDisconnectError: URLFilterConfigurationError? {
+        get async {
+            await manager.lastDisconnectError.map { URLFilterConfigurationError.map($0) }
+        }
+    }
+    
+    func load() async throws {
+        try await manager.loadFromPreferences()
+    }
+    
+    func stage(
+        settings: URLFilterPIRSettings?,
+        controlProviderBundleIdentifier: String,
+        displayName: String?,
+        isEnabled: Bool,
+        shouldFailClosed: Bool,
+        prefilterFetchInterval: TimeInterval
+    ) throws {
+        if let settings {
+            try manager.setConfiguration(
+                pirServerURL: settings.serverURL,
+                pirPrivacyPassIssuerURL: settings.privacyPassIssuerURL,
+                pirAuthenticationToken: settings.token,
+                controlProviderBundleIdentifier: controlProviderBundleIdentifier
+            )
+        }
+        manager.localizedDescription = displayName.map { LocalizedStringResource(stringLiteral: $0) }
+        manager.shouldFailClosed = shouldFailClosed
+        manager.prefilterFetchInterval = prefilterFetchInterval
+        manager.isEnabled = isEnabled
+    }
+    
+    func save() async throws {
+        try await manager.saveToPreferences()
+    }
+    
+    func remove() async throws {
+        try await manager.removeFromPreferences()
+    }
+    
+    func resetPIRCache() async throws {
+        try await manager.resetPIRCache()
+    }
+}
+
+extension URLFilterStatus {
+    init(_ status: NEURLFilterManager.Status) {
+        self = switch status {
+        case .invalid: .invalid
+        case .stopped: .stopped
+        case .starting: .starting
+        case .running: .running
+        case .stopping: .stopping
+        @unknown default: .invalid
+        }
+    }
+}
+
+extension URLFilterConfigurationError {
+    /// Maps an `NEURLFilterManager.Error`. Total: a case the app does not know is `.unknown`.
+    /// `configurationUnchanged` is no failure of a save, which ``isUnchanged(_:)`` tells apart; for any
+    /// other call it is `.unknown`.
+    static func map(_ error: NEURLFilterManager.Error) -> URLFilterConfigurationError {
+        switch error {
+        case .configurationInvalid: .configurationInvalid
+        case .configurationDisabled: .configurationDisabled
+        case .configurationStale: .configurationStale
+        case .configurationCannotBeRemoved: .configurationCannotBeRemoved
+        case .configurationPermissionDenied: .permissionDenied
+        case .configurationInternalError, .configurationNotLoaded, .internalError: .internalError
+        case .serverSetupIncomplete: .serverSetupIncomplete
+        case .extensionCancelled, .extensionNotFound, .extensionFailedToLoad: .extensionUnavailable
+        case .configurationUnchanged, .unknown: .unknown(code: error.rawValue)
+        @unknown default: .unknown(code: error.rawValue)
+        }
+    }
+    
+    /// Maps any error thrown by a manager call; an error of another kind keeps only its code.
+    static func map(_ error: any Error) -> URLFilterConfigurationError {
+        if let error = error as? URLFilterConfigurationError {
+            return error
+        }
+        if let error = error as? NEURLFilterManager.Error {
+            return map(error)
+        }
+        return .unknown(code: (error as NSError).code)
+    }
+    
+    /// `true` for the system's report that a save changed nothing, which the app treats as success.
+    static func isUnchanged(_ error: any Error) -> Bool {
+        (error as? NEURLFilterManager.Error) == .configurationUnchanged
+    }
+}
+#else
+/// On tvOS the service refuses every call before it reaches the manager, so none of these runs.
+@MainActor
+final class SystemURLFilterManager: URLFilterManagerProtocol {
+    var controlProviderBundleIdentifier: String? {
+        nil
+    }
+    
+    var isEnabled: Bool {
+        false
+    }
+    
+    var shouldFailClosed: Bool {
+        true
+    }
+    
+    var status: URLFilterStatus {
+        get async {
+            .invalid
+        }
+    }
+    
+    var lastDisconnectError: URLFilterConfigurationError? {
+        get async {
+            nil
+        }
+    }
+    
+    func load() async throws(URLFilterConfigurationError) {
+        throw .unsupportedPlatform
+    }
+    
+    func stage(
+        settings _: URLFilterPIRSettings?,
+        controlProviderBundleIdentifier _: String,
+        displayName _: String?,
+        isEnabled _: Bool,
+        shouldFailClosed _: Bool,
+        prefilterFetchInterval _: TimeInterval
+    ) throws(URLFilterConfigurationError) {
+        throw .unsupportedPlatform
+    }
+    
+    func save() async throws(URLFilterConfigurationError) {
+        throw .unsupportedPlatform
+    }
+    
+    func remove() async throws(URLFilterConfigurationError) {
+        throw .unsupportedPlatform
+    }
+    
+    func resetPIRCache() async throws(URLFilterConfigurationError) {
+        throw .unsupportedPlatform
+    }
+}
+#endif

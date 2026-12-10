@@ -24,7 +24,7 @@
 | NetworkFilter | Системне розширення, `filter-data` | macOS | Root, App Sandbox | Працює: вирішує кожен новий сокет-потік ([ADR 0027](adr/0027-content-filter-provider.md)) |
 | DNSProxy | Системне розширення, `dns-proxy` | macOS | Root, App Sandbox | Працює: перевіряє кожен DNS-запит за політикою і надсилає його до резолвера, який задає політика ([ADR 0032](adr/0032-dns-proxy-lifecycle.md), [ADR 0033](adr/0033-dns-domain-policy.md), [ADR 0036](adr/0036-upstream-resolver-configuration.md)) |
 | TransparentProxy | Системне розширення, `app-proxy` | macOS | Root | Оболонка: відмовляє на старті |
-| URLFilter | ExtensionKit | macOS, iOS | Система | Оболонка: відмовляє на старті |
+| URLFilter | ExtensionKit | macOS, iOS | Система | Працює: повертає префільтр Блума, скомпільований з політики; про кожен можливий збіг система запитує сервер PIR ([ADR 0038](adr/0038-url-filter.md)) |
 | PacketTunnel | App extension | iOS, tvOS | Система | Оболонка: відмовляє на старті |
 | SafariWebExtension | App extension | macOS, iOS | Safari | Оболонка: скасовує кожне native-повідомлення |
 | MailExtension | App extension (MailKit) | macOS | Mail | Оболонка: не оголошує можливостей |
@@ -296,7 +296,6 @@ flowchart TD
 | Оболонка | Поведінка |
 |---|---|
 | TransparentProxy | `startProxy` завершується помилкою `featureUnsupported`. Система не направляє в нього жодного потоку. Застосунок його не активує |
-| URLFilter | `start()` кидає помилку, `fetchPrefilter` повертає `nil`. Конфігурації немає |
 | PacketTunnel | `startTunnel` завершується помилкою. Конфігурації VPN немає |
 | SafariWebExtension | Маніфест V3 з порожніми `permissions` і `host_permissions`. Обробник скасовує кожне native-повідомлення, не читаючи його |
 | MailExtension | Не оголошує `MEExtensionCapabilities`, обробників не повертає |
