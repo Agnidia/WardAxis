@@ -651,10 +651,6 @@ enum L {
             "common.cancel"
         }
         
-        static var done: LocalizedStringKey {
-            "common.done"
-        }
-        
         static var tryAgain: LocalizedStringKey {
             "common.tryAgain"
         }

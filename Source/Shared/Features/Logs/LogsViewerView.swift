@@ -276,8 +276,11 @@ struct LogsViewerView: View {
 
 #if DEBUG
     private func testLogsButton(viewModel: LogsViewerViewModel) -> some View {
-        Button(L.Settings.Logs.testButton) {
+        Button {
             Task { await viewModel.generateTestLogs() }
+        } label: {
+            Text(L.Settings.Logs.testButton)
+                .buttonSmall()
         }
         .padding(.horizontal, .padding.m)
         .accessibilityIdentifier(AccessibilityID.Logs.testButton.id)

@@ -26,12 +26,16 @@ struct SettingsView: View {
             }
             
             Section(L.Settings.appearance) {
-                Toggle(L.Settings.darkMode, isOn: .constant(false))
+                Toggle(isOn: .constant(false)) {
+                    FocusAwareRowLabel(title: L.Settings.darkMode)
+                }
             }
             
             Section(L.Settings.privacy) {
                 // Telemetry is opt-in; the consent flow will bind this. Off until then.
-                Toggle(L.Settings.analyticsEnabled, isOn: .constant(false))
+                Toggle(isOn: .constant(false)) {
+                    FocusAwareRowLabel(title: L.Settings.analyticsEnabled)
+                }
             }
             
             Section(L.Settings.diagnostics) {
@@ -40,19 +44,28 @@ struct SettingsView: View {
                 }
             }
         }
+#if os(tvOS)
+        // The focus effect scales a row past the form's frame; without this the form clips the
+        // focused row, and the padding below gives the scaled row room inside the sheet.
+        .scrollClipDisabled()
+#endif
         .padding(.padding.xl)
         .navigationTitle(L.Settings.title)
         .navigationDestination(for: Route.self) { route in
             RouteResolver().view(for: route)
         }
+#if !os(tvOS)
+        // tvOS closes a sheet with the remote's Back button; a close button there takes the width
+        // a localized title needs.
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(L.Common.done) {
+                Button(role: .close) {
                     logger.debug("Settings dismissed")
                     dismiss()
                 }
             }
         }
+#endif
         .task {
             if viewModel == nil {
                 viewModel = SettingsViewModel(logReader: container.logReaderService)
@@ -72,6 +85,27 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, CGFloat.spacing.s)
+    }
+}
+
+// MARK: - Row label
+
+/// On tvOS the focused row gets a light platter, but the toggle label keeps its light text, so the
+/// focused label takes the light-scheme label color to stay readable. Other platforms keep the default.
+private struct FocusAwareRowLabel: View {
+    let title: LocalizedStringKey
+    
+    @Environment(\.isFocused) private var isFocused
+    @Environment(\.colorScheme) private var colorScheme
+    
+    var body: some View {
+#if os(tvOS)
+        Text(title)
+            .foregroundStyle(isFocused ? Color.Label.primary : Color.Text.primary)
+            .environment(\.colorScheme, isFocused ? .light : colorScheme)
+#else
+        Text(title)
+#endif
     }
 }
 

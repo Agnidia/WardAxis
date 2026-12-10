@@ -609,24 +609,6 @@
         }
       }
     },
-    "common.done" : {
-      "comment" : "Done button",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Done"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Готово"
-          }
-        }
-      }
-    },
     "common.ok" : {
       "comment" : "OK button",
       "extractionState" : "manual",

@@ -33,12 +33,15 @@ struct SelectableChip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .bodyMono()
+                .buttonSmall()
         }
         .buttonStyle(.plain)
         .chipPadding()
-        .foregroundStyle(isSelected ? Color.Background.primary : Color.Background.secondary)
-        .background(isSelected ? Color.Background.secondary : Color.Background.secondary.opacity(.opacity.faint))
+        .foregroundStyle(isSelected ? Color.Button.Label.Primary.default : Color.Text.secondary)
+        .background(isSelected ? Color.Button.Background.Primary.default : Color.gray.opacity(.opacity.light))
+        .overlay {
+            Capsule().strokeBorder(isSelected ? Color.Text.secondary : Color.clear)
+        }
         .clipShape(Capsule())
         .accessibleSelectable(
             label: accessibilityConfig.label,
