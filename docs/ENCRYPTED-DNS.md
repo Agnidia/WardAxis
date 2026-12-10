@@ -72,11 +72,11 @@ Limits of a deny by host or network:
 - An app that connects by IP literal has no host name. Only a network rule decides it.
 - Encrypted Client Hello hides the server name inside TLS ([roadmap/02-tls-pki.md](../roadmap/02-tls-pki.md)).
 
-### URL filter, macOS and iOS (NET-024, planned)
+### URL filter, macOS and iOS (NET-024)
 
 | Form | Sees | Misses | Status |
 |---|---|---|---|
-| Any DNS form | URLs that apps request through the system networking stack, independent of how the name was resolved | Apps with their own network stack | Planned scope: [roadmap §1.1](../roadmap/01-network-security.md#11-network-extension-infrastructure) |
+| Any DNS form | URLs that apps request through the system networking stack, independent of how the name was resolved | Apps with their own network stack | Built ([ADR 0038](adr/0038-url-filter.md)); unverified on a device |
 | Private Relay | Unknown | Unknown | Unverified: URL filter under Private Relay check |
 
 Safari content blocking (NET-027) is not built. It is out of scope of this report.
@@ -85,7 +85,7 @@ The TransparentProxy extension is a shell and is not built. It is out of scope o
 
 ### iOS and iPadOS
 
-Nothing ships on iOS yet. The planned default is the URL filter. The DNS proxy and the content filter work only on supervised or per-app managed devices (roadmap §1.1).
+The URL filter is the iOS default ([ADR 0038](adr/0038-url-filter.md)). The DNS proxy and the content filter work only on supervised or per-app managed devices (roadmap §1.1).
 
 | Form | Sees on an unsupervised device | Misses on an unsupervised device | Status |
 |---|---|---|---|

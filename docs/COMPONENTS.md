@@ -24,7 +24,7 @@ Terms:
 | NetworkFilter | System extension, `filter-data` | macOS | Root, App Sandbox | Works: decides every new socket flow ([ADR 0027](adr/0027-content-filter-provider.md)) |
 | DNSProxy | System extension, `dns-proxy` | macOS | Root, App Sandbox | Works: checks every DNS query against the policy and sends it to the resolver the policy configures ([ADR 0032](adr/0032-dns-proxy-lifecycle.md), [ADR 0033](adr/0033-dns-domain-policy.md), [ADR 0036](adr/0036-upstream-resolver-configuration.md)) |
 | TransparentProxy | System extension, `app-proxy` | macOS | Root | Shell: refuses to start |
-| URLFilter | ExtensionKit | macOS, iOS | System | Shell: refuses to start |
+| URLFilter | ExtensionKit | macOS, iOS | System | Works: returns a Bloom prefilter compiled from the policy; the system asks the PIR server about each possible match ([ADR 0038](adr/0038-url-filter.md)) |
 | PacketTunnel | App extension | iOS, tvOS | System | Shell: refuses to start |
 | SafariWebExtension | App extension | macOS, iOS | Safari | Shell: cancels every native message |
 | MailExtension | App extension (MailKit) | macOS | Mail | Shell: declares no capability |
@@ -296,7 +296,6 @@ Every shell refuses to work: without a policy, a provider would decide on no bas
 | Shell | Behavior |
 |---|---|
 | TransparentProxy | `startProxy` completes with `featureUnsupported`. The system routes no flow to it. The app does not activate it |
-| URLFilter | `start()` throws, `fetchPrefilter` returns `nil`. No configuration exists |
 | PacketTunnel | `startTunnel` completes with an error. No VPN configuration exists |
 | SafariWebExtension | Manifest V3 with empty `permissions` and `host_permissions`. The handler cancels every native message without reading it |
 | MailExtension | Declares no `MEExtensionCapabilities`, returns no handler |

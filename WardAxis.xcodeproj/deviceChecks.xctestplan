@@ -1,0 +1,39 @@
+{
+  "configurations" : [
+    {
+      "id" : "5B0C5E0A-6E50-4C57-A0B7-3F6F9D7A2C11",
+      "name" : "Device checks",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "environmentVariableEntries" : [
+      {
+        "key" : "WARDAXIS_DEVICE_CHECKS",
+        "value" : "$(WARDAXIS_DEVICE_CHECKS)"
+      }
+    ],
+    "preferredScreenCaptureFormat" : "screenRecording",
+    "systemAttachmentLifetime" : "keepAlways",
+    "targetForVariableExpansion" : {
+      "containerPath" : "container:WardAxis.xcodeproj",
+      "identifier" : "A5C24CE229B20A4200B8D860",
+      "name" : "WardAxis"
+    },
+    "uiTestingScreenshotsLifetime" : "keepAlways",
+    "userAttachmentLifetime" : "keepAlways"
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:WardAxis.xcodeproj",
+        "identifier" : "A5C24D0229B20A4500B8D860",
+        "name" : "UITests"
+      }
+    }
+  ],
+  "version" : 1
+}

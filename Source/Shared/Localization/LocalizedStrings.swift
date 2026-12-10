@@ -43,6 +43,10 @@ enum L {
                 "main.tab.dnsProxy"
             }
             
+            static var urlFilter: LocalizedStringKey {
+                "main.tab.urlFilter"
+            }
+            
             static var settings: LocalizedStringKey {
                 "main.tab.settings"
             }
@@ -521,6 +525,121 @@ enum L {
         }
     }
     
+    // MARK: - URL Filter
+    
+    enum URLFilter {
+        static var title: LocalizedStringKey {
+            "urlFilter.title"
+        }
+        
+        static var unavailable: LocalizedStringKey {
+            "urlFilter.unavailable"
+        }
+        
+        static var section: LocalizedStringKey {
+            "urlFilter.section"
+        }
+        
+        static var toggle: LocalizedStringKey {
+            "urlFilter.toggle"
+        }
+        
+        static var footer: LocalizedStringKey {
+            "urlFilter.footer"
+        }
+        
+        static var stateTitle: LocalizedStringKey {
+            "urlFilter.state.title"
+        }
+        
+        static var stateUnknown: LocalizedStringKey {
+            "urlFilter.state.unknown"
+        }
+        
+        static var stateNotConfigured: LocalizedStringKey {
+            "urlFilter.state.notConfigured"
+        }
+        
+        static var statePIRNotConfigured: LocalizedStringKey {
+            "urlFilter.state.pirNotConfigured"
+        }
+        
+        static var stateOn: LocalizedStringKey {
+            "urlFilter.state.on"
+        }
+        
+        static var stateOff: LocalizedStringKey {
+            "urlFilter.state.off"
+        }
+        
+        static var stateForeign: LocalizedStringKey {
+            "urlFilter.state.foreign"
+        }
+        
+        static var statusTitle: LocalizedStringKey {
+            "urlFilter.status.title"
+        }
+        
+        static func status(_ status: URLFilterStatus) -> LocalizedStringKey {
+            switch status {
+            case .invalid: "urlFilter.status.invalid"
+            case .stopped: "urlFilter.status.stopped"
+            case .starting: "urlFilter.status.starting"
+            case .running: "urlFilter.status.running"
+            case .stopping: "urlFilter.status.stopping"
+            }
+        }
+        
+        static var lastError: LocalizedStringKey {
+            "urlFilter.lastError"
+        }
+        
+        static var removeForeign: LocalizedStringKey {
+            "urlFilter.removeForeign"
+        }
+        
+        static var enableNeedsPolicy: LocalizedStringKey {
+            "urlFilter.enable.needsPolicy"
+        }
+        
+        static var coverageServerNote: LocalizedStringKey {
+            "urlFilter.coverage.serverNote"
+        }
+        
+        static var coverageSection: LocalizedStringKey {
+            "urlFilter.coverage.section"
+        }
+        
+        static var coverageFooter: LocalizedStringKey {
+            "urlFilter.coverage.footer"
+        }
+        
+        static func coverage(_ note: URLFilterViewModel.CoverageNote) -> LocalizedStringKey {
+            switch note {
+            case .noPolicy: "urlFilter.coverage.noPolicy"
+            case .refused: "urlFilter.coverage.refused"
+            case .keywords(let count): "urlFilter.coverage.keywords \(count)"
+            case .skippedRules(let count): "urlFilter.coverage.skipped \(count)"
+            case .defaultDeny: "urlFilter.coverage.defaultDeny"
+            }
+        }
+        
+        static func failure(_ reason: URLFilterViewModel.FailureReason) -> LocalizedStringKey {
+            switch reason {
+            case .unsupportedPlatform: "urlFilter.failure.unsupportedPlatform"
+            case .pirSetup: "urlFilter.failure.pirSetup"
+            case .reinstall: "urlFilter.failure.reinstall"
+            case .removeForeign: "urlFilter.failure.removeForeign"
+            case .permissionDenied: "urlFilter.failure.permissionDenied"
+            case .tryAgain: "urlFilter.failure.tryAgain"
+            case .managedByProfile: "urlFilter.failure.managedByProfile"
+            case .policyUnavailable: "urlFilter.failure.policyUnavailable"
+            case .policyRefused: "urlFilter.failure.policyRefused"
+            case .unknown(let code): "urlFilter.failure.unknown \(code)"
+            }
+        }
+    }
+    
     // MARK: - Common
     
     enum Common {
@@ -530,10 +649,6 @@ enum L {
         
         static var cancel: LocalizedStringKey {
             "common.cancel"
-        }
-        
-        static var done: LocalizedStringKey {
-            "common.done"
         }
         
         static var tryAgain: LocalizedStringKey {

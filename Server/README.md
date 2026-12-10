@@ -257,6 +257,24 @@ Start-up also fails in these cases:
 | The database has a version the server does not know | `databaseAhead` |
 | A pending migration has a lower version than one the database already applied | `pendingBelowApplied` |
 
+## PIR server for the URL filter
+
+`Server/PIR/` builds a second image, the private information retrieval (PIR) server that the system URL filter of iOS and macOS asks. It belongs to the compose profile `pir` and is not part of the default stack. It is separate from the management server above: another process, port `8081`, and no mutual TLS. See [PIR/README.md](PIR/README.md) and [ADR 0038](../docs/adr/0038-url-filter.md).
+
+```bash
+docker compose -f Server/compose.yaml --profile pir up -d --build pir
+```
+
+| Compose variable | Default | Purpose |
+|---|---|---|
+| `PIR_AUTH_TOKEN` | None, required | Token of the Privacy Pass issuer: 16 to 512 characters from `A-Z a-z 0-9 . _ ~ + / = -`, for example `openssl rand -hex 24`; the container refuses to start without it |
+| `PIR_USE_CASE` | `com.agnidia.wardaxis.url.filtering` | Use case name |
+| `PIR_POLICY_FILE` | `Server/PIR/policy.example.json` | Policy that the keyword database is built from |
+| `PIR_PORT` | `8081` | Host port |
+| `PIR_BIND` | `127.0.0.1` | Host address; change it only to test a device on the LAN |
+
+The package also holds the executable `URLFilterDatabase` and its library `URLFilterDatabaseCore`. They turn a policy document into the keyword rows of the database with the same compiler the app uses. Evidence: `URLFilterDatabaseTests`.
+
 ## Tests
 
 Run the unit suites from `Server/`:

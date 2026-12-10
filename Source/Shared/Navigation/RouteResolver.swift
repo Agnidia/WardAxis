@@ -24,6 +24,7 @@ struct RouteResolver {
         case .decisions: DecisionsView()
         case .networkFilter: NetworkFilterView()
         case .dnsProxy: DNSProxyView()
+        case .urlFilter: URLFilterView()
         case .providerDiagnostics: ProviderDiagnosticsView()
         }
     }

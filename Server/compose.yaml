@@ -3,7 +3,8 @@
 # Every credential below is a local-only development default, used when no
 # Server/.env overrides it (see Server/.env.example). Ports bind to 127.0.0.1 only,
 # so these values never reach the network. COMPOSE_PROJECT_NAME, POSTGRES_PORT and
-# SERVER_PORT let two stacks run side by side.
+# SERVER_PORT let two stacks run side by side. The `pir` service belongs to the profile of the
+# same name and is not part of the default stack (ADR 0038 D5, Server/PIR/README.md).
 
 name: ${COMPOSE_PROJECT_NAME:-wardaxis}
 
@@ -63,6 +64,35 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+
+  # The PIR server of the URL filter. Start it with:
+  #   docker compose -f Server/compose.yaml --profile pir up -d --build pir
+  # The database is built from PIR_POLICY_FILE when the image is built, so a policy change needs a
+  # rebuild. Server/.env must set PIR_AUTH_TOKEN.
+  pir:
+    profiles: ["pir"]
+    build:
+      context: ..
+      dockerfile: Server/PIR/Dockerfile
+      args:
+        POLICY_FILE: ${PIR_POLICY_FILE:-Server/PIR/policy.example.json}
+    environment:
+      PIR_USE_CASE: ${PIR_USE_CASE:-com.agnidia.wardaxis.url.filtering}
+      # No default. Compose cannot mark a variable required for one profile only (`:?` would stop
+      # the default stack too), so an empty value is passed on and the entry point refuses to start.
+      PIR_AUTH_TOKEN: ${PIR_AUTH_TOKEN:-}
+    ports:
+      # Plain HTTP, so loopback only. To reach it from an iPhone on the LAN in a Debug build, set
+      # PIR_BIND in Server/.env to the Mac's address (an explicit choice; 0.0.0.0 opens every interface).
+      - "${PIR_BIND:-127.0.0.1}:${PIR_PORT:-8081}:8081"
+    # The entry point writes its configuration, with the token, to /tmp, which lives in memory only.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   postgres-data:

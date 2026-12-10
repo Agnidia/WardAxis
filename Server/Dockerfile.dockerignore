@@ -1,0 +1,13 @@
+# Only what Server/Dockerfile copies reaches the build context: no .git, no build products, no
+# Configurations/local.xcconfig or other untracked file from a developer's tree.
+*
+!Packages/WardAxisCore
+!Packages/WardAxisManagementAPI
+!Packages/WardAxisPolicy
+!Server/Package.swift
+!Server/Package.resolved
+!Server/Sources
+!Server/Tests
+**/.build
+**/.swiftpm
+**/.DS_Store

@@ -29,6 +29,7 @@ struct AppContainerTests {
         #expect(container.providerDiagnostics is MockProviderDiagnosticsService)
         #expect(container.dnsProxyExtensionService is MockSystemExtensionService)
         #expect(container.dnsProxyConfigurationService is MockDNSProxyConfigurationService)
+        #expect(container.urlFilterConfiguration is MockURLFilterConfigurationService)
     }
     
     @Test
@@ -45,6 +46,13 @@ struct AppContainerTests {
         #expect(container.dnsProxyExtensionService is SystemExtensionService)
         #expect(container.dnsProxyConfigurationService is DNSProxyConfigurationService)
         #expect((container.dnsProxyExtensionService as AnyObject) !== (container.systemExtensionService as AnyObject))
+    }
+    
+    @Test
+    func `The production container wires the real URL filter service`() {
+        let container = AppContainer.production()
+        
+        #expect(container.urlFilterConfiguration is URLFilterConfigurationService)
     }
     
     @Test

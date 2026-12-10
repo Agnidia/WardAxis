@@ -111,26 +111,26 @@ struct LogRowView: View {
         VStack(alignment: .leading, spacing: .spacing.s) {
             HStack(alignment: .firstTextBaseline, spacing: .spacing.m) {
                 Text(parsed.category.prefix)
-                    .font(.body)
+                    .font(.system(size: FontSize.bodySmall))
                 
                 LogLevelBadge(level: parsed.level)
                 
                 Text(timestampText(parsed.timestamp))
-                    .bodySmall()
+                    .font(.mono(size: FontSize.label))
                     .foregroundStyle(.secondary)
                 
                 Spacer(minLength: .spacing.s)
             }
             
             Text(parsed.message)
-                .bodySmall()
+                .font(.mono(size: FontSize.bodySmall))
                 .foregroundStyle(.primary)
                 .lineLimit(isExpanded ? nil : 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             
             if let info = parsed.info, !info.isEmpty {
                 Text(info)
-                    .bodyMono()
+                    .font(.mono(size: FontSize.label))
                     .foregroundStyle(.secondary)
                     .lineLimit(isExpanded ? nil : 1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -151,7 +151,7 @@ struct LogRowView: View {
                 .clipShape(Capsule())
             
             Text(text)
-                .bodyMono()
+                .font(.mono(size: FontSize.bodySmall))
                 .foregroundStyle(.primary)
                 .lineLimit(isExpanded ? nil : 2)
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -1,0 +1,24 @@
+{
+  "schema": "wardaxis.security-policy",
+  "schemaVersion": 1,
+  "body": {
+    "identifier": "pir-example",
+    "revision": 2,
+    "mode": "enforce",
+    "defaultAction": "allow",
+    "rules": [
+      {
+        "identifier": "block-demo-host",
+        "priority": 100,
+        "enabled": true,
+        "audit": false,
+        "action": "deny",
+        "match": {
+          "destinationHosts": [
+            "blocked.wardaxis.test"
+          ]
+        }
+      }
+    ]
+  }
+}

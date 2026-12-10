@@ -11,6 +11,7 @@ let package = Package(
     dependencies: [
         .package(path: "../Packages/WardAxisCore"),
         .package(path: "../Packages/WardAxisManagementAPI"),
+        .package(path: "../Packages/WardAxisPolicy"),
         .package(url: "https://github.com/hummingbird-project/hummingbird", from: "2.27.1"),
         .package(url: "https://github.com/hummingbird-project/hummingbird-websocket", from: "2.8.1"),
         .package(url: "https://github.com/vapor/postgres-nio", from: "1.33.1"),
@@ -47,6 +48,27 @@ let package = Package(
                 .copy("Resources/APIDocs/redoc.standalone.js"),
                 .copy("Resources/APIDocs/redoc-LICENSE.txt"),
                 .copy("Resources/APIDocs/redoc.standalone.js.LICENSE.txt")
+            ]
+        ),
+        // The PIR database tool (ADR 0038 D5). It links the policy compiler only, so the keywords it
+        // writes are the keywords the app's prefilter holds, and no server dependency reaches it.
+        .target(
+            name: "URLFilterDatabaseCore",
+            dependencies: [
+                .product(name: "WardAxisPolicy", package: "WardAxisPolicy"),
+                .product(name: "WardAxisCore", package: "WardAxisCore")
+            ]
+        ),
+        .executableTarget(
+            name: "URLFilterDatabase",
+            dependencies: ["URLFilterDatabaseCore"]
+        ),
+        .testTarget(
+            name: "URLFilterDatabaseTests",
+            dependencies: [
+                "URLFilterDatabaseCore",
+                .product(name: "WardAxisPolicy", package: "WardAxisPolicy"),
+                .product(name: "WardAxisCore", package: "WardAxisCore")
             ]
         ),
         .testTarget(

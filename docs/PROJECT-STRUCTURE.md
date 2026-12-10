@@ -18,7 +18,7 @@ WardAxis/
 ├── Server/                  # Management server (Hummingbird 2, PostgreSQL)
 ├── docs/                    # This documentation; docs/adr/ holds decisions, THREAT-MODEL.md the trust boundaries, PRIVACY.md the data inventory, privacy/ the policy source
 ├── roadmap/                 # Product roadmap by phase
-├── scripts/                 # Tooling (formatter.py, verify-entitlements.py, ci-simulator.py, vm/)
+├── scripts/                 # Tooling (formatter.py, verify-entitlements.py, ci-simulator.py, device/, vm/)
 ├── ci_scripts/              # Xcode Cloud hooks
 ├── .github/                 # Issue forms, security policy, PullRequest.yml (disabled until v1.0.0)
 ├── WardAxis.xcodeproj/      # Xcode project (JSON format, project.xcproj)
@@ -49,14 +49,15 @@ WardAxis/
 | `Core/Error/` | `AppError` |
 | `Navigation/` | `AppCoordinator`, `Route`, `RoutePresentation`, `RouteResolver` |
 | `Views/` | `RootView.swift`: root view, splash-to-main switch, tab view |
-| `Features/<Name>/` | View and view model side by side. Folders: `Decisions`, `Help`, `Home`, `Logs`, `NetworkFilter` (macOS tab, [ADR 0025](adr/0025-system-extension-lifecycle.md)), `DNSProxy` (macOS DNS Protection tab, [ADR 0032](adr/0032-dns-proxy-lifecycle.md)), `SystemExtension` (`SystemExtensionLifecycleModel`, the lifecycle both tabs share), `Settings`, `Splash` |
+| `Features/<Name>/` | View and view model side by side. Folders: `Decisions`, `Help`, `Home`, `Logs`, `NetworkFilter` (macOS tab, [ADR 0025](adr/0025-system-extension-lifecycle.md)), `DNSProxy` (macOS DNS Protection tab, [ADR 0032](adr/0032-dns-proxy-lifecycle.md)), `URLFilter` (macOS and iOS URL Filter tab, [ADR 0038](adr/0038-url-filter.md)), `SystemExtension` (`SystemExtensionLifecycleModel`, the lifecycle both tabs share), `Settings`, `Splash` |
 | `Services/Alert/` | `AlertManagerProtocol`, `AlertManager` (and `MockAlertManager`), `InAppAlert` |
 | `Services/SystemExtension/` | `SystemExtensionServiceProtocol`, `SystemExtensionService`, `SystemExtensionIdentifier`, `SystemExtensionComponent` ([ADR 0006](adr/0006-debug-system-extension-activation.md), [ADR 0025](adr/0025-system-extension-lifecycle.md), [ADR 0032](adr/0032-dns-proxy-lifecycle.md) D1) |
 | `Services/ConfigurationCallSupport.swift` | `SerialCalls`, `OwnChangeWindow`, shared by both network configuration services |
 | `Services/FilterConfiguration/` | `FilterConfigurationServiceProtocol`, `FilterConfigurationService` (`NEFilterManager`, macOS; [ADR 0026](adr/0026-filter-configuration.md)) |
 | `Services/DNSProxyConfiguration/` | `DNSProxyConfigurationServiceProtocol`, `DNSProxyConfigurationService` (`NEDNSProxyManager`, macOS; saves the policy document in `providerConfiguration`; [ADR 0032](adr/0032-dns-proxy-lifecycle.md) D2, [ADR 0033](adr/0033-dns-domain-policy.md) D6) |
+| `Services/URLFilterConfiguration/` | `URLFilterConfigurationServiceProtocol`, `URLFilterConfigurationService` (`NEURLFilterManager` behind `URLFilterManagerProtocol`, macOS and iOS; validates the PIR settings first, fails closed; [ADR 0038](adr/0038-url-filter.md) D4), `URLFilterPIRSettings`, `URLFilterPolicyStore` (writes `URLFilter/policy.json` in the App Group, `0600`), `URLFilterPolicyCoverage` (counts for the screen) |
 | `Services/DecisionEvents/` | `DecisionEventServiceProtocol`, `DecisionEventService` ([ADR 0024](adr/0024-decision-explanations.md)) |
-| `Mocks/` | `DemoDecisionEventSource`, `DemoFilterPolicy`, `MockConfigurationService`, `MockDecisionEventService`, `MockFilterConfigurationService`, `MockLogReaderService`, `MockSystemExtensionService`, `MockTelemetryService` |
+| `Mocks/` | `DemoDecisionEventSource`, `DemoFilterPolicy`, `MockConfigurationService`, `MockDecisionEventService`, `MockFilterConfigurationService`, `MockLogReaderService`, `MockSystemExtensionService`, `MockTelemetryService`, `MockURLFilterConfigurationService`, `MockURLFilterManager`, `MockURLFilterPolicyStore` |
 | `Logger/` | Log reading and viewer parts: `Models/` (`LogEntry`, `LogDateRange`), `Service/` (`LogReaderService`, `LogEntryParser`, `LogReaderError`), `UI/` (rows, filter bars, unavailable view). See the [Logger README](../Source/Shared/Logger/README.md) |
 | `Localization/` | `LocalizedStrings.swift` (the `L` enum). Values live in `Resources/Localizable.xcstrings` |
 | `Design/` | `Topology.swift` (tokens), `Typography.swift`, `Font+Custom.swift`, `Buttons/`. See [DESIGN.md](DESIGN.md) |
@@ -138,6 +139,7 @@ Edit build settings here, not in the Xcode UI.
 | File | Purpose |
 |---|---|
 | `base.xcconfig` | `APP_NAME`, `APP_BUNDLE_ID`, extension bundle IDs, `APP_GROUP_ID`, `KEYCHAIN_SHARED_GROUP`, supported platforms, deployment targets, `SWIFT_VERSION = 6`, strict concurrency, `ITSAppUsesNonExemptEncryption` for every bundle ([ADR 0014](adr/0014-export-compliance.md)) |
+| `local.xcconfig` | Untracked, optional, included last by `base.xcconfig`: the URL filter PIR server address and token (`URL_FILTER_PIR_SERVER_URL`, `URL_FILTER_PIR_TOKEN`). Copy `local.xcconfig.example`; never commit it |
 | `debug.xcconfig` / `release.xcconfig` | Per-configuration flags (optimization, `DEBUG` condition) |
 | `lab.xcconfig` | Lab-only `Lab` configuration on top of Release: `.lab` bundle-ID root, macOS only, `WARDAXIS_LAB`, manual Developer ID signing ([ADR 0003](adr/0003-lab-build-signing.md)) |
 | `sign.xcconfig` | Signing style and the interim `DEVELOPMENT_TEAM` |
@@ -160,10 +162,11 @@ Edit build settings here, not in the Xcode UI.
 | `Tests/UnitTests/Features/DNSProxy/` | `DNSProxyViewModel` |
 | `Tests/UnitTests/Features/NetworkFilter/` | `NetworkFilterViewModel` |
 | `Tests/UnitTests/Features/SystemExtension/` | `SystemExtensionLifecycleModel` |
+| `Tests/UnitTests/Features/URLFilter/` | `URLFilterViewModel` |
 | `Tests/UnitTests/Features/Settings/` | `SettingsViewModel` |
 | `Tests/UnitTests/Logger/` | Log parser, `LogReaderService`, `LogsViewerViewModel` |
 | `Tests/UnitTests/Navigation/` | `AppCoordinator`, `RoutePresentation`, `RouteResolver` |
-| `Tests/UITests/` | XCUITest (launch performance) |
+| `Tests/UITests/` | XCUITest: launch and deep links (gate); `AppTourUITests` and `URLFilterDeviceUITests`, which run only from the `WardAxisDeviceChecks` scheme ([ADR 0039](adr/0039-device-check-automation.md)) |
 
 Package tests live in each package's `Tests/` folder. See [TESTING.md](TESTING.md).
 
@@ -190,7 +193,10 @@ Reference material. Update a doc in the same change as the behaviour it describe
 | `scripts/ci-simulator.py` | Prints the UDID of the newest available iOS or tvOS simulator for `PullRequest.yml`; fails when none exists |
 | `scripts/vm/serve-build.sh` | Runs on the development Mac (`--build` builds first): serves the Debug build and the VM scripts on the UTM shared network only ([TEST-DEVICES.md](TEST-DEVICES.md#system-extension-approval-macos-vm)) |
 | `scripts/vm/install-build.sh` | Runs in the test VM: verifies the build, removes the previous version with its extension and data, installs into `/Applications` |
-| `scripts/vm/run-checks.sh` | Runs in the test VM: guides the extension and filter configuration steps and checks each one; prints a summary |
+| `scripts/vm/run-checks.sh` | Runs in the test VM: guides the extension and filter configuration steps and checks each one; prints a summary and a `CHECKPOINT` line per step |
+| `scripts/vm/run-recorded.sh` | Runs on the development Mac: starts the VM checks over ssh, records the UTM window, saves a screenshot per `CHECKPOINT` and compares them ([ADR 0039](adr/0039-device-check-automation.md)) |
+| `scripts/device/device-check.sh` | Runs on the development Mac: UI test suites on a paired iPhone, iPad or Apple TV with screen recording, screenshot export, comparison and a report in `.device-checks/` ([TEST-DEVICES.md](TEST-DEVICES.md#automated-device-checks)) |
+| `scripts/device/compare-screens.swift` | Compares named screenshots with the baseline: Vision text rules and a masked pixel diff from `expectations.json`; `--self-test` |
 | `scripts/vm/check-state.sh` | Runs in the test VM: reports, and with `--extension`/`--filter` checks, the extension row and the saved network configuration of NetworkFilter or, with `--component dns`, DNSProxy |
 | `scripts/vm/watch-cpu.sh` | Runs in the test VM: fails when the open app averages more CPU than a limit, which catches a busy loop |
 | `scripts/vm/check-logs.sh` | Runs in the test VM: prints the filter log and fails when a line holds more than a fixed error name |

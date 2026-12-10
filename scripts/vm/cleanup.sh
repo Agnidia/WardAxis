@@ -131,6 +131,8 @@ if [[ "$keep_scripts" != "1" ]]; then
     [[ "$DIR" == "$HOME/vm" ]] && rm -rf "$DIR"
     pass "removed the test scripts"
 fi
+# The check results run-checks.sh left for the host (run-recorded.sh); fixed path, never from input.
+rm -rf "$HOME/wardaxis-checks"
 
 pass "the VM holds no WardAxis app, extension, configuration or data"
 printf '\nTerminal keeps Full Disk Access and App Management. Turn them off in System Settings > Privacy & Security if this VM is used for anything else, or restore the clean copy.\n'

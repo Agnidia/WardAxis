@@ -18,6 +18,7 @@ enum Symbol {
     static let decisions = "list.bullet.rectangle"
     static let networkFilter = "network.badge.shield.half.filled"
     static let dnsProxy = "network"
+    static let urlFilter = "link"
     static let refresh = "arrow.clockwise"
     static let allowed = "checkmark.shield"
     static let blocked = "xmark.shield"

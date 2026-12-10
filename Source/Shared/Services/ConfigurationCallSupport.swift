@@ -64,13 +64,18 @@ struct OwnChangeWindow {
 
 @MainActor
 extension OwnChangeWindow {
-    /// The system's change notifications named `name`, less the ones `shouldDeliver` drops. The
+    /// The notifications named `name` that `center` posts, less the ones `shouldDeliver` drops. The
     /// stream ends when `shouldDeliver` returns `nil`, which an owner that has gone away returns,
-    /// and its observer ends when the consumer stops listening.
-    static func changes(named name: Notification.Name, shouldDeliver: @escaping @MainActor () -> Bool?) -> AsyncStream<Void> {
-        AsyncStream { continuation in
+    /// and its observer ends when the consumer stops listening. A change that arrives while the
+    /// consumer is still busy with the last one is merged into it: the consumer reads the whole state.
+    static func changes(
+        named name: Notification.Name,
+        center: NotificationCenter = .default,
+        shouldDeliver: @escaping @MainActor () -> Bool?
+    ) -> AsyncStream<Void> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let task = Task { @MainActor in
-                for await _ in NotificationCenter.default.notifications(named: name) {
+                for await _ in center.notifications(named: name) {
                     guard let deliver = shouldDeliver() else { break }
                     if deliver {
                         continuation.yield()

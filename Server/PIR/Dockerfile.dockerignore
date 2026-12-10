@@ -1,0 +1,14 @@
+# Only what Server/PIR/Dockerfile copies reaches the build context: no .git, no build products,
+# no secrets from a developer's tree.
+*
+!Packages/WardAxisCore
+!Packages/WardAxisManagementAPI
+!Packages/WardAxisPolicy
+!Server/Package.swift
+!Server/Package.resolved
+!Server/Sources
+!Server/Tests
+!Server/PIR
+**/.build
+**/.swiftpm
+**/.DS_Store

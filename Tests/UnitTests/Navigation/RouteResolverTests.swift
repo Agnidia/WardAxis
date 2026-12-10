@@ -25,6 +25,8 @@ struct RouteResolverTests {
             .logs,
             .decisions,
             .networkFilter,
+            .dnsProxy,
+            .urlFilter,
             .providerDiagnostics
         ]
         
