@@ -28,6 +28,7 @@ struct RoutePresentationTests {
             .networkFilter,
             .dnsProxy,
             .urlFilter,
+            .packetTunnel,
             .providerDiagnostics
         ]
         

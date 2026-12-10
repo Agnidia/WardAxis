@@ -30,6 +30,8 @@
 	<string>$(DNS_PROXY_BUNDLE_ID)</string>
 	<key>WAURLFilterBundleIdentifier</key>
 	<string>$(URL_FILTER_BUNDLE_ID)</string>
+	<key>WAPacketTunnelBundleIdentifier</key>
+	<string>$(PACKET_TUNNEL_BUNDLE_ID)</string>
 	<key>WAURLFilterPIRServerURL</key>
 	<string>$(URL_FILTER_PIR_SERVER_URL)</string>
 	<key>WAURLFilterPIRToken</key>

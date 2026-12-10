@@ -543,6 +543,42 @@
         }
       }
     },
+    "accessibility.packetTunnel.removeForeignButton.hint" : {
+      "comment" : "Accessibility hint for the button that removes another VPN configuration",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deletes the VPN configuration of another app or profile from the system"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видаляє із системи конфігурацію VPN іншого застосунку чи профілю"
+          }
+        }
+      }
+    },
+    "accessibility.packetTunnel.toggle.hint" : {
+      "comment" : "Accessibility hint for the switch that turns DNS protection on",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asks you to confirm, then checks every domain lookup on this device against the policy"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просить підтвердити, а потім перевіряє кожен запит домену на цьому пристрої за політикою"
+          }
+        }
+      }
+    },
     "accessibility.urlFilter.removeForeignButton.hint" : {
       "comment" : "Accessibility hint for the button that removes another URL filter configuration",
       "extractionState" : "manual",
@@ -1873,6 +1909,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Мережевий фільтр"
+          }
+        }
+      }
+    },
+    "main.tab.packetTunnel" : {
+      "comment" : "DNS Protection tab label (iOS and tvOS)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS Protection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Захист DNS"
           }
         }
       }
@@ -3931,6 +3985,528 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Увімк."
+          }
+        }
+      }
+    },
+    "packetTunnel.confirm.action" : {
+      "comment" : "DNS Protection: confirmation button that turns the tunnel on",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкнути"
+          }
+        }
+      }
+    },
+    "packetTunnel.confirm.message" : {
+      "comment" : "DNS Protection: message of the confirmation before activation; the consent text of docs/PRIVACY.md, packet tunnel row",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis adds a local VPN configuration to this device, and the system shows the VPN icon while it is on. WardAxis sees the domain names that apps look up, and it passes each one on to the DNS server your policy names or, if it names none, to the one your network gave this device. It blocks the lookups that your policy denies. The traffic does not go to a WardAxis server. To answer repeated lookups faster, it keeps the answers in memory for up to an hour, never writes them to disk, and clears them when it stops. The system asks you to allow the VPN configuration. You can turn it off here at any time."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis додає на цей пристрій локальну конфігурацію VPN, а система показує значок VPN, доки захист увімкнено. WardAxis бачить доменні імена, які шукають програми, і передає кожне з них DNS-серверу, який задає ваша політика, а якщо вона його не задає, то серверу, який надала цьому пристрою ваша мережа. Він блокує запити, які забороняє ваша політика. Трафік не надходить на сервер WardAxis. Щоб швидше відповідати на повторні запити, він тримає відповіді в пам’яті до години, ніколи не записує їх на диск і очищає їх, коли зупиняється. Система попросить дозволити конфігурацію VPN. Ви можете вимкнути захист тут будь-коли."
+          }
+        }
+      }
+    },
+    "packetTunnel.confirm.title" : {
+      "comment" : "DNS Protection: title of the confirmation before activation",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on DNS protection?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкнути захист DNS?"
+          }
+        }
+      }
+    },
+    "packetTunnel.failure.managedByProfile" : {
+      "comment" : "DNS Protection failure: an MDM profile owns the configuration",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A device profile manages this VPN configuration, so it cannot be removed here."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Профіль пристрою керує цією конфігурацією VPN, тому її не можна видалити тут."
+          }
+        }
+      }
+    },
+    "packetTunnel.failure.permissionDenied" : {
+      "comment" : "DNS Protection failure: the user declined the system prompt",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You did not allow the VPN configuration. Turn DNS protection on again and choose Allow."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ви не дозволили конфігурацію VPN. Увімкніть захист DNS ще раз і виберіть «Дозволити»."
+          }
+        }
+      }
+    },
+    "packetTunnel.failure.policyRefused" : {
+      "comment" : "DNS Protection failure: the tunnel refused the policy",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS protection refused the policy it received and blocks every lookup until it gets a valid one. Update the policy and try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Захист DNS відхилив отриману політику й блокує всі запити, доки не отримає чинну. Оновіть політику та спробуйте ще раз."
+          }
+        }
+      }
+    },
+    "packetTunnel.failure.reinstall" : {
+      "comment" : "DNS Protection failure: the build's identifier or the saved configuration is invalid",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This build of WardAxis cannot set up DNS protection. Reinstall the app and try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ця збірка WardAxis не може налаштувати захист DNS. Перевстановіть застосунок і спробуйте ще раз."
+          }
+        }
+      }
+    },
+    "packetTunnel.failure.removeForeign" : {
+      "comment" : "DNS Protection failure: another configuration is in the way",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another app or profile has set up a VPN configuration. Remove it to use DNS protection."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Інший застосунок чи профіль налаштував конфігурацію VPN. Видаліть її, щоб користуватися захистом DNS."
+          }
+        }
+      }
+    },
+    "packetTunnel.failure.tryAgain" : {
+      "comment" : "DNS Protection failure: a transient system error",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The system could not finish the change. Try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Системі не вдалося завершити зміну. Спробуйте ще раз."
+          }
+        }
+      }
+    },
+    "packetTunnel.failure.unknown %lld" : {
+      "comment" : "DNS Protection failure: an error the app does not know; the argument is the system error code",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS protection could not be changed (error %lld)."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося змінити захист DNS (помилка %lld)."
+          }
+        }
+      }
+    },
+    "packetTunnel.failure.unsupportedPlatform" : {
+      "comment" : "DNS Protection failure: the platform has no packet tunnel",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS protection through a VPN is not available on this device."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Захист DNS через VPN недоступний на цьому пристрої."
+          }
+        }
+      }
+    },
+    "packetTunnel.footer" : {
+      "comment" : "DNS Protection: footer; says what the tunnel covers and what it does not",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis checks the domain names that apps on this device look up against your policy and blocks the ones it denies. It does not carry other traffic. It cannot see a lookup that an app sends over its own encrypted DNS connection."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis перевіряє доменні імена, які шукають програми на цьому пристрої, за вашою політикою та блокує ті, які вона забороняє. Він не передає інший трафік. Він не бачить запит, який програма надсилає через власне зашифроване з’єднання DNS."
+          }
+        }
+      }
+    },
+    "packetTunnel.removeForeign" : {
+      "comment" : "DNS Protection: button that removes another VPN configuration",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the other VPN configuration"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити іншу конфігурацію VPN"
+          }
+        }
+      }
+    },
+    "packetTunnel.section" : {
+      "comment" : "DNS Protection: section header",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS protection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Захист DNS"
+          }
+        }
+      }
+    },
+    "packetTunnel.state.foreign" : {
+      "comment" : "DNS Protection state: another app or profile owns the configuration",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up by another app or profile"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Налаштовано іншим застосунком чи профілем"
+          }
+        }
+      }
+    },
+    "packetTunnel.state.notConfigured" : {
+      "comment" : "DNS Protection state: no configuration saved",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set up"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не налаштовано"
+          }
+        }
+      }
+    },
+    "packetTunnel.state.off" : {
+      "comment" : "DNS Protection state: configuration saved and disabled",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнено"
+          }
+        }
+      }
+    },
+    "packetTunnel.state.on" : {
+      "comment" : "DNS Protection state: configuration saved and enabled",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкнено"
+          }
+        }
+      }
+    },
+    "packetTunnel.state.title" : {
+      "comment" : "DNS Protection: label of the configuration state",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Захист"
+          }
+        }
+      }
+    },
+    "packetTunnel.state.unknown" : {
+      "comment" : "DNS Protection state: not read yet",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перевірка"
+          }
+        }
+      }
+    },
+    "packetTunnel.status.connected" : {
+      "comment" : "DNS Protection system status: connected",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Працює"
+          }
+        }
+      }
+    },
+    "packetTunnel.status.connecting" : {
+      "comment" : "DNS Protection system status: connecting",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запуск"
+          }
+        }
+      }
+    },
+    "packetTunnel.status.disconnected" : {
+      "comment" : "DNS Protection system status: disconnected",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зупинено"
+          }
+        }
+      }
+    },
+    "packetTunnel.status.disconnecting" : {
+      "comment" : "DNS Protection system status: disconnecting",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopping"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зупинка"
+          }
+        }
+      }
+    },
+    "packetTunnel.status.invalid" : {
+      "comment" : "DNS Protection system status: invalid",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not available"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недоступно"
+          }
+        }
+      }
+    },
+    "packetTunnel.status.reasserting" : {
+      "comment" : "DNS Protection system status: reasserting after a network change",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restarting"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезапуск"
+          }
+        }
+      }
+    },
+    "packetTunnel.status.title" : {
+      "comment" : "DNS Protection: label of the connection status the system reports",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З’єднання"
+          }
+        }
+      }
+    },
+    "packetTunnel.title" : {
+      "comment" : "DNS Protection screen title (iOS and tvOS packet tunnel)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS Protection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Захист DNS"
+          }
+        }
+      }
+    },
+    "packetTunnel.toggle" : {
+      "comment" : "DNS Protection: switch that turns the packet tunnel on",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Block the domains of the policy"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Блокувати домени політики"
           }
         }
       }

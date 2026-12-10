@@ -11,27 +11,33 @@ import XCTest
 /// of the `WardAxisDeviceChecks` scheme. Unset, empty or unknown means none, so the normal gate
 /// never runs them.
 ///
-/// Trust boundary: the host script to the lab device. Only `url-filter` and `all` allow the run to
-/// answer a system prompt, so a prompt is never tapped in a normal test run or in the read-only tour.
+/// Trust boundary: the host script to the lab device. Only `url-filter`, `dns-tunnel` and `all` allow
+/// the run to answer a system prompt, so a prompt is never tapped in a normal test run or in the
+/// read-only tour.
 enum DeviceChecksMode: String {
     case none
     case tour
     case urlFilter = "url-filter"
+    case dnsTunnel = "dns-tunnel"
     case all
-
+    
     static let environmentKey = "WARDAXIS_DEVICE_CHECKS"
-
+    
     static var current: DeviceChecksMode {
         let raw = ProcessInfo.processInfo.environment[environmentKey] ?? ""
         return DeviceChecksMode(rawValue: raw.trimmingCharacters(in: .whitespaces).lowercased()) ?? .none
     }
-
+    
     var includesTour: Bool {
         self == .tour || self == .all
     }
-
+    
     var includesURLFilter: Bool {
         self == .urlFilter || self == .all
+    }
+    
+    var includesDNSTunnel: Bool {
+        self == .dnsTunnel || self == .all
     }
 }
 
@@ -43,7 +49,8 @@ enum DeviceCheckTab: String, CaseIterable {
     case networkFilter
     case dnsProxy
     case urlFilter
-
+    case packetTunnel
+    
     /// The tab exists on this platform; the app ignores an unavailable one and opens on Home.
     var isAvailable: Bool {
         switch self {
@@ -61,9 +68,15 @@ enum DeviceCheckTab: String, CaseIterable {
 #else
             false
 #endif
+        case .packetTunnel:
+#if os(iOS) || os(tvOS)
+            true
+#else
+            false
+#endif
         }
     }
-
+    
     var screenIdentifier: String {
         "screen.\(rawValue)"
     }
@@ -76,6 +89,7 @@ enum DeviceCheckTab: String, CaseIterable {
         case .networkFilter: "Network Filter"
         case .dnsProxy: "DNS Protection"
         case .urlFilter: "URL Filter"
+        case .packetTunnel: "DNS Protection"
         }
     }
 }
@@ -93,12 +107,12 @@ extension XCTestCase {
     static var deviceCheckTimeout: TimeInterval {
         20
     }
-
+    
     /// `APP_URL_SCHEME` of the App Store build.
     static var deviceCheckScheme: String {
         "wardaxis"
     }
-
+    
     /// Launches the app, on `tab` when given. `-WardAxisInitialTab` and the `-WardAxisDemo*` arguments
     /// act in a Debug build only; the scheme builds Debug.
     ///
@@ -118,7 +132,7 @@ extension XCTestCase {
         app.launch()
         return app
     }
-
+    
     /// Attaches a screenshot of the main screen under exactly `name`; the host script finds it by
     /// that name. Kept always, also when the run passes.
     @MainActor
@@ -128,12 +142,12 @@ extension XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
     }
-
+    
     @MainActor
     func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)[identifier].firstMatch
     }
-
+    
     /// Whether `tab` is the selected one, and how that was decided. A screen identifier alone proves
     /// nothing, because a `TabView` can keep the screens of other tabs in the hierarchy.
     ///
@@ -210,7 +224,7 @@ extension XCTestCase {
     func deepLink(_ text: String) throws -> URL {
         try XCTUnwrap(URL(string: text), "Not a URL")
     }
-
+    
     /// Opens `url`, in the app under test on macOS, so another installed copy cannot take it.
     @MainActor
     func openLink(_ url: URL, in app: XCUIApplication) {
@@ -221,6 +235,105 @@ extension XCTestCase {
 #endif
     }
 }
+
+#if os(iOS) || os(tvOS)
+
+@MainActor
+extension XCTestCase {
+    /// Taps Allow on the system prompt that asks to add WardAxis's VPN configuration, when one shows
+    /// within `timeout`; `true` when it answered.
+    func allowWardAxisVPNPrompt(timeout: TimeInterval) -> Bool {
+        answerWardAxisVPNPrompt(with: "Allow", timeout: timeout)
+    }
+    
+    /// Declines the prompt, such as one a failed run left open; `true` when it answered.
+    func declineWardAxisVPNPrompt(timeout: TimeInterval) -> Bool {
+        answerWardAxisVPNPrompt(with: "Don’t Allow", timeout: timeout)
+    }
+    
+    /// Refuses unless the run allows the tunnel checks, and answers only an alert that names
+    /// WardAxis and mentions VPN.
+    private func answerWardAxisVPNPrompt(with answer: String, timeout: TimeInterval) -> Bool {
+        guard DeviceChecksMode.current.includesDNSTunnel else {
+            XCTFail("A VPN prompt may be answered only when \(DeviceChecksMode.environmentKey) is dns-tunnel or all")
+            return false
+        }
+        // The system writes Don't with a typographic apostrophe; either form matches.
+        let labels = [answer, answer.replacingOccurrences(of: "’", with: "'")]
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            for host in systemPromptHosts {
+                let alert = host.alerts.matching(NSPredicate(format: "label CONTAINS[c] 'WardAxis'")).firstMatch
+                let button = alert.buttons.matching(NSPredicate(format: "label IN %@", labels)).firstMatch
+                if alert.exists, button.exists, mentionsVPN(alert) {
+                    return press(button, in: host, sideways: true)
+                }
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        } while Date() < deadline
+        return false
+    }
+    
+    /// Taps `element`, or on tvOS moves the focus to it and presses Select; `false` when the focus
+    /// never reached it. `root` is the app that shows the element. `sideways` also moves left and
+    /// right, which only a screen without the top tab bar allows: there it would switch the tab.
+    @discardableResult
+    func press(_ element: XCUIElement, in root: XCUIApplication, sideways: Bool = false) -> Bool {
+#if os(tvOS)
+        let directions: [XCUIRemote.Button] = sideways ? [.right, .left, .down, .up] : [.down, .up]
+        for direction in directions {
+            for _ in 0..<8 {
+                if isFocused(element, in: root) {
+                    XCUIRemote.shared.press(.select)
+                    return true
+                }
+                XCUIRemote.shared.press(direction)
+                Thread.sleep(forTimeInterval: 0.4)
+            }
+        }
+        return false
+#else
+        element.tap()
+        return true
+#endif
+    }
+
+#if os(tvOS)
+    /// A focused row is often the cell around the control, which then does not read focused itself.
+    private func isFocused(_ element: XCUIElement, in root: XCUIApplication) -> Bool {
+        guard element.exists else {
+            return false
+        }
+        if element.hasFocus {
+            return true
+        }
+        let focused = root.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        guard focused.exists else {
+            return false
+        }
+        let target = element.frame
+        return focused.frame.contains(CGPoint(x: target.midX, y: target.midY))
+    }
+#endif
+
+    /// Where iOS and tvOS show a system alert for the app.
+    private var systemPromptHosts: [XCUIApplication] {
+#if os(tvOS)
+        [XCUIApplication(bundleIdentifier: "com.apple.PineBoard"), XCUIApplication()]
+#else
+        [XCUIApplication(bundleIdentifier: springboardIdentifier)]
+#endif
+    }
+    
+    private func mentionsVPN(_ alert: XCUIElement) -> Bool {
+        let texts = alert.staticTexts
+        let limit = min(texts.count, 10)
+        let all = ([alert.label] + (0..<limit).map { texts.element(boundBy: $0).label }).joined(separator: " ")
+        return all.localizedCaseInsensitiveContains("VPN")
+    }
+}
+
+#endif
 
 #if os(iOS)
 
@@ -251,7 +364,7 @@ extension XCTestCase {
         } while Date() < deadline
         return false
     }
-
+    
     /// The prompt's title and message mention a filter or URLs; the exact iOS wording is not fixed
     /// here, so this is the loose form.
     private func isURLFilterPrompt(_ alert: XCUIElement) -> Bool {
@@ -260,7 +373,7 @@ extension XCTestCase {
         let all = ([alert.label] + (0..<limit).map { texts.element(boundBy: $0).label }).joined(separator: " ").lowercased()
         return all.contains("filter") || all.contains("url")
     }
-
+    
     /// Opens `url` in a fresh Safari and returns which known page it settles on, or `.undecided`
     /// when none appears before `timeout`. Markers avoid apostrophes, which Safari types as U+2019,
     /// and Safari's no-break spaces are read as spaces.
@@ -302,9 +415,9 @@ enum SafariOutcome: Equatable {
     /// The name did not resolve, which is not proof of the filter.
     case nameNotFound
     case undecided
-
+    
     static let decided: [SafariOutcome] = [.blocked, .allowed, .nameNotFound]
-
+    
     var markers: [String] {
         switch self {
         case .blocked: ["load any data"]

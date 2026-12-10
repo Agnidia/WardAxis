@@ -28,4 +28,23 @@ public enum DNSFuzzEntry {
         }
         return result
     }
+    
+    /// The entry point for the tunnel's packet parser. Refuses an oversize buffer before the copy.
+    /// A packet that parses also builds its reply and runs the DNS parser on its payload, so the
+    /// header builder and the message parser meet the same hostile bytes.
+    public static func parseTunnelPacket(_ data: UnsafeRawBufferPointer) -> Result<DNSTunnelQuery, DNSTunnelDatagramError> {
+        guard data.count <= DNSTunnelLimits.mtu else {
+            return .failure(.tooLarge)
+        }
+        return parseTunnelPacket([UInt8](data))
+    }
+    
+    public static func parseTunnelPacket(_ bytes: [UInt8]) -> Result<DNSTunnelQuery, DNSTunnelDatagramError> {
+        let result = Result { () throws(DNSTunnelDatagramError) in try DNSTunnelDatagram.parse(bytes) }
+        if case .success(let query) = result {
+            _ = DNSTunnelDatagram.reply(to: query, payload: query.payload)
+            _ = parse(query.payload)
+        }
+        return result
+    }
 }

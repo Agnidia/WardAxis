@@ -18,34 +18,40 @@ final class AppTourUITests: XCTestCase {
         continueAfterFailure = false
         try XCTSkipUnless(DeviceChecksMode.current.includesTour, "Device checks off: set \(DeviceChecksMode.environmentKey)=tour")
     }
-
+    
     // MARK: - Tabs
-
+    
     @MainActor
     func test01Home() throws {
         try showTab(.home, checkpoint: "tour-01-home")
     }
-
+    
     @MainActor
     func test02Decisions() throws {
         try showTab(.decisions, checkpoint: "tour-02-decisions")
     }
-
+    
     @MainActor
     func test03URLFilter() throws {
         try showTab(.urlFilter, checkpoint: "tour-03-urlFilter")
     }
-
+    
     @MainActor
     func test04NetworkFilter() throws {
         try showTab(.networkFilter, checkpoint: "tour-04-networkFilter")
     }
-
+    
     @MainActor
     func test05DNSProxy() throws {
         try showTab(.dnsProxy, checkpoint: "tour-05-dnsProxy")
     }
-
+    
+    /// The DNS Protection tab of iOS and tvOS. The tour only views it and never turns the tunnel on.
+    @MainActor
+    func test11DNSProtection() throws {
+        try showTab(.packetTunnel, checkpoint: "tour-11-dns-protection")
+    }
+    
     /// Opens the provider diagnostics from the Network Filter tab; the screen is read-only.
     @MainActor
     func test06Diagnostics() throws {
@@ -62,9 +68,9 @@ final class AppTourUITests: XCTestCase {
         throw XCTSkip("The provider diagnostics exist on macOS only")
 #endif
     }
-
+    
     // MARK: - Sheets and deep links
-
+    
     @MainActor
     func test07Settings() throws {
         let app = try launchHome()
@@ -72,7 +78,7 @@ final class AppTourUITests: XCTestCase {
         XCTAssertTrue(element(DeviceCheckScreen.settings, in: app).waitForExistence(timeout: Self.deviceCheckTimeout))
         checkpoint("tour-07-settings")
     }
-
+    
     @MainActor
     func test08Help() throws {
         let app = try launchHome()
@@ -80,7 +86,7 @@ final class AppTourUITests: XCTestCase {
         XCTAssertTrue(element(DeviceCheckScreen.help, in: app).waitForExistence(timeout: Self.deviceCheckTimeout))
         checkpoint("tour-08-help")
     }
-
+    
     /// Reads the log viewer from Settings. The viewer shows the app's own log lines; nothing is
     /// cleared, shared or generated.
     @MainActor
@@ -127,9 +133,9 @@ final class AppTourUITests: XCTestCase {
         checkpoint("tour-09-logs")
 #endif
     }
-
+    
     // MARK: - Abuse paths
-
+    
     /// Links the app refuses (`AppCoordinator.handleDeepLink`): a query, a fragment, a path, a port,
     /// user information, an unknown host, and one over the 2048-byte bound. Each leaves Home on the
     /// screen. A link that names a known host is still handled afterwards.
@@ -162,13 +168,13 @@ final class AppTourUITests: XCTestCase {
             XCTAssertFalse(element(DeviceCheckScreen.settings, in: app).exists, "A refused link opened Settings")
             XCTAssertFalse(element(DeviceCheckScreen.help, in: app).exists, "A refused link opened Help")
         }
-
+        
         try openLink(deepLink("\(scheme)://help"), in: app)
         XCTAssertTrue(element(DeviceCheckScreen.help, in: app).waitForExistence(timeout: Self.deviceCheckTimeout), "A valid link stopped working")
     }
-
+    
     // MARK: - Support
-
+    
     @MainActor
     private func launchHome() throws -> XCUIApplication {
         let app = launch(tab: .home)
@@ -176,7 +182,7 @@ final class AppTourUITests: XCTestCase {
         assertTabSelected(.home, in: app, timeout: Self.deviceCheckTimeout)
         return app
     }
-
+    
     @MainActor
     private func showTab(_ tab: DeviceCheckTab, checkpoint name: String) throws {
         try XCTSkipUnless(tab.isAvailable, "The \(tab.rawValue) tab does not exist on this platform")

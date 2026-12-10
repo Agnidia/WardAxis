@@ -76,6 +76,7 @@
             "UnitTests/Core/HostConfigurationTests.swift",
             "UnitTests/Core/LabExclusionTests.swift",
             "UnitTests/Core/LocalizationCoverageTests.swift",
+            "UnitTests/Core/PacketTunnelConfigurationServiceTests.swift",
             "UnitTests/Core/ProviderDiagnosticsServiceTests.swift",
             "UnitTests/Core/SystemExtensionIdentifierTests.swift",
             "UnitTests/Core/SystemExtensionServiceTests.swift",
@@ -88,6 +89,7 @@
             "UnitTests/Features/DNSProxy/DNSProxyViewModelTests.swift",
             "UnitTests/Features/NetworkFilter/NetworkFilterViewModelTests.swift",
             "UnitTests/Features/NetworkFilter/ProviderDiagnosticsViewModelTests.swift",
+            "UnitTests/Features/PacketTunnel/PacketTunnelViewModelTests.swift",
             "UnitTests/Features/Settings/SettingsViewModelTests.swift",
             "UnitTests/Features/SystemExtension/SystemExtensionLifecycleModelTests.swift",
             "UnitTests/Features/URLFilter/URLFilterViewModelTests.swift",
@@ -103,6 +105,7 @@
           "inclusions": [
             "UITests/AppTourUITests.swift",
             "UITests/DeviceCheckSupport.swift",
+            "UITests/DNSTunnelDeviceUITests.swift",
             "UITests/LaunchUITests.swift",
             "UITests/URLFilterDeviceUITests.swift",
           ],
@@ -175,6 +178,7 @@
           "target": "PacketTunnel",
           "exclusions": [
             "Info.plist",
+            "PacketTunnel-Bridging-Header.h",
           ],
         },
       ],
@@ -457,6 +461,24 @@
         "compile-sources",
         "frameworks",
         "resources",
+      ],
+      "package-product-members": [
+        {
+          "product-name": "WardAxisCore",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "WardAxisDNS",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "WardAxisDNSPolicy",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "WardAxisPolicy",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "WardAxisTelemetry",
+          "build-phase": { "build-phase": "frameworks" },
+        },
       ],
       "build-settings": {
         "CODE_SIGN_IDENTITY": "Apple Development",

@@ -62,6 +62,38 @@ struct FilterConfigurationServiceTests {
     }
     
     @Test
+    func `The lookup probe policy is revision 7 with host rules only`() throws {
+        let arguments = ["WardAxis", DemoFilterPolicy.launchArgument, DemoFilterPolicy.lookupProbeLaunchArgument, DemoFilterPolicy.unreachableResolverLaunchArgument]
+        let document = try #require(DemoFilterPolicy.document(arguments: arguments))
+        let store = PolicySnapshotStore()
+        
+        let outcome = ProviderPolicyLoader.load(ProviderPolicyDocument(providerConfiguration: ProviderPolicyConfiguration.dictionary(for: document)), into: store)
+        
+        #expect(outcome == .saved(identifier: "demo-deny-hosts", revision: 7))
+        // The tunnel decides with an unknown application, so an application rule would deny everything.
+        #expect(DemoFilterPolicy.policyWithProbeBlock.rules.allSatisfy { $0.match.application == nil })
+        let hosts = DemoFilterPolicy.policyWithProbeBlock.rules.flatMap { $0.match.destinationHosts ?? [] }
+        #expect(hosts.contains(DemoFilterPolicy.probeBlockedHost))
+        #expect(hosts.contains(DemoFilterPolicy.blockedHost))
+        #expect(DemoFilterPolicy.policyWithProbeBlock.revision > DemoFilterPolicy.policyWithUnreachableResolver.revision)
+    }
+    
+    @Test
+    func `The lookup probe argument alone saves no policy`() {
+        #expect(DemoFilterPolicy.document(arguments: ["WardAxis", DemoFilterPolicy.lookupProbeLaunchArgument]) == nil)
+    }
+
+#if os(iOS) || os(tvOS)
+    @Test
+    func `The lookup probe keeps only the class of a resolver result`() {
+        #expect(DemoLookupProbe.outcome(of: 0) == .resolves)
+        #expect(DemoLookupProbe.outcome(of: EAI_NONAME) == .notFound)
+        #expect(DemoLookupProbe.outcome(of: EAI_AGAIN) == .failed)
+        #expect(DemoLookupProbe.outcome(of: EAI_FAIL) == .failed)
+    }
+#endif
+
+    @Test
     func `No saved configuration reads as not configured`() {
         #expect(FilterConfigurationService.state(of: nil, ownProviderIdentifier: Self.ownID) == .notConfigured)
     }

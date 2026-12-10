@@ -25,7 +25,7 @@ Terms:
 | DNSProxy | System extension, `dns-proxy` | macOS | Root, App Sandbox | Works: checks every DNS query against the policy and sends it to the resolver the policy configures ([ADR 0032](adr/0032-dns-proxy-lifecycle.md), [ADR 0033](adr/0033-dns-domain-policy.md), [ADR 0036](adr/0036-upstream-resolver-configuration.md)) |
 | TransparentProxy | System extension, `app-proxy` | macOS | Root | Shell: refuses to start |
 | URLFilter | ExtensionKit | macOS, iOS | System | Works: returns a Bloom prefilter compiled from the policy; the system asks the PIR server about each possible match ([ADR 0038](adr/0038-url-filter.md)) |
-| PacketTunnel | App extension | iOS, tvOS | System | Shell: refuses to start |
+| PacketTunnel | App extension | iOS, tvOS | System | DNS-only packet tunnel: decides each query against the policy ([ADR 0040](adr/0040-packet-tunnel-dns-filter.md)) |
 | SafariWebExtension | App extension | macOS, iOS | Safari | Shell: cancels every native message |
 | MailExtension | App extension (MailKit) | macOS | Mail | Shell: declares no capability |
 | Agent | Login item | macOS | User | Shell: exits at once. Nothing registers it |
@@ -37,7 +37,7 @@ Packages that the extensions share with the app:
 | `WardAxisCore` | All | Schemas, `SchemaCodec`, `BoundedJSON`, field rules |
 | `WardAxisPolicy` | App, NetworkFilter, DNSProxy | Policy model, matching, snapshots, `ProviderPolicyDocument`, `ProviderPolicyLoader` |
 | `WardAxisFilter` | App, NetworkFilter, DNSProxy | `FilterLifecycle`, `AuditTokenIdentityResolver`, the XPC diagnostics channel |
-| `WardAxisDNS` | DNSProxy (later also PacketTunnel on tvOS) | DNS parsing, limits, TCP framing, exchange check, NXDOMAIN answer |
+| `WardAxisDNS` | DNSProxy, PacketTunnel | DNS parsing, limits, TCP framing, exchange check, NXDOMAIN answer |
 | `WardAxisDNSPolicy` | DNSProxy | `DNSQueryDecider`, `DNSPolicyLifecycle` |
 | `WardAxisTelemetry` | All | `Log` over `os.Logger` |
 
@@ -296,7 +296,6 @@ Every shell refuses to work: without a policy, a provider would decide on no bas
 | Shell | Behavior |
 |---|---|
 | TransparentProxy | `startProxy` completes with `featureUnsupported`. The system routes no flow to it. The app does not activate it |
-| PacketTunnel | `startTunnel` completes with an error. No VPN configuration exists |
 | SafariWebExtension | Manifest V3 with empty `permissions` and `host_permissions`. The handler cancels every native message without reading it |
 | MailExtension | Declares no `MEExtensionCapabilities`, returns no handler |
 | Agent | `exit(EXIT_SUCCESS)` at once. `SMAppService` does not register it |

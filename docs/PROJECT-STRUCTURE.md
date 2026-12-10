@@ -49,7 +49,7 @@ WardAxis/
 | `Core/Error/` | `AppError` |
 | `Navigation/` | `AppCoordinator`, `Route`, `RoutePresentation`, `RouteResolver` |
 | `Views/` | `RootView.swift`: root view, splash-to-main switch, tab view |
-| `Features/<Name>/` | View and view model side by side. Folders: `Decisions`, `Help`, `Home`, `Logs`, `NetworkFilter` (macOS tab, [ADR 0025](adr/0025-system-extension-lifecycle.md)), `DNSProxy` (macOS DNS Protection tab, [ADR 0032](adr/0032-dns-proxy-lifecycle.md)), `URLFilter` (macOS and iOS URL Filter tab, [ADR 0038](adr/0038-url-filter.md)), `SystemExtension` (`SystemExtensionLifecycleModel`, the lifecycle both tabs share), `Settings`, `Splash` |
+| `Features/<Name>/` | View and view model side by side. Folders: `Decisions`, `Help`, `Home`, `Logs`, `NetworkFilter` (macOS tab, [ADR 0025](adr/0025-system-extension-lifecycle.md)), `DNSProxy` (macOS DNS Protection tab, [ADR 0032](adr/0032-dns-proxy-lifecycle.md)), `URLFilter` (macOS and iOS URL Filter tab, [ADR 0038](adr/0038-url-filter.md)), `PacketTunnel` (iOS and tvOS DNS Protection tab, with the DEBUG lookup check `DemoLookupProbe`, [ADR 0040](adr/0040-packet-tunnel-dns-filter.md)), `SystemExtension` (`SystemExtensionLifecycleModel`, the lifecycle both tabs share), `Settings`, `Splash` |
 | `Services/Alert/` | `AlertManagerProtocol`, `AlertManager` (and `MockAlertManager`), `InAppAlert` |
 | `Services/SystemExtension/` | `SystemExtensionServiceProtocol`, `SystemExtensionService`, `SystemExtensionIdentifier`, `SystemExtensionComponent` ([ADR 0006](adr/0006-debug-system-extension-activation.md), [ADR 0025](adr/0025-system-extension-lifecycle.md), [ADR 0032](adr/0032-dns-proxy-lifecycle.md) D1) |
 | `Services/ConfigurationCallSupport.swift` | `SerialCalls`, `OwnChangeWindow`, shared by both network configuration services |
@@ -112,7 +112,7 @@ The embedded components ([ADR 0005](adr/0005-extension-shells.md)). Each one is 
 | `WardAxisManagement` | `WardAxisManagement` (`Endpoint/`, `Feed/`, `Identity/`, `SecureStorage/`), `WardAxisManagementTestSupport` | `WardAxisManagementTests` |
 | `WardAxisManagementAPI` | `WardAxisAPIClient`, `WardAxisAPIServer`, `WardAxisAPIContract`, `WardAxisAPIFixtures`; `scripts/lint-openapi.sh` | `WardAxisAPITests` |
 
-The app target links `WardAxisTelemetry`, `WardAxisManagement`, `WardAxisPolicy` (also for the provider policy key) and `WardAxisFilter`. The `NetworkFilter` target links `WardAxisFilter`, `WardAxisPolicy`, `WardAxisCore` and `WardAxisTelemetry`. The `DNSProxy` target links `WardAxisDNS`, `WardAxisDNSPolicy`, `WardAxisPolicy`, `WardAxisFilter`, `WardAxisCore` and `WardAxisTelemetry` ([ADR 0032](adr/0032-dns-proxy-lifecycle.md), [ADR 0033](adr/0033-dns-domain-policy.md) D7); `PacketTunnel` (NET-025) will link `WardAxisDNS` too. `WardAxisCoreSynthetic`, `WardAxisPolicyTestSupport`, `WardAxisManagementTestSupport` and `WardAxisAPIFixtures` are for test targets only. See [ARCHITECTURE.md](ARCHITECTURE.md#packages).
+The app target links `WardAxisTelemetry`, `WardAxisManagement`, `WardAxisPolicy` (also for the provider policy key) and `WardAxisFilter`. The `NetworkFilter` target links `WardAxisFilter`, `WardAxisPolicy`, `WardAxisCore` and `WardAxisTelemetry`. The `DNSProxy` target links `WardAxisDNS`, `WardAxisDNSPolicy`, `WardAxisPolicy`, `WardAxisFilter`, `WardAxisCore` and `WardAxisTelemetry` ([ADR 0032](adr/0032-dns-proxy-lifecycle.md), [ADR 0033](adr/0033-dns-domain-policy.md) D7). The `PacketTunnel` target links `WardAxisDNS`, `WardAxisDNSPolicy`, `WardAxisPolicy`, `WardAxisCore`, `WardAxisTelemetry` and libresolv ([ADR 0040](adr/0040-packet-tunnel-dns-filter.md)). `WardAxisCoreSynthetic`, `WardAxisPolicyTestSupport`, `WardAxisManagementTestSupport` and `WardAxisAPIFixtures` are for test targets only. See [ARCHITECTURE.md](ARCHITECTURE.md#packages).
 
 ---
 
@@ -166,7 +166,7 @@ Edit build settings here, not in the Xcode UI.
 | `Tests/UnitTests/Features/Settings/` | `SettingsViewModel` |
 | `Tests/UnitTests/Logger/` | Log parser, `LogReaderService`, `LogsViewerViewModel` |
 | `Tests/UnitTests/Navigation/` | `AppCoordinator`, `RoutePresentation`, `RouteResolver` |
-| `Tests/UITests/` | XCUITest: launch and deep links (gate); `AppTourUITests` and `URLFilterDeviceUITests`, which run only from the `WardAxisDeviceChecks` scheme ([ADR 0039](adr/0039-device-check-automation.md)) |
+| `Tests/UITests/` | XCUITest: launch and deep links (gate); `AppTourUITests`, `URLFilterDeviceUITests` and `DNSTunnelDeviceUITests`, which run only from the `WardAxisDeviceChecks` scheme ([ADR 0039](adr/0039-device-check-automation.md)) |
 
 Package tests live in each package's `Tests/` folder. See [TESTING.md](TESTING.md).
 

@@ -31,6 +31,7 @@ final class AppCoordinator {
     
     /// Push path of the URL Filter tab (macOS and iOS).
     var urlFilterNavigationPath = NavigationPath()
+    var packetTunnelNavigationPath = NavigationPath()
     
     /// Push path of the Settings tab, so a route pushed from settings lands on
     /// the stack the user sees.
@@ -68,6 +69,7 @@ final class AppCoordinator {
         case networkFilter
         case dnsProxy
         case urlFilter
+        case packetTunnel
         case settings
         
         var title: LocalizedStringKey {
@@ -77,6 +79,7 @@ final class AppCoordinator {
             case .networkFilter: L.Main.Tab.networkFilter
             case .dnsProxy: L.Main.Tab.dnsProxy
             case .urlFilter: L.Main.Tab.urlFilter
+            case .packetTunnel: L.Main.Tab.packetTunnel
             case .settings: L.Main.Tab.settings
             }
         }
@@ -88,12 +91,14 @@ final class AppCoordinator {
             case .networkFilter: Symbol.networkFilter
             case .dnsProxy: Symbol.dnsProxy
             case .urlFilter: Symbol.urlFilter
+            case .packetTunnel: Symbol.packetTunnel
             case .settings: Symbol.settings
             }
         }
         
         /// Only macOS has system extensions, so only macOS shows the Network Filter and DNS Protection tabs.
-        /// The URL filter exists on macOS and iOS (ADR 0038), not on tvOS.
+        /// The URL filter exists on macOS and iOS (ADR 0038), not on tvOS. The packet tunnel is the DNS
+        /// protection of iOS and tvOS (ADR 0040); macOS has the DNS proxy.
         var isAvailable: Bool {
             switch self {
             case .home, .decisions, .settings:
@@ -106,6 +111,12 @@ final class AppCoordinator {
 #endif
             case .urlFilter:
 #if os(macOS) || os(iOS)
+                true
+#else
+                false
+#endif
+            case .packetTunnel:
+#if os(iOS) || os(tvOS)
                 true
 #else
                 false
@@ -191,6 +202,7 @@ final class AppCoordinator {
         case .networkFilter: networkFilterNavigationPath
         case .dnsProxy: dnsProxyNavigationPath
         case .urlFilter: urlFilterNavigationPath
+        case .packetTunnel: packetTunnelNavigationPath
         case .settings: settingsNavigationPath
         }
     }
@@ -202,6 +214,7 @@ final class AppCoordinator {
         case .networkFilter: change(&networkFilterNavigationPath)
         case .dnsProxy: change(&dnsProxyNavigationPath)
         case .urlFilter: change(&urlFilterNavigationPath)
+        case .packetTunnel: change(&packetTunnelNavigationPath)
         case .settings: change(&settingsNavigationPath)
         }
     }
@@ -294,6 +307,7 @@ final class AppCoordinator {
         networkFilterNavigationPath = NavigationPath()
         dnsProxyNavigationPath = NavigationPath()
         urlFilterNavigationPath = NavigationPath()
+        packetTunnelNavigationPath = NavigationPath()
         settingsNavigationPath = NavigationPath()
         tabsWithUnsavedChanges = []
         blockedTabSwitch = nil

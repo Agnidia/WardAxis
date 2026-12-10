@@ -47,6 +47,10 @@ enum L {
                 "main.tab.urlFilter"
             }
             
+            static var packetTunnel: LocalizedStringKey {
+                "main.tab.packetTunnel"
+            }
+            
             static var settings: LocalizedStringKey {
                 "main.tab.settings"
             }
@@ -636,6 +640,94 @@ enum L {
             case .policyUnavailable: "urlFilter.failure.policyUnavailable"
             case .policyRefused: "urlFilter.failure.policyRefused"
             case .unknown(let code): "urlFilter.failure.unknown \(code)"
+            }
+        }
+    }
+    
+    // MARK: - Packet Tunnel
+    
+    enum PacketTunnel {
+        static var title: LocalizedStringKey {
+            "packetTunnel.title"
+        }
+        
+        static var section: LocalizedStringKey {
+            "packetTunnel.section"
+        }
+        
+        static var toggle: LocalizedStringKey {
+            "packetTunnel.toggle"
+        }
+        
+        static var footer: LocalizedStringKey {
+            "packetTunnel.footer"
+        }
+        
+        static var stateTitle: LocalizedStringKey {
+            "packetTunnel.state.title"
+        }
+        
+        static var stateUnknown: LocalizedStringKey {
+            "packetTunnel.state.unknown"
+        }
+        
+        static var stateNotConfigured: LocalizedStringKey {
+            "packetTunnel.state.notConfigured"
+        }
+        
+        static var stateOn: LocalizedStringKey {
+            "packetTunnel.state.on"
+        }
+        
+        static var stateOff: LocalizedStringKey {
+            "packetTunnel.state.off"
+        }
+        
+        static var stateForeign: LocalizedStringKey {
+            "packetTunnel.state.foreign"
+        }
+        
+        static var statusTitle: LocalizedStringKey {
+            "packetTunnel.status.title"
+        }
+        
+        static func status(_ status: PacketTunnelStatus) -> LocalizedStringKey {
+            switch status {
+            case .invalid: "packetTunnel.status.invalid"
+            case .disconnected: "packetTunnel.status.disconnected"
+            case .connecting: "packetTunnel.status.connecting"
+            case .connected: "packetTunnel.status.connected"
+            case .reasserting: "packetTunnel.status.reasserting"
+            case .disconnecting: "packetTunnel.status.disconnecting"
+            }
+        }
+        
+        static var removeForeign: LocalizedStringKey {
+            "packetTunnel.removeForeign"
+        }
+        
+        static var confirmTitle: LocalizedStringKey {
+            "packetTunnel.confirm.title"
+        }
+        
+        static var confirmMessage: LocalizedStringKey {
+            "packetTunnel.confirm.message"
+        }
+        
+        static var confirmAction: LocalizedStringKey {
+            "packetTunnel.confirm.action"
+        }
+        
+        static func failure(_ reason: PacketTunnelViewModel.FailureReason) -> LocalizedStringKey {
+            switch reason {
+            case .unsupportedPlatform: "packetTunnel.failure.unsupportedPlatform"
+            case .reinstall: "packetTunnel.failure.reinstall"
+            case .removeForeign: "packetTunnel.failure.removeForeign"
+            case .permissionDenied: "packetTunnel.failure.permissionDenied"
+            case .tryAgain: "packetTunnel.failure.tryAgain"
+            case .managedByProfile: "packetTunnel.failure.managedByProfile"
+            case .policyRefused: "packetTunnel.failure.policyRefused"
+            case .unknown(let code): "packetTunnel.failure.unknown \(code)"
             }
         }
     }

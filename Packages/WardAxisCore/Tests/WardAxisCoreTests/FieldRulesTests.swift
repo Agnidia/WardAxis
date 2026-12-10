@@ -124,4 +124,59 @@ struct FieldRulesTests {
         #expect(any.bytes == Array(repeating: 0, count: 16))
         #expect(any.prefixLength == 0)
     }
+    
+    // MARK: - Address bytes to text
+    
+    @Test(arguments: [
+        ([0, 0, 0, 0] as [UInt8], "0.0.0.0"), ([1, 1, 1, 1], "1.1.1.1"), ([192, 168, 1, 254], "192.168.1.254"),
+        ([255, 255, 255, 255], "255.255.255.255"), ([198, 18, 0, 2], "198.18.0.2"), ([10, 0, 9, 100], "10.0.9.100")
+    ])
+    func `Four bytes give the dotted decimal text`(bytes: [UInt8], text: String) {
+        #expect(FieldRules.canonicalAddressText(bytes) == text)
+    }
+    
+    @Test(arguments: [
+        ([0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] as [UInt8], "2001:db8::1"),
+        ([UInt8](repeating: 0, count: 16), "::"),
+        ([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], "::1"),
+        ([0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], "fe80::1"),
+        ([0xFD, 0x77, 0x61, 0x72, 0x64, 0x61, 0x00, 0x01, 0, 0, 0, 0, 0, 0, 0, 2], "fd77:6172:6461:1::2"),
+        ([0x20, 0x01, 0x0D, 0xB8, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], "2001:db8:1:1:1:1:1:1"),
+        ([0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1], "2001:db8:0:1::1"),
+        ([0x26, 0x06, 0x47, 0x00, 0x47, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0x11, 0x11], "2606:4700:4700::1111"),
+        ([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 1, 2, 3, 4], "::ffff:102:304")
+    ])
+    func `Sixteen bytes give the RFC 5952 text`(bytes: [UInt8], text: String) {
+        #expect(FieldRules.canonicalAddressText(bytes) == text)
+    }
+    
+    @Test(arguments: [0, 1, 2, 3, 5, 6, 8, 15, 17, 32, 255])
+    func `Any other length gives no text`(count: Int) {
+        #expect(FieldRules.canonicalAddressText([UInt8](repeating: 1, count: count)) == nil)
+    }
+    
+    @Test
+    func `The text of any address is canonical, so it passes the policy field rules`() {
+        var state: UInt64 = 0x5EED0040
+        func nextByte() -> UInt8 {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return UInt8(truncatingIfNeeded: state >> 33)
+        }
+        for index in 0..<3000 {
+            var ipv4 = (0..<4).map { _ in nextByte() }
+            var ipv6 = (0..<16).map { _ in nextByte() }
+            // Zero runs are where the shortening rule is easy to get wrong.
+            if index % 3 == 0 {
+                for position in 0..<16 where nextByte() < 160 {
+                    ipv6[position] = 0
+                }
+                ipv4[Int(nextByte()) % 4] = 0
+            }
+            let text4 = FieldRules.canonicalAddressText(ipv4)
+            let text6 = FieldRules.canonicalAddressText(ipv6)
+            
+            #expect(text4.map(FieldRules.isCanonicalIPv4) == true)
+            #expect(text6.map(FieldRules.isCanonicalIPv6) == true)
+        }
+    }
 }
