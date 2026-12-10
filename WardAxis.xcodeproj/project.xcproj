@@ -101,7 +101,10 @@
         }, {
           "target": "UITests",
           "inclusions": [
+            "UITests/AppTourUITests.swift",
+            "UITests/DeviceCheckSupport.swift",
             "UITests/LaunchUITests.swift",
+            "UITests/URLFilterDeviceUITests.swift",
           ],
         },
       ],
@@ -248,7 +251,7 @@
         {
           "kind": "script",
           "name": "SwiftFormat",
-          "log-environment-variables": true,
+          "log-environment-variables": false,
           "run-on-every-build": true,
           "shell": "/bin/sh",
           "script": [

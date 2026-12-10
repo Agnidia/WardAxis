@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "defaults": {
+    "channelTolerance": 24,
+    "maxChangedRatio": 0.02,
+    "masks": [
+      {
+        "x": 0.0,
+        "y": 0.0,
+        "w": 1.0,
+        "h": 0.06
+      }
+    ]
+  },
+  "checkpoints": {
+    "*": {
+      "channelTolerance": 64,
+      "maxChangedRatio": 0.5
+    },
+    "vm-*": {
+      "pixelDiff": true,
+      "maxChangedRatio": 0.1,
+      "channelTolerance": 48,
+      "masks": [
+        {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1.0,
+          "h": 0.08
+        }
+      ]
+    },
+    "tour-01-home": {
+      "mustContain": [
+        "Welcome"
+      ]
+    },
+    "tour-02-decisions": {
+      "mustContain": [
+        "Decisions"
+      ],
+      "pixelDiff": false
+    },
+    "tour-03-urlFilter": {
+      "mustContain": [
+        "URL Filter"
+      ],
+      "maxChangedRatio": 0.03
+    },
+    "tour-04-networkFilter": {
+      "mustContain": [
+        "Network Filter"
+      ]
+    },
+    "tour-05-dnsProxy": {
+      "mustContain": [
+        "DNS Protection"
+      ]
+    },
+    "tour-06-diagnostics": {
+      "mustContain": [
+        "Diagnostics"
+      ],
+      "maxChangedRatio": 0.05
+    },
+    "tour-07-settings": {
+      "mustContain": [
+        "Settings",
+        "Dark Mode"
+      ]
+    },
+    "tour-08-help": {
+      "mustContain": [
+        "Help",
+        "Frequently Asked Questions"
+      ]
+    },
+    "tour-09-logs": {
+      "mustContain": [
+        "Logs"
+      ],
+      "pixelDiff": false
+    },
+    "tour-10-refused-link": {
+      "mustNotContain": [
+        "Cannot Open"
+      ],
+      "maxChangedRatio": 0.03
+    },
+    "uf-01-running": {
+      "mustContain": [
+        "URL Filter"
+      ],
+      "maxChangedRatio": 0.03
+    },
+    "uf-02-blocked": {
+      "mustNotContain": [
+        "can't find the server",
+        "cannot find the server",
+        "server cannot be found",
+        "server can't be found",
+        "documentation examples"
+      ],
+      "pixelDiff": false,
+      "mustContain": [
+        "couldn't load any data"
+      ]
+    },
+    "uf-03-example": {
+      "mustContain": [
+        "documentation examples"
+      ],
+      "pixelDiff": false
+    },
+    "uf-04-rev4-blocked": {
+      "mustNotContain": [
+        "can't find the server",
+        "cannot find the server",
+        "server cannot be found",
+        "server can't be found",
+        "documentation examples"
+      ],
+      "pixelDiff": false,
+      "mustContain": [
+        "couldn't load any data"
+      ]
+    },
+    "uf-05-off-not-blocked": {
+      "mustNotContain": [
+        "couldn't load any data"
+      ],
+      "pixelDiff": false
+    },
+    "uf-06-replay-running": {
+      "mustContain": [
+        "URL Filter"
+      ],
+      "maxChangedRatio": 0.03
+    },
+    "uf-07-refused": {
+      "mustContain": [
+        "refused"
+      ],
+      "maxChangedRatio": 0.05
+    }
+  }
+}

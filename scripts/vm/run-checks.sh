@@ -73,7 +73,29 @@ ask() {
     IFS= read -r "$2"
 }
 
-record() { results+=("$(printf '%-5s %s. %s' "$1" "$step_number" "$2")"); }
+# The host (scripts/vm/run-recorded.sh) screenshots the VM window when it reads a CHECKPOINT
+# line, and takes results.txt as this run's only when the run reached its summary, so both
+# files start empty. The files hold step titles and pass or fail only.
+readonly CHECK_DIR="$HOME/wardaxis-checks"
+mkdir -p "$CHECK_DIR" && chmod 700 "$CHECK_DIR"
+rm -f "$CHECK_DIR/results.txt"
+: >"$CHECK_DIR/checkpoints.txt"
+
+checkpoint_slug() {
+    printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' \
+        | cut -c1-40 | sed -E 's/-+$//'
+}
+
+# The leading newline puts the line at the start of a line after a prompt that has none, so
+# the host's line parser sees it. The slug drops the parenthesised part of a title: it holds
+# pids, timings and exit codes that differ per run, and the slug names the baseline file.
+record() {
+    results+=("$(printf '%-5s %s. %s' "$1" "$step_number" "$2")")
+    local line
+    line="$(printf 'CHECKPOINT %02d-%s %s' "$step_number" "$(checkpoint_slug "${2%% (*}")" "$1")"
+    printf '\n%s\n' "$line"
+    printf '%s\n' "$line" >>"$CHECK_DIR/checkpoints.txt"
+}
 
 # confirm "question" "title": asks the tester about what only the screen shows.
 confirm() {
@@ -724,5 +746,6 @@ fi
 
 printf '\n\033[1mSummary\033[0m (started %s)\n' "$STARTED"
 printf '%s\n' "${results[@]:-nothing run}"
+(umask 077 && printf '%s\n' "${results[@]:-nothing run}" >"$CHECK_DIR/results.txt")
 printf '\nWhen you are done: vm/collect-report.sh for an issue, then vm/cleanup.sh.\n'
 ! grep -q '^FAIL' <<<"$(printf '%s\n' "${results[@]:-}")"

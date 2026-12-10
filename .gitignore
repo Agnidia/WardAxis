@@ -67,7 +67,12 @@ fastlane/test_output
 # Local secrets and tool artifacts
 Server/.env
 .context/
+# Local build overrides, among them the URL filter PIR token (ADR 0038 D4)
+Configurations/local.xcconfig
 
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Device and VM check runs, baselines and tool builds (ADR 0039)
+.device-checks/

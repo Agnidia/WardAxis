@@ -1,0 +1,83 @@
+# ADR 0039: Device check automation
+
+## Status
+
+Accepted on 2026-12-09 (follow-up of NET-024, #36).
+
+## Context
+
+Each device check ran by hand: a person turned switches on and off, accepted system prompts, opened Safari and read the result. The URL filter checks of [ADR 0038](0038-url-filter.md) took about 20 round trips per device, and a person had to describe each screen. A screen nobody looked at closely was a check nobody ran. The refusal loop of ADR 0038 D3 was found only by chance.
+
+| Constraint | Source |
+|---|---|
+| The `WardAxis` scheme tests in Release, where the `-WardAxis*` DEBUG launch arguments do nothing | `WardAxis.xcscheme`, [ADR 0006](0006-debug-system-extension-activation.md) |
+| No device identifier in the repository | [TEST-DEVICES.md](../TEST-DEVICES.md#rules) |
+| macOS lets no script approve a system extension; iOS lets no UI test enter the passcode | [TEST-DEVICES.md](../TEST-DEVICES.md#system-extension-approval-macos-vm) |
+| The PIR token stays out of the repository and out of logs | ADR 0038 D4 |
+| The quality gate stays fast and needs no device | [AGENTS.md](../../AGENTS.md#quality-gates-run-before-pr) |
+
+Trust boundary: the lab test runner. Code on the development Mac drives a paired lab device through XCUITest and `devicectl`, and reads back screenshots, a screen recording and one record from the URL filter extension's container. See [THREAT-MODEL.md](../THREAT-MODEL.md#trust-boundaries).
+
+| Threat | Example |
+|---|---|
+| A1: A test taps a system prompt outside the lab | The normal gate runs on a developer's own iPhone, and a UI test accepts a URL filter or VPN prompt there |
+| A2: Captured screens leak | A screenshot or recording that shows hosts, page content or notifications is committed or uploaded with a run |
+| A3: A report leaks secrets | The report prints the PIR token, the policy document or the device UDID |
+| A4: A check passes on the wrong screen | A pixel-only comparison accepts Safari's "server not found" page as the block page, because both are mostly white |
+| A5: A run leaves the device filtered | A failed run leaves the URL filter on after the PIR server stops, so every site fails on that device |
+
+## Decision
+
+### D1: A separate Debug scheme and an explicit mode switch (A1)
+
+The device checks run only from the shared scheme `WardAxisDeviceChecks`. Its test action uses Debug and the test plan `deviceChecks.xctestplan`, which holds only `UITests`. The `WardAxis` scheme and `testPlan.xctestplan` stay unchanged.
+
+The suites `AppTourUITests` and `URLFilterDeviceUITests` skip unless the environment variable `WARDAXIS_DEVICE_CHECKS` is `tour`, `url-filter` or `all`. A UI test taps a system prompt only when the mode includes `url-filter`. Only `scripts/device/device-check.sh` sets the mode. The normal gate never sets it, so on any other run the suites skip and no prompt is touched.
+
+### D2: Text checks before pixel checks (A4)
+
+`scripts/device/compare-screens.swift` checks each named screenshot in two ways:
+
+| Check | Rule | Fails when |
+|---|---|---|
+| Text | Vision text recognition; case-insensitive match of `mustContain` and `mustNotContain` from `scripts/device/expectations.json` | A required text is missing, or a forbidden text appears, such as Safari's "can't find the server" on the blocked step |
+| Pixels | Per-channel tolerance and a maximum ratio of changed pixels, outside masked rectangles (status bar, timestamps) | The ratio is above the limit, or the size changed |
+
+A screenshot without a baseline is reported as new, not as a pass. A run in which every suite skipped or no screenshot was exported fails, so a mode switch that never reached the runner cannot pass. `--accept` refuses to take a failed screenshot as the baseline. A check that the text decides never depends on the pixel diff alone. Pages whose content can vary, such as Safari pages, have the pixel diff off. The tool bounds the expectations file and each decoded image, and prints only the rule strings that matched or failed, never the recognized text.
+
+### D3: Captured output stays local (A2, A3)
+
+Runs and baselines go to `.device-checks/`, which `.gitignore` excludes. Screenshots and recordings are never committed, attached to an issue or uploaded. The report holds the model, OS version, suite, test counts, the comparison table, the accepted URL filter revision and whether a document is present, and PIR request counts per path. It never holds the PIR token, `local.xcconfig`, the policy document, page text or a log line. The script copies the extension's `accepted-policy.json` to read the revision, then deletes the copy.
+
+### D4: The run always ends clean (A5)
+
+`URLFilterDeviceUITests` turns the filter off in its teardown, also when a step fails. When the run is interrupted or the tests fail, `device-check.sh` runs `testTurnFilterOff` on its own, and reports a person step if it cannot confirm the filter is off. `device-check.sh` starts the PIR server only for the `url-filter` suite and stops it in an exit trap that runs after `xcodebuild` returns.
+
+### D5: One person step per device
+
+The first approval of a URL filter can ask for the passcode, and a system extension in the macOS VM needs System Settings. No test enters a passcode or a password on an iOS device. The script reports such a step as a person's step; the VM keeps the procedure of [AGENTS.md](../../AGENTS.md#test-on-the-vm), with `scripts/vm/run-recorded.sh` taking a screenshot of the UTM window at each checkpoint of `run-checks.sh`.
+
+## Alternatives considered
+
+- **Manual checks only.** No new code. Rejected: slow, and a screen nobody reads closely passes unchecked (A4).
+- **Baselines in the repository.** Every clone compares against the same images. Rejected: screenshots can show hosts and notifications (A2), and they differ per device and OS build, so they would churn in every PR.
+- **Pixel comparison only.** Simple and exact. Rejected: a blank error page and a blank block page look alike (A4).
+- **Run the device suites in the normal scheme.** One scheme fewer. Rejected: the normal scheme tests in Release, where the demo arguments do nothing, and the gate would tap prompts on any device it runs on (A1).
+
+## Consequences
+
+- One command runs the checks per device and leaves named screenshots, a recording and a report.
+- The baseline of a device is accepted by a person (`--accept`) after they read the screenshots of a run.
+- The first URL filter approval and every system extension approval still need a person.
+- A new screen needs a checkpoint name in a UI test and an entry in `expectations.json`.
+
+## Validation
+
+| Check | Kind | Scope | Decision |
+|---|---|---|---|
+| `xcodebuild -scheme WardAxis test` on macOS: the new suites skip | Test | Mode switch off in the gate | D1 |
+| `compare-screens --self-test` | Script | Identical, changed, masked, new, text found, oversize expectations refused | D2 |
+| `scripts/device/device-check.sh --suite url-filter`, interrupted with Ctrl-C during a step | Script, manual | The script runs `testTurnFilterOff`, stops the PIR server, and reports a person step if the filter may still be on; exit 1 | D4 |
+| `scripts/device/device-check.sh --suite tour` with `WARDAXIS_DEVICE_CHECKS` not reaching the runner | Script | Every suite skips, no screenshot is exported, and the run fails instead of passing | D2 |
+| `git check-ignore .device-checks/` | Script | Captured output stays local | D3 |
+| Review of `report.md` after a run | Manual | No token, document, page text or UDID | D3 |
