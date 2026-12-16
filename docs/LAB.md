@@ -18,7 +18,7 @@ Apple approves a restricted entitlement per team. Record every change of status 
 
 | Entitlement | Requested | Status | Apple reference | Updated |
 |---|---|---|---|---|
-| `com.apple.developer.endpoint-security.client` | 2026-11-25 | Submitted | Request ID `2S8NC8ZH3L` | 2026-11-25 |
+| `com.apple.developer.endpoint-security.client` | 2026-11-25 | Approved (individual team) | Request ID `2S8NC8ZH3L` | 2026-12-16 |
 
 Status values: `To submit`, `Submitted`, `Approved`, `Rejected`.
 
@@ -86,3 +86,9 @@ The ES entitlement belongs to the ES system extension only, never to the app ([A
 3. Add the System Extension capability (`com.apple.developer.system-extension.install`) to the app App ID `com.agnidia.wardaxis.lab`, then regenerate `WardAxis Lab Developer ID`. Add the same key to `Configurations/Entitlements/App-Lab.entitlements`. The app profile never carries the ES entitlement.
 4. Add the ES entitlement only to the lab-only entitlements file of the ES system-extension target. Never add it to an app entitlements file in `Configurations/Entitlements/`.
 5. Update the status table above.
+
+| Item | Value | Done |
+|---|---|---|
+| ES system extension App ID | `com.agnidia.wardaxis.lab.endpointsecurity` | 2026-12-16 |
+| ES system extension profile | `Endpoint Security client` (Developer ID, carries `com.apple.developer.endpoint-security.client`) | 2026-12-16 |
+| App profile `WardAxis Lab Developer ID` | `com.agnidia.wardaxis.lab` with `system-extension.install`, without the ES entitlement | 2026-12-16 |
