@@ -14,9 +14,10 @@ import WardAxisTelemetry
 ///
 /// Trust boundary: the app to the system. An enabled configuration sends every DNS lookup of the
 /// device through the provider and makes the system restart it after a reboot, and the system shows
-/// a VPN indicator while it runs. So only the user's confirmed action (``confirmEnable()``) turns it
-/// on, and only with a configuration that was read. A foreign configuration is never adopted, only
-/// removed. The screen shows state words, never a name, address or document.
+/// a VPN indicator while it runs. So only ``enable()`` turns it on: it asks the consent gate first
+/// (ADR 0041), and it needs a configuration that was read. A foreign configuration is never adopted,
+/// only removed. Turning off, removing a foreign configuration and the policy refresh at load need no
+/// consent. The screen shows state words, never a name, address or document.
 @Observable @MainActor
 final class PacketTunnelViewModel {
     /// What the user can do about a failed configuration change.
@@ -62,19 +63,20 @@ final class PacketTunnelViewModel {
     /// Why the last read failed; `nil` once a read succeeds.
     private(set) var configurationReadError: PacketTunnelConfigurationError?
     
-    /// Bound to the confirmation dialog that precedes the system's VPN prompt.
-    var isConfirmingEnable = false
-    
-    /// `true` from ``requestEnable()`` until the dialog is confirmed or cancelled: the user's
-    /// one-shot consent.
-    private var pendingConfirmation = false
+    /// Asked before the system's VPN prompt; it also drives the consent screen and the review banner.
+    let consent: ConsentGateModel
     
     private let service: any PacketTunnelConfigurationServiceProtocol
     private let settleInterval: Duration
     private let logger = Log(category: .tunnel)
     
-    init(service: any PacketTunnelConfigurationServiceProtocol, settleInterval: Duration = .seconds(1)) {
+    init(
+        service: any PacketTunnelConfigurationServiceProtocol,
+        consent: any ConsentServiceProtocol,
+        settleInterval: Duration = .seconds(1)
+    ) {
         self.service = service
+        self.consent = ConsentGateModel(component: .packetTunnel, consent: consent)
         self.settleInterval = settleInterval
     }
     
@@ -109,6 +111,12 @@ final class PacketTunnelViewModel {
         changeStatus != .inProgress && configurationState == .foreign
     }
     
+    /// The tunnel is on, but the store holds no consent for it (a record that was removed or predates the
+    /// current text). The tab offers the consent screen next to its switch, which still turns it off.
+    var needsConsentReview: Bool {
+        consent.needsReview(whileOn: isTunnelOn)
+    }
+    
     var stateText: LocalizedStringKey {
         switch configurationState {
         case nil: L.PacketTunnel.stateUnknown
@@ -139,30 +147,17 @@ final class PacketTunnelViewModel {
     
     // MARK: - Actions
     
-    /// Opens the confirmation; sends nothing to the system.
-    func requestEnable() {
+    /// The only path that turns the tunnel on. Without consent it shows the consent screen and sends
+    /// nothing to the system; declining runs nothing. The state is checked again after the answer,
+    /// because the configuration can change while the screen is up.
+    func enable() async {
         guard canEnable else { return }
-        pendingConfirmation = true
-        isConfirmingEnable = true
-    }
-    
-    func cancelEnable() {
-        pendingConfirmation = false
-        isConfirmingEnable = false
-    }
-    
-    /// The only path that turns the tunnel on: the user confirmed the dialog. It takes the one
-    /// pending confirmation, synchronously and before any await, so a confirm without a request,
-    /// after a cancel, or a second one for the same request does nothing. It does not read
-    /// ``isConfirmingEnable``: SwiftUI clears that binding when the button is pressed, before the
-    /// task that calls this runs.
-    func confirmEnable() async {
-        guard pendingConfirmation else { return }
-        pendingConfirmation = false
-        isConfirmingEnable = false
-        guard canEnable else { return }
-        await changeConfiguration { service throws(PacketTunnelConfigurationError) in try await service.setEnabled(true) }
-        await settleStatus()
+        // Weak: the gate keeps the action while the sheet is up, and must not keep the model alive with it.
+        await consent.perform { [weak self] in
+            guard let self, canEnable else { return }
+            await changeConfiguration { service throws(PacketTunnelConfigurationError) in try await service.setEnabled(true) }
+            await settleStatus()
+        }
     }
     
     func disable() async {
@@ -186,11 +181,13 @@ final class PacketTunnelViewModel {
     func monitorConfiguration() async {
         let configurationChanges = service.configurationChanges()
         let statusChanges = service.statusChanges()
+        await consent.refresh()
         await refreshConfiguration()
         await savePolicyIfTunnelOn()
         async let configuration: Void = followConfiguration(configurationChanges)
         async let status: Void = followStatus(statusChanges)
-        _ = await (configuration, status)
+        async let consentChanges: Void = consent.monitorChanges()
+        _ = await (configuration, status, consentChanges)
     }
     
     private func followConfiguration(_ changes: AsyncStream<Void>) async {
@@ -274,8 +271,8 @@ final class PacketTunnelViewModel {
         }
     }
     
-    /// The user already turned the tunnel on, so only its policy changes: the saved document is
-    /// replaced and a running provider takes it up without a restart.
+    /// Only the policy of an already enabled tunnel changes, so this needs no consent: the saved
+    /// document is replaced and a running provider takes it up without a restart.
     private func savePolicyIfTunnelOn() async {
         guard isTunnelOn, changeStatus == .idle else { return }
         await changeConfiguration { service throws(PacketTunnelConfigurationError) in try await service.savePolicy() }

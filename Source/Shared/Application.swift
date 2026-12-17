@@ -50,6 +50,19 @@ struct Application: App {
 #if os(macOS)
         .windowStyle(.hiddenTitleBar)
         .defaultSize(WindowSize.main)
+        .commands {
+            // The hidden title bar hides the Home toolbar, so the menu is the way into Settings,
+            // and with it Withdraw Consent (ADR 0041 D5).
+            CommandGroup(replacing: .appSettings) {
+                Button(L.Settings.menuItem) {
+                    // A sheet cannot open over another one: the request would stay pending, unseen,
+                    // and open Settings later, for example over a consent screen just answered.
+                    guard coordinator.presentedSheet == nil, NSApp.keyWindow?.attachedSheet == nil else { return }
+                    coordinator.navigate(to: .settings)
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
+        }
 #endif
     }
 }

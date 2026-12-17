@@ -249,6 +249,7 @@ final class DNSProxyConfigurationService: DNSProxyConfigurationServiceProtocol {
         } catch {
             throw logged(Self.map(error), "remove")
         }
+        OwnChangeWindow.announceWrite(by: self)
         Self.logger.info("DNS proxy configuration removed", privacy: .public)
     }
     
@@ -267,7 +268,7 @@ final class DNSProxyConfigurationService: DNSProxyConfigurationServiceProtocol {
     }
     
     func changes() -> AsyncStream<Void> {
-        OwnChangeWindow.changes(named: .NEDNSProxyConfigurationDidChange) { [weak self] in
+        OwnChangeWindow.changes(named: .NEDNSProxyConfigurationDidChange, writesBy: self) { [weak self] in
             self?.ownChanges.shouldDeliver(at: .now)
         }
     }
@@ -300,6 +301,7 @@ final class DNSProxyConfigurationService: DNSProxyConfigurationServiceProtocol {
         } catch {
             throw logged(Self.map(error), "save")
         }
+        OwnChangeWindow.announceWrite(by: self)
     }
     
     private func currentState(ownProviderIdentifier: String) -> DNSProxyConfigurationState {

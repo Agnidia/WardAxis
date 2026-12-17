@@ -133,10 +133,11 @@ protocol PacketTunnelConfigurationServiceProtocol: Sendable {
     /// Removes the saved configuration, foreign or not. Succeeds when none exists.
     func remove() async throws(PacketTunnelConfigurationError)
     
-    /// Yields when the saved configuration changed, for example in System Settings. A change the
-    /// app's own call caused is dropped, because the reload that answers it would post the next
-    /// one. Changes that arrive before the consumer is ready merge into one. Ends when the calling
-    /// task is cancelled or the service is released.
+    /// Yields when the saved configuration changed, for example in System Settings, and after each
+    /// successful save or removal through this service, so that every screen on it reads the result.
+    /// The system's notification of the app's own call is dropped, because the reload that answers it
+    /// would post the next one. Changes that arrive before the consumer is ready merge into one. Ends
+    /// when the calling task is cancelled or the service is released.
     func configurationChanges() -> AsyncStream<Void>
     
     /// Yields when the connection status changed. Never dropped: reading the status posts nothing,

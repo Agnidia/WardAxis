@@ -12,7 +12,7 @@ import WardAxisTelemetry
 /// Activation, replacement and removal of one system extension, and the approval state the OS reports (ADR 0025).
 ///
 /// Trust boundary: the host app and `sysextd`. Activation installs a root-running bundle, so it starts
-/// only after the user confirms (``confirmEnable()``). Removal needs none: it is the safe direction.
+/// only through the consent gate (``requestEnable()``, ADR 0041). Removal needs none: it is the safe direction.
 /// A tab that saves a configuration passes the step that removes it as `before` of
 /// ``disable(before:)``, so no saved configuration outlives its extension (ADR 0026 D4).
 @Observable @MainActor
@@ -90,8 +90,8 @@ final class SystemExtensionLifecycleModel {
     /// The state the OS reports; `nil` before the first answer or after a failed query.
     private(set) var installState: SystemExtensionInstallState?
     
-    /// Bound to the confirmation dialog that precedes activation.
-    var isConfirmingEnable = false
+    /// The consent that precedes activation; the tab presents its sheet.
+    let consent: ConsentGateModel
     
     /// Busy only until the OS answers. Approval can wait indefinitely, so a request
     /// that needs approval may be replaced; the OS then fails the old one as superseded.
@@ -208,26 +208,21 @@ final class SystemExtensionLifecycleModel {
     private let service: any SystemExtensionServiceProtocol
     private let logger: Log
     
-    init(service: any SystemExtensionServiceProtocol, logger: Log) {
+    init(service: any SystemExtensionServiceProtocol, logger: Log, consent: ConsentGateModel) {
         self.service = service
         self.logger = logger
+        self.consent = consent
     }
     
-    /// Opens the confirmation; sends nothing to the OS.
-    func requestEnable() {
+    /// The only path to an activation request. Without consent it shows the consent screen and sends
+    /// nothing to the OS; the request follows only if the user allows.
+    func requestEnable() async {
         guard canEnable else { return }
-        isConfirmingEnable = true
-    }
-    
-    func cancelEnable() {
-        isConfirmingEnable = false
-    }
-    
-    /// The only path to an activation request: the user confirmed the dialog.
-    func confirmEnable() async {
-        isConfirmingEnable = false
-        guard canEnable else { return }
-        await run(completedStatus: .activated, before: nil) { $0.activate() }
+        // Weak: the gate keeps the action while the sheet is up, and must not keep the model alive with it.
+        await consent.perform { [weak self] in
+            guard let self, canEnable else { return }
+            await run(completedStatus: .activated, before: nil) { $0.activate() }
+        }
     }
     
     /// `before` runs first and must not throw: a failure in it does not stop the
@@ -260,10 +255,11 @@ final class SystemExtensionLifecycleModel {
     }
     
     func refreshInstallState() async {
+        let queried = (generation: requestGeneration, status: status)
         do {
             let state = try await service.installState()
             installState = state
-            reconcile(with: state)
+            reconcile(with: state, queried: queried)
         } catch {
             // Logged once per outage, not once per poll.
             if installState != nil, !Task.isCancelled {
@@ -335,7 +331,17 @@ final class SystemExtensionLifecycleModel {
     /// The OS can finish an approved request without a callback to this process, for
     /// example after System Settings approves it; the polled state then ends the wait.
     /// The request's later outcome is ignored, as for a replaced request.
-    private func reconcile(with state: SystemExtensionInstallState) {
+    private func reconcile(with state: SystemExtensionInstallState, queried: (generation: Int, status: Status)) {
+        // A change made outside this tab, such as Withdraw Consent in Settings, leaves the
+        // last outcome contradicting the OS; showing it would claim protection that is gone.
+        // Only a state read after the outcome counts: a query sent before the request
+        // finished can report the state the request has since changed.
+        if queried.generation == requestGeneration, queried.status == status, isContradicted(status, by: state) {
+            requestGeneration += 1
+            pendingCompletion = nil
+            status = .idle
+            return
+        }
         guard status == .needsApproval, let pendingCompletion else { return }
         let finished: Status? = switch (pendingCompletion, state) {
         case (.activated, .enabled): .activated
@@ -347,5 +353,15 @@ final class SystemExtensionLifecycleModel {
         requestGeneration += 1
         self.pendingCompletion = nil
         status = finished
+    }
+    
+    /// Only finished outcomes: a request still in flight or awaiting approval is ended by
+    /// its own events or by the approval rule above, never by this one.
+    private func isContradicted(_ status: Status, by state: SystemExtensionInstallState) -> Bool {
+        switch (status, state) {
+        case (.activated, .notInstalled), (.activated, .uninstalling), (.activated, .disabled), (.activated, .awaitingApproval),
+             (.deactivated, .enabled): true
+        default: false
+        }
     }
 }

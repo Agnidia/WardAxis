@@ -8,6 +8,8 @@ Amended on 2026-12-04 (NET-003, #24): the configuration carries the policy docum
 
 Amended on 2026-12-06 (#30): `FilterPolicyLoader` and `FilterVendorConfiguration` moved to `WardAxisPolicy` as `ProviderPolicyLoader` and `ProviderPolicyConfiguration`, read through `ProviderPolicyDocument`; the DNS proxy shares them. See [ADR 0033](0033-dns-domain-policy.md) D6.
 
+Amended on 2026-12-16 (#38): D1's confirmation dialog is replaced by the consent screen. See [ADR 0041](0041-consent-activation.md) D3.
+
 ## Context
 
 NET-002 needs a content filter configuration that the user can turn on and off, and that persists across relaunch. Until now the app saved no network configuration (ADR 0006 D3, ADR 0025 D3).

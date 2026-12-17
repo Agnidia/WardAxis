@@ -113,11 +113,12 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
         } catch {
             throw logged(Self.map(error), "remove")
         }
+        OwnChangeWindow.announceWrite(by: self)
         Self.logger.info("Filter configuration removed", privacy: .public)
     }
     
     func changes() -> AsyncStream<Void> {
-        OwnChangeWindow.changes(named: .NEFilterConfigurationDidChange) { [weak self] in
+        OwnChangeWindow.changes(named: .NEFilterConfigurationDidChange, writesBy: self) { [weak self] in
             self?.ownChanges.shouldDeliver(at: .now)
         }
     }
@@ -147,6 +148,7 @@ final class FilterConfigurationService: FilterConfigurationServiceProtocol {
         } catch {
             throw logged(Self.map(error), "save")
         }
+        OwnChangeWindow.announceWrite(by: self)
     }
     
     private func apply(_ configuration: FilterConfiguration, to manager: NEFilterManager) {

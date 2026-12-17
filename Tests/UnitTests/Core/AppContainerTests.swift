@@ -31,6 +31,24 @@ struct AppContainerTests {
         #expect(container.dnsProxyConfigurationService is MockDNSProxyConfigurationService)
         #expect(container.urlFilterConfiguration is MockURLFilterConfigurationService)
         #expect(container.packetTunnelConfiguration is MockPacketTunnelConfigurationService)
+        #expect(container.consent is MockConsentService)
+    }
+    
+    @Test(arguments: [(ConsentComponent.networkFilter, true), (.dnsProxy, false)])
+    func `Withdrawal removes the extension of the component withdrawn, never the other one`(
+        component: ConsentComponent,
+        isNetworkFilter: Bool
+    ) async throws {
+        let container = AppContainer.testing()
+        let networkFilter = try #require(container.systemExtensionService as? MockSystemExtensionService)
+        let dnsProxy = try #require(container.dnsProxyExtensionService as? MockSystemExtensionService)
+        networkFilter.setInstallState(.success(.enabled))
+        dnsProxy.setInstallState(.success(.enabled))
+        
+        _ = await container.protectionWithdrawal().turnOff(component)
+        
+        #expect(networkFilter.deactivateCount == (isNetworkFilter ? 1 : 0))
+        #expect(dnsProxy.deactivateCount == (isNetworkFilter ? 0 : 1))
     }
     
     @Test
@@ -54,6 +72,13 @@ struct AppContainerTests {
         let container = AppContainer.production()
         
         #expect(container.urlFilterConfiguration is URLFilterConfigurationService)
+    }
+    
+    @Test
+    func `The production container keeps consent in the file store`() {
+        let container = AppContainer.production()
+        
+        #expect(container.consent is ConsentStore)
     }
     
     @Test

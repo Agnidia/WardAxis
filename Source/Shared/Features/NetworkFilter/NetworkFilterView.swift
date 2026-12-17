@@ -37,7 +37,8 @@ struct NetworkFilterView: View {
             if viewModel == nil {
                 viewModel = NetworkFilterViewModel(
                     service: container.systemExtensionService,
-                    filterService: container.filterConfigurationService
+                    filterService: container.filterConfigurationService,
+                    consent: container.consent
                 )
             }
         }
@@ -56,6 +57,12 @@ private struct NetworkFilterForm: View {
     
     var body: some View {
         Form {
+            if model.needsConsentReview {
+                Section {
+                    ConsentReviewBanner(gate: model.consent)
+                }
+            }
+            
             Section {
                 LabeledContent(L.NetworkFilter.stateTitle) {
                     Text(model.installStateText)
@@ -71,7 +78,7 @@ private struct NetworkFilterForm: View {
             
             Section {
                 Button(L.NetworkFilter.enable) {
-                    model.requestEnable()
+                    Task { await model.requestEnable() }
                 }
                 .disabled(!model.canEnable)
                 .accessibilityIdentifier(AccessibilityID.NetworkFilter.enableButton.id)
@@ -116,28 +123,9 @@ private struct NetworkFilterForm: View {
             }
         }
         .formStyle(.grouped)
-        .confirmationDialog(L.NetworkFilter.confirmTitle, isPresented: $model.isConfirmingEnable, titleVisibility: .visible) {
-            Button(L.NetworkFilter.confirmAction) {
-                Task { await model.confirmEnable() }
-            }
-            Button(L.Common.cancel, role: .cancel) {
-                model.cancelEnable()
-            }
-        } message: {
-            Text(L.NetworkFilter.confirmMessage)
-        }
         // On the Form, not on a Section: a List-backed Form may apply a Section's
-        // modifier to each row, which shows the dialog once per row or not at all.
-        .confirmationDialog(L.NetworkFilter.filteringConfirmTitle, isPresented: $model.isConfirmingFiltering, titleVisibility: .visible) {
-            Button(L.NetworkFilter.filteringConfirmAction) {
-                Task { await model.confirmEnableFiltering() }
-            }
-            Button(L.Common.cancel, role: .cancel) {
-                model.cancelEnableFiltering()
-            }
-        } message: {
-            Text(L.NetworkFilter.filteringConfirmMessage)
-        }
+        // modifier to each row, which shows the sheet once per row or not at all.
+        .consentSheet(model.consent)
         // Cancelled when the tab leaves the screen, which stops the polling.
         .task {
             await model.monitorInstallState()
@@ -152,13 +140,13 @@ private struct NetworkFilterForm: View {
 private struct FilteringSection: View {
     @Bindable var model: NetworkFilterViewModel
     
-    /// Turning on only opens the confirmation; the switch follows the saved state.
+    /// Turning on goes through the consent gate; the switch follows the saved state.
     private var isOn: Binding<Bool> {
         Binding {
             model.isFilteringOn
         } set: { newValue in
             if newValue {
-                model.requestEnableFiltering()
+                Task { await model.requestEnableFiltering() }
             } else {
                 Task { await model.disableFiltering() }
             }

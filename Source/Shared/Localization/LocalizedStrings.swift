@@ -102,18 +102,6 @@ enum L {
             "networkFilter.disable"
         }
         
-        static var confirmTitle: LocalizedStringKey {
-            "networkFilter.confirm.title"
-        }
-        
-        static var confirmMessage: LocalizedStringKey {
-            "networkFilter.confirm.message"
-        }
-        
-        static var confirmAction: LocalizedStringKey {
-            "networkFilter.confirm.action"
-        }
-        
         static var approvalTitle: LocalizedStringKey {
             "networkFilter.approval.title"
         }
@@ -287,18 +275,6 @@ enum L {
             "networkFilter.filtering.state.foreign"
         }
         
-        static var filteringConfirmTitle: LocalizedStringKey {
-            "networkFilter.filtering.confirm.title"
-        }
-        
-        static var filteringConfirmMessage: LocalizedStringKey {
-            "networkFilter.filtering.confirm.message"
-        }
-        
-        static var filteringConfirmAction: LocalizedStringKey {
-            "networkFilter.filtering.confirm.action"
-        }
-        
         static var filteringRemoveForeign: LocalizedStringKey {
             "networkFilter.filtering.removeForeign"
         }
@@ -443,18 +419,6 @@ enum L {
         
         static var disable: LocalizedStringKey {
             "dnsProxy.disable"
-        }
-        
-        static var confirmTitle: LocalizedStringKey {
-            "dnsProxy.confirm.title"
-        }
-        
-        static var confirmMessage: LocalizedStringKey {
-            "dnsProxy.confirm.message"
-        }
-        
-        static var confirmAction: LocalizedStringKey {
-            "dnsProxy.confirm.action"
         }
         
         static var unavailable: LocalizedStringKey {
@@ -706,18 +670,6 @@ enum L {
             "packetTunnel.removeForeign"
         }
         
-        static var confirmTitle: LocalizedStringKey {
-            "packetTunnel.confirm.title"
-        }
-        
-        static var confirmMessage: LocalizedStringKey {
-            "packetTunnel.confirm.message"
-        }
-        
-        static var confirmAction: LocalizedStringKey {
-            "packetTunnel.confirm.action"
-        }
-        
         static func failure(_ reason: PacketTunnelViewModel.FailureReason) -> LocalizedStringKey {
             switch reason {
             case .unsupportedPlatform: "packetTunnel.failure.unsupportedPlatform"
@@ -748,11 +700,108 @@ enum L {
         }
     }
     
+    // MARK: - Consent
+    
+    /// The consent screen, the review banner and the Settings strings (ADR 0041). Copy source: `docs/PRIVACY.md`.
+    enum Consent {
+        static func title(_ component: ConsentComponent) -> LocalizedStringKey {
+            switch component {
+            case .networkFilter: "consent.networkFilter.title"
+            case .dnsProxy: "consent.dnsProxy.title"
+            case .urlFilter: "consent.urlFilter.title"
+            case .packetTunnel: "consent.packetTunnel.title"
+            }
+        }
+        
+        static func message(_ component: ConsentComponent) -> LocalizedStringKey {
+            switch component {
+            case .networkFilter: "consent.networkFilter.message"
+            case .dnsProxy: "consent.dnsProxy.message"
+            case .urlFilter: "consent.urlFilter.message"
+            case .packetTunnel: "consent.packetTunnel.message"
+            }
+        }
+        
+        static func nextStep(_ component: ConsentComponent) -> LocalizedStringKey {
+            switch component {
+            case .networkFilter: "consent.networkFilter.nextStep"
+            case .dnsProxy: "consent.dnsProxy.nextStep"
+            case .urlFilter: "consent.urlFilter.nextStep"
+            case .packetTunnel: "consent.packetTunnel.nextStep"
+            }
+        }
+        
+        /// The short name of the protection, for lists and confirmations.
+        static func componentName(_ component: ConsentComponent) -> LocalizedStringKey {
+            title(component)
+        }
+        
+        static var footer: LocalizedStringKey {
+            "consent.footer"
+        }
+        
+        static var allow: LocalizedStringKey {
+            "consent.allow"
+        }
+        
+        static var notNow: LocalizedStringKey {
+            "consent.notNow"
+        }
+        
+        static var recordFailed: LocalizedStringKey {
+            "consent.recordFailed"
+        }
+        
+        static var reviewTitle: LocalizedStringKey {
+            "consent.review.title"
+        }
+        
+        static var reviewMessage: LocalizedStringKey {
+            "consent.review.message"
+        }
+        
+        static var reviewAction: LocalizedStringKey {
+            "consent.review.action"
+        }
+        
+        static var settingsSection: LocalizedStringKey {
+            "consent.settings.section"
+        }
+        
+        static var withdraw: LocalizedStringKey {
+            "consent.settings.withdraw"
+        }
+        
+        static var withdrawConfirmTitle: LocalizedStringKey {
+            "consent.settings.withdraw.confirmTitle"
+        }
+        
+        static var withdrawConfirmMessage: LocalizedStringKey {
+            "consent.settings.withdraw.confirmMessage"
+        }
+        
+        static var withdrawFailedMessage: String {
+            String(localized: "consent.settings.withdraw.failed")
+        }
+        
+        static var withdrawFailed: LocalizedStringKey {
+            "consent.settings.withdraw.failed"
+        }
+        
+        static var settingsNone: LocalizedStringKey {
+            "consent.settings.none"
+        }
+    }
+    
     // MARK: - Settings
     
     enum Settings {
         static var title: LocalizedStringKey {
             "settings.title"
+        }
+        
+        static var menuItem: LocalizedStringKey {
+            "settings.menuItem"
         }
         
         static var placeholder: LocalizedStringKey {

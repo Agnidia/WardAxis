@@ -10,6 +10,13 @@ import Testing
 import WardAxisTelemetry
 @testable import WardAxis
 
+extension ConsentGateModel {
+    /// A gate over an in-memory store that holds consent for `component` unless `granted` is false.
+    static func testing(_ component: ConsentComponent, granted: Bool = true) -> ConsentGateModel {
+        ConsentGateModel(component: component, consent: MockConsentService(granted: granted ? [component] : []))
+    }
+}
+
 /// The model both extension tabs share. Removal is the recovery path, so the step a tab
 /// runs before it must never stand between the user and the removal.
 @Suite("SystemExtensionLifecycleModel")
@@ -17,10 +24,11 @@ import WardAxisTelemetry
 struct SystemExtensionLifecycleModelTests {
     private func makeModel(
         service: MockSystemExtensionService = MockSystemExtensionService(),
-        installState: SystemExtensionInstallState? = .enabled
+        installState: SystemExtensionInstallState? = .enabled,
+        consent: ConsentGateModel = .testing(.dnsProxy)
     ) async -> SystemExtensionLifecycleModel {
         service.setInstallState(installState.map { .success($0) } ?? .failure(.unsupportedParentBundleLocation))
-        let model = SystemExtensionLifecycleModel(service: service, logger: Log(category: .dns))
+        let model = SystemExtensionLifecycleModel(service: service, logger: Log(category: .dns), consent: consent)
         await model.refreshInstallState()
         return model
     }
@@ -89,7 +97,7 @@ struct SystemExtensionLifecycleModelTests {
         #expect(!model.canDeactivate)
         #expect(!model.canEnable)
         await model.disable { runs += 1 }
-        await model.confirmEnable()
+        await model.requestEnable()
         #expect(runs == 1)
         #expect(service.deactivateCount == 0)
         #expect(service.activateCount == 0)
@@ -102,12 +110,111 @@ struct SystemExtensionLifecycleModelTests {
         #expect(model.status == .deactivated)
     }
     
+    // MARK: - Consent
+    
+    @Test
+    func `Without consent nothing is activated and the consent screen is shown`() async {
+        let service = MockSystemExtensionService()
+        let model = await makeModel(service: service, installState: .notInstalled, consent: .testing(.dnsProxy, granted: false))
+        
+        await model.requestEnable()
+        
+        #expect(service.activateCount == 0)
+        #expect(model.consent.isPresented)
+        #expect(model.status == .idle)
+    }
+    
+    @Test
+    func `Declining sends nothing`() async {
+        let service = MockSystemExtensionService()
+        let model = await makeModel(service: service, installState: .notInstalled, consent: .testing(.dnsProxy, granted: false))
+        
+        await model.requestEnable()
+        model.consent.decline()
+        await model.consent.accept()
+        
+        #expect(!model.consent.isPresented)
+        #expect(service.activateCount == 0)
+        #expect(model.status == .idle)
+    }
+    
+    @Test
+    func `Dismissing the sheet counts as a decline`() async {
+        let service = MockSystemExtensionService()
+        let model = await makeModel(service: service, installState: .notInstalled, consent: .testing(.dnsProxy, granted: false))
+        
+        await model.requestEnable()
+        model.consent.isPresented = false
+        await model.consent.accept()
+        
+        #expect(service.activateCount == 0)
+    }
+    
+    @Test
+    func `Allowing records consent and sends exactly one activation`() async {
+        let service = MockSystemExtensionService()
+        let store = MockConsentService()
+        let model = await makeModel(
+            service: service,
+            installState: .notInstalled,
+            consent: ConsentGateModel(component: .dnsProxy, consent: store)
+        )
+        
+        await model.requestEnable()
+        #expect(service.activateCount == 0)
+        await model.consent.accept()
+        
+        #expect(store.events == [.grant(.dnsProxy)])
+        #expect(service.activateCount == 1)
+        #expect(model.status == .activated)
+        #expect(!model.consent.isPresented)
+    }
+    
+    @Test
+    func `A consent that could not be saved activates nothing`() async {
+        let service = MockSystemExtensionService()
+        let store = MockConsentService(error: .writeFailed)
+        let model = await makeModel(
+            service: service,
+            installState: .notInstalled,
+            consent: ConsentGateModel(component: .dnsProxy, consent: store)
+        )
+        
+        await model.requestEnable()
+        await model.consent.accept()
+        
+        #expect(model.consent.recordFailed)
+        #expect(service.activateCount == 0)
+    }
+    
+    @Test
+    func `Existing consent activates without the sheet`() async {
+        let service = MockSystemExtensionService()
+        let model = await makeModel(service: service, installState: .notInstalled)
+        
+        await model.requestEnable()
+        
+        #expect(!model.consent.isPresented)
+        #expect(service.activateCount == 1)
+    }
+    
+    @Test
+    func `Removal never asks for consent`() async {
+        let service = MockSystemExtensionService()
+        let model = await makeModel(service: service, consent: .testing(.dnsProxy, granted: false))
+        
+        await model.disable()
+        
+        #expect(!model.consent.isPresented)
+        #expect(service.deactivateCount == 1)
+    }
+    
     @Test
     func `Activation runs no step`() async {
         let service = MockSystemExtensionService()
         let model = await makeModel(service: service, installState: .notInstalled)
         
-        await model.confirmEnable()
+        await model.requestEnable()
         
         #expect(service.activateCount == 1)
         #expect(service.deactivateCount == 0)
@@ -130,7 +237,7 @@ struct SystemExtensionLifecycleModelTests {
         let service = MockSystemExtensionService(activation: pending, deactivation: pending)
         let model = await makeModel(service: service, installState: activating ? .awaitingApproval : .enabled)
         
-        let request = Task { activating ? await model.confirmEnable() : await model.disable() }
+        let request = Task { activating ? await model.requestEnable() : await model.disable() }
         while model.status != .needsApproval {
             await Task.yield()
         }
@@ -160,7 +267,7 @@ struct SystemExtensionLifecycleModelTests {
         let service = MockSystemExtensionService(activation: pending, deactivation: pending)
         let model = await makeModel(service: service, installState: activating ? .notInstalled : .enabled)
         
-        let request = Task { activating ? await model.confirmEnable() : await model.disable() }
+        let request = Task { activating ? await model.requestEnable() : await model.disable() }
         while model.status != .needsApproval {
             await Task.yield()
         }
@@ -182,14 +289,69 @@ struct SystemExtensionLifecycleModelTests {
         await model.refreshInstallState()
         
         #expect(model.status == .idle)
-        
-        service.setInstallState(.success(.notInstalled))
+    }
+    
+    // MARK: - A change made outside the tab
+    
+    @Test(arguments: [SystemExtensionInstallState.notInstalled, .uninstalling])
+    func `An activation the OS no longer reports reads as no request`(polled: SystemExtensionInstallState) async {
+        let service = MockSystemExtensionService(activation: .completed)
+        let model = await makeModel(service: service, installState: .notInstalled)
+        await model.requestEnable()
+        service.setInstallState(.success(.enabled))
         await model.refreshInstallState()
-        await model.confirmEnable()
         #expect(model.status == .activated)
         
+        service.setInstallState(.success(polled))
+        await model.refreshInstallState()
+        
+        #expect(model.status == .idle)
+        #expect(model.canEnable)
+    }
+    
+    @Test
+    func `A removal the OS reports enabled again reads as no request`() async {
+        let service = MockSystemExtensionService()
+        let model = await makeModel(service: service, installState: .enabled)
+        await model.disable()
         service.setInstallState(.success(.notInstalled))
         await model.refreshInstallState()
+        #expect(model.status == .deactivated)
+        
+        service.setInstallState(.success(.enabled))
+        await model.refreshInstallState()
+        
+        #expect(model.status == .idle)
+    }
+    
+    @Test
+    func `An outcome that agrees with the OS stays`() async {
+        let service = MockSystemExtensionService(activation: .completed)
+        let model = await makeModel(service: service, installState: .notInstalled)
+        await model.requestEnable()
+        
+        service.setInstallState(.success(.enabled))
+        await model.refreshInstallState()
+        
+        #expect(model.status == .activated)
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `A state read before the request finished does not reset its outcome`() async {
+        let service = MockSystemExtensionService(activation: .completed)
+        let model = await makeModel(service: service, installState: .notInstalled)
+        let queriesBefore = service.installStateCount
+        service.holdInstallState()
+        let staleQuery = Task { await model.refreshInstallState() }
+        while service.installStateCount == queriesBefore {
+            await Task.yield()
+        }
+        
+        await model.requestEnable()
+        #expect(model.status == .activated)
+        service.releaseInstallState()
+        await staleQuery.value
+        
         #expect(model.status == .activated)
     }
     
@@ -199,7 +361,7 @@ struct SystemExtensionLifecycleModelTests {
         let service = MockSystemExtensionService(activation: pending, deactivation: .completed)
         let model = await makeModel(service: service, installState: .notInstalled)
         
-        let activation = Task { await model.confirmEnable() }
+        let activation = Task { await model.requestEnable() }
         while model.status != .needsApproval {
             await Task.yield()
         }

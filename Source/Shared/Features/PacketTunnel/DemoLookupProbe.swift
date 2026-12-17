@@ -25,7 +25,7 @@ enum DemoLookupProbe {
         /// Any other resolver error, such as the SERVFAIL of a tunnel with no upstream.
         case failed
         case timedOut
-
+        
         /// Fixed English text: the check reads it, and the probe never ships.
         var text: String {
             switch self {
@@ -36,22 +36,22 @@ enum DemoLookupProbe {
             }
         }
     }
-
+    
     struct Target: Identifiable, Sendable {
         let id: String
         let host: String
     }
-
+    
     /// The denied name first, then one the policy allows.
     static let targets = [
         Target(id: "packetTunnel.probe.blocked", host: DemoFilterPolicy.probeBlockedHost),
         Target(id: "packetTunnel.probe.allowed", host: "example.com")
     ]
-
+    
     static var isEnabled: Bool {
         ProcessInfo.processInfo.arguments.contains(DemoFilterPolicy.lookupProbeLaunchArgument)
     }
-
+    
     /// A lookup the resolver does not finish in time reads as timed out; the blocking call
     /// itself runs on to the resolver's own timeout on a background queue.
     static func lookUp(_ host: String, timeout: Duration = .seconds(8)) async -> Outcome {
@@ -66,7 +66,7 @@ enum DemoLookupProbe {
             return first
         }
     }
-
+    
     private static func resolve(_ host: String) async -> Outcome {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -82,7 +82,7 @@ enum DemoLookupProbe {
             }
         }
     }
-
+    
     static func outcome(of status: Int32) -> Outcome {
         switch status {
         case 0: .resolves
@@ -97,7 +97,7 @@ enum DemoLookupProbe {
 @MainActor
 struct DemoLookupProbeSection: View {
     @State private var outcomes: [String: DemoLookupProbe.Outcome] = [:]
-
+    
     var body: some View {
         Section {
             ForEach(DemoLookupProbe.targets) { target in

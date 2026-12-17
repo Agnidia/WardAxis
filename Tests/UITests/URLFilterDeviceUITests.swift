@@ -9,7 +9,7 @@
 import XCTest
 
 /// The URL filter check of docs/TEST-DEVICES.md on a lab iPhone or iPad: turns the system filter on,
-/// answers its system prompt, and checks in Safari that the demo policy blocks
+/// allows the consent screen and answers its system prompt, and checks in Safari that the demo policy blocks
 /// `blocked.wardaxis.test` and nothing else. Runs only when `WARDAXIS_DEVICE_CHECKS` is `url-filter`
 /// or `all` (see ``DeviceChecksMode``).
 ///
@@ -24,20 +24,21 @@ final class URLFilterDeviceUITests: XCTestCase {
     private enum ID {
         static let toggle = "urlFilter.toggle"
         static let status = "urlFilter.status"
+        static let consentAllow = "consent.allowButton"
     }
-
+    
     private static let blockedURL = "https://blocked.wardaxis.test"
     private static let allowedURL = "https://example.com"
-
+    
     /// iPadOS 27.2.1 reports a running filter of a supervised iPad as Starting, so both count.
     private static let runningStatuses = ["Running", "Starting"]
-
+    
     private static let demoPolicy = "-WardAxisDemoFilterPolicy"
     private static let demoResolver = "-WardAxisDemoUpstreamResolver"
     private static let demoRefused = "-WardAxisDemoRefusedFilterPolicy"
-
+    
     private var filterMayBeOn = false
-
+    
     override func setUpWithError() throws {
         continueAfterFailure = false
         try XCTSkipUnless(
@@ -45,7 +46,7 @@ final class URLFilterDeviceUITests: XCTestCase {
             "Device checks off: set \(DeviceChecksMode.environmentKey)=url-filter"
         )
     }
-
+    
     @MainActor
     override func tearDown() async throws {
         if filterMayBeOn {
@@ -53,25 +54,25 @@ final class URLFilterDeviceUITests: XCTestCase {
         }
         try await super.tearDown()
     }
-
+    
     @MainActor
     func testURLFilterLifecycle() throws {
         filterMayBeOn = true
-
+        
         let app = openTab(arguments: [Self.demoPolicy])
         setFilter(on: true, in: app, answeringPrompt: true)
         let running = waitForStatus(in: app, oneOf: Self.runningStatuses)
         checkpoint("uf-01-running")
         assertStatus(reached: running, oneOf: Self.runningStatuses)
-
+        
         let blocked = try safariOutcome(opening: deepLink(Self.blockedURL))
         checkpoint("uf-02-blocked")
         assertBlocked(blocked)
-
+        
         let example = try safariOutcome(opening: deepLink(Self.allowedURL))
         checkpoint("uf-03-example")
         XCTAssertEqual(example, .allowed, "The unlisted URL did not load")
-
+        
         // Revision 4 replaces revision 3; a restart of the filter keeps blocking.
         let rev4 = openTab(arguments: [Self.demoPolicy, Self.demoResolver])
         setFilter(on: false, in: rev4)
@@ -81,14 +82,14 @@ final class URLFilterDeviceUITests: XCTestCase {
         checkpoint("uf-04-rev4-blocked")
         assertStatus(reached: rev4Running, oneOf: Self.runningStatuses)
         assertBlocked(rev4Outcome)
-
+        
         let off = openTab(arguments: [Self.demoPolicy, Self.demoResolver])
         setFilter(on: false, in: off)
         _ = waitForStatus(in: off, oneOf: ["Stopped", "Invalid"])
         let offOutcome = try safariOutcome(opening: deepLink(Self.blockedURL))
         checkpoint("uf-05-off-not-blocked")
         XCTAssertEqual(offOutcome, .nameNotFound, "With the filter off the blocked name should not resolve")
-
+        
         // Revision 3 is a replay of a lower revision; the filter keeps the accepted policy.
         let replay = openTab(arguments: [Self.demoPolicy])
         setFilter(on: true, in: replay)
@@ -96,7 +97,7 @@ final class URLFilterDeviceUITests: XCTestCase {
         checkpoint("uf-06-replay-running")
         assertStatus(reached: replayRunning, oneOf: Self.runningStatuses)
         try assertBlocked(safariOutcome(opening: deepLink(Self.blockedURL)))
-
+        
         // A refused document shows the refusal; the filter keeps the accepted policy.
         let refused = openTab(arguments: [Self.demoRefused])
         let refusal = refused.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The policy was refused'")).firstMatch
@@ -105,21 +106,21 @@ final class URLFilterDeviceUITests: XCTestCase {
         XCTAssertTrue(refusalShown, "The tab does not show the refusal")
         try assertBlocked(safariOutcome(opening: deepLink(Self.blockedURL)))
     }
-
+    
     /// For a run that ended without its tear-down, such as a killed one: turns the filter off and
     /// fails unless the switch reads off.
     @MainActor
     func testTurnFilterOff() {
         turnFilterOff()
     }
-
+    
     // MARK: - Steps
-
+    
     @MainActor
     private func assertBlocked(_ outcome: SafariOutcome) {
         XCTAssertEqual(outcome, .blocked, "Safari did not show the block page")
     }
-
+    
     @MainActor
     private func openTab(arguments: [String]) -> XCUIApplication {
         let app = launch(tab: .urlFilter, arguments: arguments)
@@ -127,7 +128,7 @@ final class URLFilterDeviceUITests: XCTestCase {
         XCTAssertTrue(app.switches[ID.toggle].waitForExistence(timeout: Self.deviceCheckTimeout), "The filter switch did not appear")
         return app
     }
-
+    
     /// Sets the filter switch to `on` and waits for the screen to show it. The switch stays disabled
     /// until the configuration was read, so wait for it to enable before the tap.
     @MainActor
@@ -140,17 +141,29 @@ final class URLFilterDeviceUITests: XCTestCase {
         // The switch element spans the row; only its trailing end is the control.
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         if on, answeringPrompt {
+            // The consent screen comes before the system prompt (ADR 0041 D3). It shows only while the
+            // app holds no consent, and a lab device keeps it across runs, so it may not show.
+            allowConsentIfShown(in: app, timeout: 10)
             // The prompt shows only while the system holds no allowed configuration, so it may not show.
             _ = allowWardAxisSystemPrompt(timeout: 15)
         }
         XCTAssertTrue(waitUntil(30) { isOn(toggle) == on }, "The filter switch did not turn \(on ? "on" : "off")")
     }
-
+    
+    /// Taps Allow on the app's own consent screen, when it shows within `timeout`.
+    @MainActor
+    private func allowConsentIfShown(in app: XCUIApplication, timeout: TimeInterval) {
+        let allow = app.buttons[ID.consentAllow]
+        if allow.waitForExistence(timeout: timeout) {
+            allow.tap()
+        }
+    }
+    
     @MainActor
     private func isOn(_ toggle: XCUIElement) -> Bool {
         (toggle.value as? String) == "1"
     }
-
+    
     /// Waits for the status row to read one of `statuses`; reports a miss instead of failing, so the
     /// caller can take its screenshot first.
     @MainActor
@@ -161,12 +174,12 @@ final class URLFilterDeviceUITests: XCTestCase {
             return statuses.contains { text.contains($0) }
         }
     }
-
+    
     @MainActor
     private func assertStatus(reached: Bool, oneOf statuses: [String]) {
         XCTAssertTrue(reached, "The system status did not reach \(statuses.joined(separator: " or "))")
     }
-
+    
     @MainActor
     private func waitUntil(_ timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
@@ -178,7 +191,7 @@ final class URLFilterDeviceUITests: XCTestCase {
         } while Date() < deadline
         return condition()
     }
-
+    
     /// Turns the filter off whatever state the run ended in, and fails unless the switch reads off.
     /// It launches with the demo policy, so the tab load saves a policy the extension accepts.
     @MainActor

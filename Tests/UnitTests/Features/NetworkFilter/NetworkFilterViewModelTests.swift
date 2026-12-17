@@ -15,6 +15,11 @@ extension NetworkFilterViewModel {
     convenience init(service: any SystemExtensionServiceProtocol) {
         self.init(service: service, filterService: MockFilterConfigurationService())
     }
+    
+    /// Consent already recorded, so the cases that are not about consent reach the activation.
+    convenience init(service: any SystemExtensionServiceProtocol, filterService: any FilterConfigurationServiceProtocol) {
+        self.init(service: service, filterService: filterService, consent: MockConsentService(granted: [.networkFilter]))
+    }
 }
 
 @Suite("NetworkFilterViewModel")
@@ -33,7 +38,7 @@ struct NetworkFilterViewModelTests {
         let service = MockSystemExtensionService(activation: .approvedAndCompleted)
         let viewModel = NetworkFilterViewModel(service: service)
         
-        await viewModel.confirmEnable()
+        await viewModel.requestEnable()
         
         #expect(viewModel.status == .activated)
         #expect(service.activateCount == 1)
@@ -56,7 +61,7 @@ struct NetworkFilterViewModelTests {
             service: MockSystemExtensionService(activation: .init(events: [.willCompleteAfterReboot]))
         )
         
-        await viewModel.confirmEnable()
+        await viewModel.requestEnable()
         
         #expect(viewModel.status == .pendingReboot)
     }
@@ -73,7 +78,7 @@ struct NetworkFilterViewModelTests {
             service: MockSystemExtensionService(activation: .init(events: [.needsUserApproval], error: error))
         )
         
-        await viewModel.confirmEnable()
+        await viewModel.requestEnable()
         
         #expect(viewModel.status == .failed(error))
         #expect(!viewModel.isBusy)
@@ -85,7 +90,7 @@ struct NetworkFilterViewModelTests {
             service: MockSystemExtensionService(activation: .init(events: [.needsUserApproval]))
         )
         
-        await viewModel.confirmEnable()
+        await viewModel.requestEnable()
         
         #expect(viewModel.status == .failed(.endedWithoutResult))
     }
@@ -95,12 +100,12 @@ struct NetworkFilterViewModelTests {
         let service = MockSystemExtensionService(activation: .init(events: [], finishes: false))
         let viewModel = NetworkFilterViewModel(service: service)
         
-        let first = Task { await viewModel.confirmEnable() }
+        let first = Task { await viewModel.requestEnable() }
         while service.activateCount == 0 {
             await Task.yield()
         }
         #expect(viewModel.isBusy)
-        await viewModel.confirmEnable()
+        await viewModel.requestEnable()
         await viewModel.disable()
         
         #expect(service.activateCount == 1)
@@ -118,7 +123,7 @@ struct NetworkFilterViewModelTests {
         let service = MockSystemExtensionService(activation: .init(events: [.needsUserApproval], finishes: false))
         let viewModel = NetworkFilterViewModel(service: service)
         
-        let first = Task { await viewModel.confirmEnable() }
+        let first = Task { await viewModel.requestEnable() }
         while viewModel.status != .needsApproval {
             await Task.yield()
         }
@@ -180,7 +185,7 @@ struct NetworkFilterViewModelTests {
         let service = MockSystemExtensionService(activation: pendingApproval, deactivation: pendingApproval)
         let viewModel = NetworkFilterViewModel(service: service)
         
-        let request = Task { activating ? await viewModel.confirmEnable() : await viewModel.disable() }
+        let request = Task { activating ? await viewModel.requestEnable() : await viewModel.disable() }
         while viewModel.status != .needsApproval {
             await Task.yield()
         }
@@ -199,7 +204,7 @@ struct NetworkFilterViewModelTests {
         let service = MockSystemExtensionService(activation: .init(events: [.needsUserApproval], finishes: false))
         let viewModel = NetworkFilterViewModel(service: service)
         
-        let request = Task { await viewModel.confirmEnable() }
+        let request = Task { await viewModel.requestEnable() }
         while viewModel.status != .needsApproval {
             await Task.yield()
         }
@@ -213,41 +218,80 @@ struct NetworkFilterViewModelTests {
         await request.value
     }
     
-    // MARK: - Confirmation
+    // MARK: - Consent
+    
+    private func makeConsentModel(
+        service: MockSystemExtensionService = MockSystemExtensionService(),
+        store: MockConsentService
+    ) -> NetworkFilterViewModel {
+        NetworkFilterViewModel(
+            service: service,
+            filterService: MockFilterConfigurationService(),
+            consent: store
+        )
+    }
     
     @Test
-    func `Asking to enable opens the confirmation and sends nothing`() {
+    func `Without consent, asking to enable shows the consent screen and sends nothing`() async {
         let service = MockSystemExtensionService()
-        let viewModel = NetworkFilterViewModel(service: service)
+        let viewModel = makeConsentModel(service: service, store: MockConsentService())
         
-        viewModel.requestEnable()
+        await viewModel.requestEnable()
         
-        #expect(viewModel.isConfirmingEnable)
+        #expect(viewModel.consent.isPresented)
         #expect(service.activateCount == 0)
         #expect(viewModel.status == .idle)
     }
     
     @Test
-    func `Cancelling the confirmation sends nothing`() {
+    func `Declining sends nothing and records nothing`() async {
         let service = MockSystemExtensionService()
-        let viewModel = NetworkFilterViewModel(service: service)
+        let store = MockConsentService()
+        let viewModel = makeConsentModel(service: service, store: store)
         
-        viewModel.requestEnable()
-        viewModel.cancelEnable()
+        await viewModel.requestEnable()
+        viewModel.consent.decline()
         
-        #expect(!viewModel.isConfirmingEnable)
+        #expect(!viewModel.consent.isPresented)
+        #expect(service.activateCount == 0)
+        #expect(store.events.isEmpty)
+    }
+    
+    @Test
+    func `Allowing records consent and sends one activation request`() async {
+        let service = MockSystemExtensionService()
+        let store = MockConsentService()
+        let viewModel = makeConsentModel(service: service, store: store)
+        
+        await viewModel.requestEnable()
+        await viewModel.consent.accept()
+        
+        #expect(!viewModel.consent.isPresented)
+        #expect(store.events == [.grant(.networkFilter)])
+        #expect(service.activateCount == 1)
+        #expect(viewModel.status == .activated)
+    }
+    
+    @Test
+    func `A consent that could not be saved activates nothing`() async {
+        let service = MockSystemExtensionService()
+        let viewModel = makeConsentModel(service: service, store: MockConsentService(error: .writeFailed))
+        
+        await viewModel.requestEnable()
+        await viewModel.consent.accept()
+        
+        #expect(viewModel.consent.recordFailed)
         #expect(service.activateCount == 0)
     }
     
     @Test
-    func `Confirming closes the dialog and sends one activation request`() async {
+    func `Existing consent activates without the consent screen`() async {
         let service = MockSystemExtensionService()
-        let viewModel = NetworkFilterViewModel(service: service)
+        let viewModel = makeConsentModel(service: service, store: MockConsentService(granted: [.networkFilter]))
         
-        viewModel.requestEnable()
-        await viewModel.confirmEnable()
+        await viewModel.requestEnable()
         
-        #expect(!viewModel.isConfirmingEnable)
+        #expect(!viewModel.consent.isPresented)
         #expect(service.activateCount == 1)
         #expect(viewModel.status == .activated)
     }
@@ -259,10 +303,9 @@ struct NetworkFilterViewModelTests {
         let viewModel = NetworkFilterViewModel(service: service)
         await viewModel.refreshInstallState()
         
-        viewModel.requestEnable()
-        await viewModel.confirmEnable()
+        await viewModel.requestEnable()
         
-        #expect(!viewModel.isConfirmingEnable)
+        #expect(!viewModel.consent.isPresented)
         #expect(service.activateCount == 0)
     }
     
@@ -309,14 +352,12 @@ struct NetworkFilterViewModelTests {
         let service = MockSystemExtensionService(activation: .init(events: [], finishes: false))
         let viewModel = NetworkFilterViewModel(service: service)
         
-        let request = Task { await viewModel.confirmEnable() }
+        let request = Task { await viewModel.requestEnable() }
         while service.activateCount == 0 {
             await Task.yield()
         }
         #expect(!viewModel.canEnable)
         #expect(!viewModel.canDisable)
-        viewModel.requestEnable()
-        #expect(!viewModel.isConfirmingEnable)
         
         service.finishPending()
         await request.value
@@ -345,7 +386,7 @@ struct NetworkFilterViewModelTests {
         let service = MockSystemExtensionService(activation: .init(events: [.needsUserApproval], finishes: false))
         let viewModel = NetworkFilterViewModel(service: service)
         
-        let request = Task { await viewModel.confirmEnable() }
+        let request = Task { await viewModel.requestEnable() }
         while viewModel.status != .needsApproval {
             await Task.yield()
         }
@@ -381,7 +422,7 @@ struct NetworkFilterViewModelTests {
         let service = MockSystemExtensionService(activation: script)
         let viewModel = NetworkFilterViewModel(service: service)
         if request != .none {
-            await viewModel.confirmEnable()
+            await viewModel.requestEnable()
         }
         report(installState, on: service)
         await viewModel.refreshInstallState()
@@ -454,7 +495,7 @@ struct NetworkFilterViewModelTests {
     func `An activation failure stops showing steps once the OS reports enabled`(error: SystemExtensionError) async {
         let service = MockSystemExtensionService(activation: .init(events: [], error: error))
         let viewModel = NetworkFilterViewModel(service: service)
-        await viewModel.confirmEnable()
+        await viewModel.requestEnable()
         #expect(viewModel.status == .failed(error))
         #expect(viewModel.showsRecovery)
         
@@ -538,7 +579,7 @@ struct NetworkFilterViewModelTests {
         let service = MockSystemExtensionService(activation: .init(events: [.needsUserApproval], finishes: false))
         let viewModel = NetworkFilterViewModel(service: service)
         
-        let request = Task { await viewModel.confirmEnable() }
+        let request = Task { await viewModel.requestEnable() }
         while viewModel.status != .needsApproval {
             await Task.yield()
         }
@@ -631,7 +672,7 @@ struct NetworkFilterViewModelTests {
         let service = MockSystemExtensionService(activation: .init(events: [], error: .authorizationRequired))
         service.setInstallState(.success(.disabled))
         let viewModel = NetworkFilterViewModel(service: service)
-        await viewModel.confirmEnable()
+        await viewModel.requestEnable()
         await viewModel.refreshInstallState()
         
         #expect(viewModel.status == .failed(.authorizationRequired))
@@ -670,7 +711,7 @@ struct NetworkFilterViewModelTests {
         let service = MockSystemExtensionService(activation: .init(events: [.needsUserApproval], finishes: false))
         let viewModel = NetworkFilterViewModel(service: service)
         
-        let first = Task { await viewModel.confirmEnable() }
+        let first = Task { await viewModel.requestEnable() }
         while viewModel.status != .needsApproval {
             await Task.yield()
         }
@@ -681,10 +722,13 @@ struct NetworkFilterViewModelTests {
         await viewModel.refreshInstallState()
         #expect(viewModel.approvalState == .approved)
         
+        // The OS reports the removed extension enabled, so the removal no longer describes it.
+        #expect(viewModel.status == .idle)
+        
         service.finishPending(throwing: lateAnswer)
         await first.value
         
-        #expect(viewModel.status == .deactivated)
+        #expect(viewModel.status == .idle)
         #expect(viewModel.approvalState == .approved)
         #expect(viewModel.recoverySteps.isEmpty)
         #expect(!viewModel.showsRecovery)
@@ -770,7 +814,7 @@ struct NetworkFilterViewModelTests {
         let service = MockSystemExtensionService(activation: .init(events: [.needsUserApproval], finishes: false))
         let viewModel = NetworkFilterViewModel(service: service)
         
-        let request = Task { await viewModel.confirmEnable() }
+        let request = Task { await viewModel.requestEnable() }
         while viewModel.status != .needsApproval {
             await Task.yield()
         }
@@ -807,7 +851,7 @@ struct NetworkFilterViewModelTests {
         let service = MockSystemExtensionService(activation: .init(events: [], error: error))
         let viewModel = NetworkFilterViewModel(service: service)
         
-        await viewModel.confirmEnable()
+        await viewModel.requestEnable()
         
         #expect(viewModel.status == .failed(error))
         #expect(viewModel.recoverySteps == (remedy.map { L.NetworkFilter.recoverySteps($0) } ?? []))
@@ -848,7 +892,7 @@ struct NetworkFilterViewModelTests {
         #expect(viewModel.approvalState == .approved)
         #expect(!viewModel.showsRecovery)
         
-        await viewModel.confirmEnableFiltering()
+        await viewModel.requestEnableFiltering()
         
         #expect(viewModel.filteringStatus == .failed(error))
         #expect(viewModel.showsRecovery == hasSteps)
@@ -902,39 +946,55 @@ struct NetworkFilterViewModelTests {
         return viewModel
     }
     
+    private func makeFilteringConsentModel(
+        filterService: MockFilterConfigurationService,
+        store: MockConsentService
+    ) async -> NetworkFilterViewModel {
+        let extensionService = MockSystemExtensionService()
+        extensionService.setInstallState(.success(.enabled))
+        let viewModel = NetworkFilterViewModel(
+            service: extensionService,
+            filterService: filterService,
+            consent: store
+        )
+        await viewModel.refreshInstallState()
+        await viewModel.refreshFilterConfiguration()
+        return viewModel
+    }
+    
     @Test
-    func `Turning filtering on opens the confirmation and saves nothing`() async {
+    func `Turning filtering on without consent shows the consent screen and saves nothing`() async {
         let filterService = MockFilterConfigurationService()
-        let viewModel = await makeFilteringModel(filterService: filterService)
+        let viewModel = await makeFilteringConsentModel(filterService: filterService, store: MockConsentService())
         
-        viewModel.requestEnableFiltering()
+        await viewModel.requestEnableFiltering()
         
-        #expect(viewModel.isConfirmingFiltering)
+        #expect(viewModel.consent.isPresented)
         #expect(filterService.savedValues.isEmpty)
         #expect(!viewModel.isFilteringOn)
     }
     
     @Test
-    func `Cancelling the filtering confirmation saves nothing`() async {
+    func `Declining the consent screen saves nothing`() async {
         let filterService = MockFilterConfigurationService()
-        let viewModel = await makeFilteringModel(filterService: filterService)
+        let viewModel = await makeFilteringConsentModel(filterService: filterService, store: MockConsentService())
         
-        viewModel.requestEnableFiltering()
-        viewModel.cancelEnableFiltering()
+        await viewModel.requestEnableFiltering()
+        viewModel.consent.decline()
         
-        #expect(!viewModel.isConfirmingFiltering)
+        #expect(!viewModel.consent.isPresented)
         #expect(filterService.savedValues.isEmpty)
     }
     
     @Test
-    func `Confirming saves one enabled configuration`() async {
+    func `Allowing saves one enabled configuration`() async {
         let filterService = MockFilterConfigurationService()
-        let viewModel = await makeFilteringModel(filterService: filterService)
+        let viewModel = await makeFilteringConsentModel(filterService: filterService, store: MockConsentService())
         
-        viewModel.requestEnableFiltering()
-        await viewModel.confirmEnableFiltering()
+        await viewModel.requestEnableFiltering()
+        await viewModel.consent.accept()
         
-        #expect(!viewModel.isConfirmingFiltering)
+        #expect(!viewModel.consent.isPresented)
         #expect(filterService.savedValues == [true])
         #expect(viewModel.filterState == .saved(Self.ownConfiguration))
         #expect(viewModel.isFilteringOn)
@@ -942,11 +1002,137 @@ struct NetworkFilterViewModelTests {
     }
     
     @Test
+    func `Existing consent saves one enabled configuration without the consent screen`() async {
+        let filterService = MockFilterConfigurationService()
+        let viewModel = await makeFilteringConsentModel(
+            filterService: filterService,
+            store: MockConsentService(granted: [.networkFilter])
+        )
+        
+        await viewModel.requestEnableFiltering()
+        
+        #expect(!viewModel.consent.isPresented)
+        #expect(filterService.savedValues == [true])
+    }
+    
+    @Test
+    func `A consent that could not be saved saves no configuration`() async {
+        let filterService = MockFilterConfigurationService()
+        let viewModel = await makeFilteringConsentModel(
+            filterService: filterService,
+            store: MockConsentService(error: .writeFailed)
+        )
+        
+        await viewModel.requestEnableFiltering()
+        await viewModel.consent.accept()
+        
+        #expect(viewModel.consent.recordFailed)
+        #expect(filterService.savedValues.isEmpty)
+    }
+    
+    // MARK: - Consent review
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `A configuration that is on without consent needs a review, and its policy is still saved`() async {
+        let filterService = MockFilterConfigurationService(stored: .saved(Self.ownConfiguration))
+        filterService.policyDocument = Self.policyDocument
+        let viewModel = await makeFilteringConsentModel(filterService: filterService, store: MockConsentService())
+        
+        await monitorOnce(viewModel, filterService)
+        
+        #expect(viewModel.needsConsentReview)
+        #expect(viewModel.isFilteringOn)
+        #expect(filterService.savedPolicies == [Self.policyDocument])
+        #expect(!viewModel.consent.isPresented)
+    }
+    
+    @Test
+    func `A configuration that is on with consent needs no review`() async {
+        let filterService = MockFilterConfigurationService(stored: .saved(Self.ownConfiguration))
+        let viewModel = await makeFilteringConsentModel(
+            filterService: filterService,
+            store: MockConsentService(granted: [.networkFilter])
+        )
+        
+        await viewModel.consent.refresh()
+        
+        #expect(!viewModel.needsConsentReview)
+    }
+    
+    @Test
+    func `A configuration that is off needs no review`() async {
+        let filterService = MockFilterConfigurationService()
+        let viewModel = await makeFilteringConsentModel(filterService: filterService, store: MockConsentService())
+        
+        await viewModel.consent.refresh()
+        
+        #expect(!viewModel.needsConsentReview)
+    }
+    
+    @Test
+    func `The view model gates its activation with its own component`() {
+        let viewModel = NetworkFilterViewModel(
+            service: MockSystemExtensionService(),
+            filterService: MockFilterConfigurationService(),
+            consent: MockConsentService()
+        )
+        
+        #expect(viewModel.consent.component == .networkFilter)
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `A withdrawal elsewhere flips the review while the filter stays on`() async throws {
+        let filterService = MockFilterConfigurationService(stored: .saved(Self.ownConfiguration))
+        let store = MockConsentService(granted: [.networkFilter])
+        let viewModel = await makeFilteringConsentModel(filterService: filterService, store: store)
+        let monitor = Task { await viewModel.monitorFilterConfiguration() }
+        while store.subscriberCount == 0 || viewModel.filterState == nil {
+            await Task.yield()
+        }
+        #expect(!viewModel.needsConsentReview)
+        
+        try await store.withdraw(.networkFilter)
+        while !viewModel.needsConsentReview {
+            await Task.yield()
+        }
+        
+        #expect(viewModel.isFilteringOn)
+        monitor.cancel()
+        await monitor.value
+    }
+    
+    @Test
+    func `Reviewing and allowing records consent and changes nothing else`() async {
+        let filterService = MockFilterConfigurationService(stored: .saved(Self.ownConfiguration))
+        let store = MockConsentService()
+        let viewModel = await makeFilteringConsentModel(filterService: filterService, store: store)
+        await viewModel.consent.refresh()
+        #expect(viewModel.needsConsentReview)
+        
+        viewModel.consent.review()
+        await viewModel.consent.accept()
+        
+        #expect(store.events == [.grant(.networkFilter)])
+        #expect(!viewModel.needsConsentReview)
+        #expect(filterService.savedValues.isEmpty)
+    }
+    
+    @Test
+    func `Turning a configuration off needs no consent`() async {
+        let filterService = MockFilterConfigurationService(stored: .saved(Self.ownConfiguration))
+        let viewModel = await makeFilteringConsentModel(filterService: filterService, store: MockConsentService())
+        
+        await viewModel.disableFiltering()
+        
+        #expect(!viewModel.consent.isPresented)
+        #expect(filterService.savedValues == [false])
+    }
+    
+    @Test
     func `An enabled configuration persists across a relaunch`() async {
         let filterService = MockFilterConfigurationService()
         let first = await makeFilteringModel(filterService: filterService)
-        first.requestEnableFiltering()
-        await first.confirmEnableFiltering()
+        await first.requestEnableFiltering()
         
         let relaunched = await makeFilteringModel(filterService: filterService)
         
@@ -964,9 +1150,7 @@ struct NetworkFilterViewModelTests {
     func `Filtering cannot be enabled unless the extension runs`(state: SystemExtensionInstallState) async {
         let filterService = MockFilterConfigurationService()
         let viewModel = await makeFilteringModel(filterService: filterService, installState: state)
-        
-        viewModel.requestEnableFiltering()
-        await viewModel.confirmEnableFiltering()
+        await viewModel.requestEnableFiltering()
         
         #expect(!viewModel.canEnableFiltering)
         #expect(filterService.savedValues.isEmpty)
@@ -981,7 +1165,7 @@ struct NetworkFilterViewModelTests {
         await viewModel.refreshInstallState()
         await viewModel.refreshFilterConfiguration()
         
-        await viewModel.confirmEnableFiltering()
+        await viewModel.requestEnableFiltering()
         
         #expect(!viewModel.canEnableFiltering)
         #expect(filterService.savedValues.isEmpty)
@@ -993,7 +1177,7 @@ struct NetworkFilterViewModelTests {
         filterService.loadError = .internalError
         let viewModel = await makeFilteringModel(filterService: filterService)
         
-        await viewModel.confirmEnableFiltering()
+        await viewModel.requestEnableFiltering()
         
         #expect(viewModel.filterState == nil)
         #expect(!viewModel.canEnableFiltering)
@@ -1004,10 +1188,7 @@ struct NetworkFilterViewModelTests {
     func `A foreign configuration is never adopted, only removed`() async {
         let filterService = MockFilterConfigurationService(stored: .foreign)
         let viewModel = await makeFilteringModel(filterService: filterService)
-        
-        viewModel.requestEnableFiltering()
-        await viewModel.confirmEnableFiltering()
-        #expect(!viewModel.isConfirmingFiltering)
+        await viewModel.requestEnableFiltering()
         #expect(filterService.savedValues.isEmpty)
         #expect(viewModel.canRemoveForeignConfiguration)
         
@@ -1024,8 +1205,6 @@ struct NetworkFilterViewModelTests {
         let viewModel = await makeFilteringModel(filterService: filterService)
         
         await viewModel.disableFiltering()
-        
-        #expect(!viewModel.isConfirmingFiltering)
         #expect(filterService.savedValues == [false])
         #expect(!viewModel.isFilteringOn)
     }
@@ -1048,7 +1227,7 @@ struct NetworkFilterViewModelTests {
         let viewModel = await makeFilteringModel(filterService: filterService)
         let readsBefore = filterService.loadCount
         
-        await viewModel.confirmEnableFiltering()
+        await viewModel.requestEnableFiltering()
         
         #expect(viewModel.filteringStatus == .failed(.permissionDenied))
         #expect(viewModel.filteringFailureText != nil)
@@ -1154,9 +1333,7 @@ struct NetworkFilterViewModelTests {
         filterService.holdsSaves = true
         let extensionService = MockSystemExtensionService()
         let viewModel = await makeFilteringModel(filterService: filterService, extensionService: extensionService)
-        
-        viewModel.requestEnableFiltering()
-        let save = Task { await viewModel.confirmEnableFiltering() }
+        let save = Task { await viewModel.requestEnableFiltering() }
         while !filterService.isSaveHeld {
             await Task.yield()
         }
@@ -1188,9 +1365,7 @@ struct NetworkFilterViewModelTests {
         #expect(viewModel.installState == .enabled)
         #expect(viewModel.filterState == .notConfigured)
         #expect(!viewModel.canEnableFiltering)
-        viewModel.requestEnableFiltering()
-        await viewModel.confirmEnableFiltering()
-        #expect(!viewModel.isConfirmingFiltering)
+        await viewModel.requestEnableFiltering()
         #expect(filterService.savedValues.isEmpty)
         
         extensionService.finishPending()

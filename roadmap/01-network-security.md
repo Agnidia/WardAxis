@@ -152,7 +152,7 @@ Request only the host permissions the rules need (guideline 4.4.2). Safari block
 - [ ] Policy evaluation is deterministic on all platforms; audit-only decisions are observable.
 - [ ] New flows adopt policy updates; existing-flow semantics documented.
 - [ ] Every provider can be disabled and removed.
-- [ ] The consent screen precedes any filter or tunnel activation (guidelines 5.1.1, 2.5.14).
+- [x] The consent screen precedes any filter or tunnel activation (guidelines 5.1.1, 2.5.14).
 - [ ] The TestFlight build passes App Store Connect validation with sandboxed targets only.
 - [ ] VPN coexistence and DNS visibility limitations documented.
 - [ ] Local policy evaluation p99 below 1 ms in a defined benchmark (target; report actual).

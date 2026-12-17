@@ -61,6 +61,9 @@ final class AppContainer {
     /// Saves and loads the iOS and tvOS packet tunnel configuration, and starts and stops the tunnel.
     let packetTunnelConfiguration: any PacketTunnelConfigurationServiceProtocol
     
+    /// The user's consent to each protection; nothing turns a protection on without it (ADR 0041).
+    let consent: any ConsentServiceProtocol
+    
     // MARK: - Initialization
     
     private init(
@@ -76,7 +79,8 @@ final class AppContainer {
         dnsProxyExtensionService: any SystemExtensionServiceProtocol,
         dnsProxyConfigurationService: any DNSProxyConfigurationServiceProtocol,
         urlFilterConfiguration: any URLFilterConfigurationServiceProtocol,
-        packetTunnelConfiguration: any PacketTunnelConfigurationServiceProtocol
+        packetTunnelConfiguration: any PacketTunnelConfigurationServiceProtocol,
+        consent: any ConsentServiceProtocol
     ) {
         self.alertManager = alertManager
         self.logReaderService = logReaderService
@@ -91,6 +95,22 @@ final class AppContainer {
         self.dnsProxyConfigurationService = dnsProxyConfigurationService
         self.urlFilterConfiguration = urlFilterConfiguration
         self.packetTunnelConfiguration = packetTunnelConfiguration
+        self.consent = consent
+    }
+    
+    // MARK: - Composition
+    
+    /// Both extension slots share one protocol, so a swapped pair would compile and pass the view's
+    /// tests while Withdraw Consent left the other root extension installed (ADR 0041 D5).
+    func protectionWithdrawal() -> ProtectionWithdrawal {
+        ProtectionWithdrawal(
+            filterConfiguration: filterConfigurationService,
+            networkFilterExtension: systemExtensionService,
+            dnsProxyConfiguration: dnsProxyConfigurationService,
+            dnsProxyExtension: dnsProxyExtensionService,
+            urlFilterConfiguration: urlFilterConfiguration,
+            packetTunnelConfiguration: packetTunnelConfiguration
+        )
     }
     
     // MARK: - Factories
@@ -132,7 +152,8 @@ final class AppContainer {
                 bundle: .main,
                 policyDocument: policyDocument,
                 manager: SystemTunnelManager()
-            )
+            ),
+            consent: ConsentStore.live(bundle: .main)
         )
     }
     
@@ -189,7 +210,8 @@ final class AppContainer {
             dnsProxyExtensionService: MockSystemExtensionService(),
             dnsProxyConfigurationService: MockDNSProxyConfigurationService(),
             urlFilterConfiguration: MockURLFilterConfigurationService(),
-            packetTunnelConfiguration: MockPacketTunnelConfigurationService()
+            packetTunnelConfiguration: MockPacketTunnelConfigurationService(),
+            consent: MockConsentService()
         )
     }
 #endif

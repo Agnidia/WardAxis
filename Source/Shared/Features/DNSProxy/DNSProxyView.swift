@@ -38,7 +38,8 @@ struct DNSProxyView: View {
             if viewModel == nil {
                 viewModel = DNSProxyViewModel(
                     service: container.dnsProxyExtensionService,
-                    configurationService: container.dnsProxyConfigurationService
+                    configurationService: container.dnsProxyConfigurationService,
+                    consent: container.consent
                 )
             }
         }
@@ -57,6 +58,12 @@ private struct DNSProxyForm: View {
     
     var body: some View {
         Form {
+            if model.needsConsentReview {
+                Section {
+                    ConsentReviewBanner(gate: model.consent)
+                }
+            }
+            
             Section {
                 LabeledContent(L.NetworkFilter.stateTitle) {
                     Text(model.installStateText)
@@ -72,7 +79,7 @@ private struct DNSProxyForm: View {
             
             Section {
                 Button(L.DNSProxy.enable) {
-                    model.requestEnable()
+                    Task { await model.requestEnable() }
                 }
                 .disabled(!model.canEnable)
                 .accessibilityIdentifier(AccessibilityID.DNSProxy.enableButton.id)
@@ -107,16 +114,7 @@ private struct DNSProxyForm: View {
             }
         }
         .formStyle(.grouped)
-        .confirmationDialog(L.DNSProxy.confirmTitle, isPresented: $model.isConfirmingEnable, titleVisibility: .visible) {
-            Button(L.DNSProxy.confirmAction) {
-                Task { await model.confirmEnable() }
-            }
-            Button(L.Common.cancel, role: .cancel) {
-                model.cancelEnable()
-            }
-        } message: {
-            Text(L.DNSProxy.confirmMessage)
-        }
+        .consentSheet(model.consent)
         // Cancelled when the tab leaves the screen, which stops the polling.
         .task {
             await model.monitorInstallState()
@@ -131,8 +129,8 @@ private struct DNSProxyForm: View {
 private struct RoutingSection: View {
     @Bindable var model: DNSProxyViewModel
     
-    /// Turning on or off acts at once: the user already confirmed the extension, and the
-    /// toggle stays disabled until the extension runs and the configuration was read.
+    /// Turning on goes through the consent gate, which asks only when none is recorded. Turning off
+    /// acts at once. The toggle stays disabled until the extension runs and the configuration was read.
     private var isOn: Binding<Bool> {
         Binding {
             model.isProxyOn

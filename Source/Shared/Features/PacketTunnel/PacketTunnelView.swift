@@ -9,7 +9,7 @@ import SwiftUI
 import WardAxisTelemetry
 
 /// Turns the DNS protection tunnel on and off on iOS and tvOS and shows the state the system
-/// reports (ADR 0040). Nothing turns it on but the confirmed dialog.
+/// reports (ADR 0040). Nothing turns it on but the consent gate (ADR 0041).
 @MainActor
 struct PacketTunnelView: View {
     @Environment(\.appContainer) private var container
@@ -36,7 +36,10 @@ struct PacketTunnelView: View {
         }
         .task {
             if viewModel == nil {
-                viewModel = PacketTunnelViewModel(service: container.packetTunnelConfiguration)
+                viewModel = PacketTunnelViewModel(
+                    service: container.packetTunnelConfiguration,
+                    consent: container.consent
+                )
             }
         }
     }
@@ -52,22 +55,30 @@ struct PacketTunnelView: View {
 private struct PacketTunnelForm: View {
     @Bindable var model: PacketTunnelViewModel
     
-    /// Switching on only opens the confirmation; the tunnel starts when the user confirms it.
-    /// Switching off acts at once.
+    /// Switching on goes through the consent gate, which asks only when none is recorded; the tunnel
+    /// starts after the answer. Switching off acts at once.
     private var isOn: Binding<Bool> {
         Binding {
             model.isTunnelOn
         } set: { newValue in
-            if newValue {
-                model.requestEnable()
-            } else {
-                Task { await model.disable() }
+            Task {
+                if newValue {
+                    await model.enable()
+                } else {
+                    await model.disable()
+                }
             }
         }
     }
     
     var body: some View {
         Form {
+            if model.needsConsentReview {
+                Section {
+                    ConsentReviewBanner(gate: model.consent)
+                }
+            }
+            
             Section {
                 Toggle(L.PacketTunnel.toggle, isOn: isOn)
                     .disabled(model.isTunnelOn ? !model.canDisable : !model.canEnable)
@@ -112,16 +123,7 @@ private struct PacketTunnelForm: View {
 #endif
         }
         .formStyle(.grouped)
-        .confirmationDialog(L.PacketTunnel.confirmTitle, isPresented: $model.isConfirmingEnable, titleVisibility: .visible) {
-            Button(L.PacketTunnel.confirmAction) {
-                Task { await model.confirmEnable() }
-            }
-            Button(L.Common.cancel, role: .cancel) {
-                model.cancelEnable()
-            }
-        } message: {
-            Text(L.PacketTunnel.confirmMessage)
-        }
+        .consentSheet(model.consent)
         // Cancelled when the tab leaves the screen, which ends the observation.
         .task {
             await model.monitorConfiguration()

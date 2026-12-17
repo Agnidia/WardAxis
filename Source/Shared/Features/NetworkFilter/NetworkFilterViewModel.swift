@@ -13,8 +13,8 @@ import WardAxisTelemetry
 /// the saved filter configuration (ADR 0026).
 ///
 /// Trust boundary: the host app and `sysextd`. Activation installs a root-running bundle, so it needs
-/// a confirmation (``confirmEnable()``). An enabled filter sends every flow of the Mac there, so it
-/// needs one too (``confirmEnableFiltering()``). Removal and turning off need none.
+/// consent (``requestEnable()``). An enabled filter sends every flow of the Mac there, so it needs the same
+/// consent (``requestEnableFiltering()``, ADR 0041). Removal and turning off need none.
 @Observable @MainActor
 final class NetworkFilterViewModel {
     typealias Status = SystemExtensionLifecycleModel.Status
@@ -59,15 +59,26 @@ final class NetworkFilterViewModel {
     /// Why the last read failed; `nil` once a read succeeds.
     private(set) var filterReadError: FilterConfigurationError?
     
-    /// Bound to the confirmation dialog that precedes enabling the filter.
-    var isConfirmingFiltering = false
+    /// The consent that precedes activation and enabling; the tab presents its sheet.
+    let consent: ConsentGateModel
     
     private let lifecycle: SystemExtensionLifecycleModel
     private let filterService: any FilterConfigurationServiceProtocol
     private let logger = SystemExtensionComponent.networkFilter.logger
     
-    init(service: any SystemExtensionServiceProtocol, filterService: any FilterConfigurationServiceProtocol) {
-        lifecycle = SystemExtensionLifecycleModel(service: service, logger: SystemExtensionComponent.networkFilter.logger)
+    /// One consent covers the extension and the filtering it carries.
+    init(
+        service: any SystemExtensionServiceProtocol,
+        filterService: any FilterConfigurationServiceProtocol,
+        consent: any ConsentServiceProtocol
+    ) {
+        let gate = ConsentGateModel(component: .networkFilter, consent: consent)
+        self.consent = gate
+        lifecycle = SystemExtensionLifecycleModel(
+            service: service,
+            logger: SystemExtensionComponent.networkFilter.logger,
+            consent: gate
+        )
         self.filterService = filterService
     }
     
@@ -80,12 +91,6 @@ final class NetworkFilterViewModel {
     /// The state the OS reports; `nil` before the first answer or after a failed query.
     var installState: SystemExtensionInstallState? {
         lifecycle.installState
-    }
-    
-    /// Bound to the confirmation dialog that precedes activation.
-    var isConfirmingEnable: Bool {
-        get { lifecycle.isConfirmingEnable }
-        set { lifecycle.isConfirmingEnable = newValue }
     }
     
     var isBusy: Bool {
@@ -133,18 +138,9 @@ final class NetworkFilterViewModel {
         lifecycle.canOpenApprovalSettings
     }
     
-    /// Opens the confirmation; sends nothing to the OS.
-    func requestEnable() {
-        lifecycle.requestEnable()
-    }
-    
-    func cancelEnable() {
-        lifecycle.cancelEnable()
-    }
-    
-    /// The only path to an activation request: the user confirmed the dialog.
-    func confirmEnable() async {
-        await lifecycle.confirmEnable()
+    /// The only path to an activation request; sends nothing to the OS without consent.
+    func requestEnable() async {
+        await lifecycle.requestEnable()
     }
     
     /// Removes the filter configuration first, so no saved configuration outlives the
@@ -200,21 +196,20 @@ final class NetworkFilterViewModel {
         filteringStatus != .inProgress && filterState == .foreign
     }
     
-    /// Opens the confirmation; saves nothing.
-    func requestEnableFiltering() {
-        guard canEnableFiltering else { return }
-        isConfirmingFiltering = true
+    /// The configuration is on, but the store holds no consent for it (a record that was removed or
+    /// predates the current text). The tab offers the consent screen next to its Turn Off control.
+    var needsConsentReview: Bool {
+        consent.needsReview(whileOn: isFilteringOn)
     }
     
-    func cancelEnableFiltering() {
-        isConfirmingFiltering = false
-    }
-    
-    /// The only path that saves an enabled configuration: the user confirmed the dialog.
-    func confirmEnableFiltering() async {
-        isConfirmingFiltering = false
+    /// The only path that saves an enabled configuration; saves nothing without consent.
+    func requestEnableFiltering() async {
         guard canEnableFiltering else { return }
-        await changeFiltering { service throws(FilterConfigurationError) in try await service.setEnabled(true) }
+        // Weak: the gate keeps the action while the sheet is up, and must not keep the model alive with it.
+        await consent.perform { [weak self] in
+            guard let self, canEnableFiltering else { return }
+            await changeFiltering { service throws(FilterConfigurationError) in try await service.setEnabled(true) }
+        }
     }
     
     func disableFiltering() async {
@@ -234,11 +229,14 @@ final class NetworkFilterViewModel {
     /// every change macOS reports, until the calling task is cancelled.
     func monitorFilterConfiguration() async {
         let changes = filterService.changes()
+        await consent.refresh()
         await refreshFilterConfiguration()
         await savePolicyIfFilteringOn()
+        async let consentChanges: Void = consent.monitorChanges()
         for await _ in changes {
             await refreshFilterConfiguration()
         }
+        await consentChanges
     }
     
     func refreshFilterConfiguration() async {
@@ -291,7 +289,7 @@ final class NetworkFilterViewModel {
         }
     }
     
-    /// The user already confirmed this filter, so only its policy changes: a running
+    /// Only the policy of an already enabled filter changes, so this needs no consent: a running
     /// provider takes the new document up without a restart (ADR 0028).
     private func savePolicyIfFilteringOn() async {
         guard isFilteringOn, filteringStatus == .idle else { return }

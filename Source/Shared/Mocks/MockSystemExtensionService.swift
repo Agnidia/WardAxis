@@ -31,6 +31,8 @@ final class MockSystemExtensionService: SystemExtensionServiceProtocol, @uncheck
     private var _installStateCount = 0
     private var _openApprovalSettingsCount = 0
     private var pending: [AsyncThrowingStream<SystemExtensionEvent, any Error>.Continuation] = []
+    private var holdsInstallState = false
+    private var heldQueries: [CheckedContinuation<Void, Never>] = []
     
     init(activation: Script = .approvedAndCompleted, deactivation: Script = .completed) {
         self.activation = activation
@@ -68,10 +70,38 @@ final class MockSystemExtensionService: SystemExtensionServiceProtocol, @uncheck
         return replay(deactivation)
     }
     
+    /// From now on ``installState()`` reads its answer when called but returns it only at
+    /// ``releaseInstallState()``, as an OS answer that arrives after the state has changed.
+    func holdInstallState() {
+        lock.withLock { holdsInstallState = true }
+    }
+    
+    /// Returns every held answer and stops holding new ones.
+    func releaseInstallState() {
+        let held = lock.withLock {
+            holdsInstallState = false
+            defer { heldQueries.removeAll() }
+            return heldQueries
+        }
+        held.forEach { $0.resume() }
+    }
+    
     func installState() async throws(SystemExtensionError) -> SystemExtensionInstallState {
         let result = lock.withLock {
             _installStateCount += 1
             return _installState
+        }
+        // Checked and queued under one lock, so a release cannot fall between them and strand the query.
+        await withCheckedContinuation { continuation in
+            let held = lock.withLock {
+                if holdsInstallState {
+                    heldQueries.append(continuation)
+                }
+                return holdsInstallState
+            }
+            if !held {
+                continuation.resume()
+            }
         }
         return try result.get()
     }

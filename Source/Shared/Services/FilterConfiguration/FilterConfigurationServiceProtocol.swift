@@ -104,6 +104,8 @@ protocol FilterConfigurationServiceProtocol: Sendable {
     func remove() async throws(FilterConfigurationError)
     
     /// Yields each time the configuration changes outside this call path, for
-    /// example in System Settings. Ends when the calling task is cancelled.
+    /// example in System Settings, and after each successful save or removal through
+    /// this service, so that every screen on it reads the result. Ends when the calling
+    /// task is cancelled.
     func changes() -> AsyncStream<Void>
 }
