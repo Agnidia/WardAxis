@@ -65,7 +65,8 @@ Status on 2026-12-06, from the GitHub milestones. "In progress" is work on a bra
 | DNS (macOS) | NET-019 TTL cache · NET-020 IPv4/IPv6 resolution · NET-021 upstream resolver · NET-022 timeout and retry · NET-023 DoH/DoT analysis | Planned |
 | URL filter (macOS, iOS) | NET-024 | Planned |
 | Packet tunnel (iOS, tvOS) | NET-025 DNS filter | Built |
-| App | NET-026 consent and activation flow · network UI screens | Planned |
+| App | NET-026 consent and activation flow | Built |
+| App | Network UI screens | Planned |
 | Safari | NET-027 rule compilation · NET-028 rule updates · NET-029 rule-count limits | Planned |
 | Testing | Network integration test matrix | Planned |
 | Portability | Shared packages portable to Linux and Windows, agent placeholders, Linux and Windows CI jobs | Done |

@@ -45,8 +45,8 @@ step_number=0
 # Only opens a window; changes no setting.
 show() {
     case "$1" in
-        app) open -a WardAxis ;;
-        app:*) open -a WardAxis --args -WardAxisInitialTab "${1#app:}" ;;
+        app) open -a /Applications/WardAxis.app ;;
+        app:*) open -a /Applications/WardAxis.app --args -WardAxisInitialTab "${1#app:}" ;;
         login-items) open "x-apple.systempreferences:com.apple.LoginItems-Settings.extension" ;;
         network) open "x-apple.systempreferences:com.apple.Network-Settings.extension" ;;
         https://*) open -a Safari "$1" ;;
@@ -113,14 +113,14 @@ relaunch_with_demo_policy() {
     pkill -x WardAxis 2>/dev/null || true
     for _ in {1..20}; do pgrep -x WardAxis >/dev/null || break; sleep 0.5; done
     (($#)) || set -- -WardAxisDemoFilterPolicy
-    open -a WardAxis --args -WardAxisInitialTab "$tab" "$@"
+    open -a /Applications/WardAxis.app --args -WardAxisInitialTab "$tab" "$@"
 }
 
 # reopen_app TAB: reopens WardAxis on TAB with no demo policy, to reach a tab of a running app.
 reopen_app() {
     pkill -x WardAxis 2>/dev/null || true
     for _ in {1..20}; do pgrep -x WardAxis >/dev/null || break; sleep 0.5; done
-    open -a WardAxis --args -WardAxisInitialTab "$1"
+    open -a /Applications/WardAxis.app --args -WardAxisInitialTab "$1"
 }
 
 # In-app automation: when this session may use Accessibility (enable-ssh.sh), wardaxis-ax
@@ -154,6 +154,32 @@ act() {
         printf 'The script could not do this itself.\n'
     fi
     manual "$instruction"
+}
+
+# consent_shown: waits up to 5 s for the WardAxis consent screen. A consent from an earlier run stays
+# in the macOS app container until cleanup.sh deletes it, so the screen may not show (ADR 0041 D2).
+consent_shown() {
+    local _
+    for _ in {1..10}; do
+        "$AX" present consent.allowButton && return 0
+        sleep 0.5
+    done
+    return 1
+}
+
+# allow_consent: answers the WardAxis consent screen with Allow, or records that it did not show.
+allow_consent() {
+    if $ax_ready; then
+        if ! consent_shown; then
+            printf 'auto  no consent screen: consent given in an earlier run\n'
+            return 0
+        fi
+        if "$AX" press consent.allowButton; then
+            printf 'auto  Allow on the consent screen\n'
+            return 0
+        fi
+    fi
+    manual "If WardAxis shows its consent screen, read it and choose Allow"
 }
 
 # manual "instruction": a step only the tester can take.
@@ -365,7 +391,17 @@ expect() {
 
 if step "Activate the extension" "Turn on the network filter and approve its extension." app:networkFilter; then
     act "WardAxis -> Network Filter: select Turn On Network Filter" press networkFilter.enableButton
-    act "Choose Turn On in the confirmation" press-title "Turn On"
+    if $ax_ready && consent_shown; then
+        "$AX" press consent.notNowButton
+        sleep 2
+        if "$DIR/check-state.sh" --extension none --filter none >/dev/null; then record "pass" "Not Now on the consent screen activates nothing"; else record "FAIL" "Not Now on the consent screen activates nothing"; fi
+        act "Select Turn On Network Filter again" press networkFilter.enableButton
+    elif $ax_ready; then
+        record "skip" "Not Now on the consent screen activates nothing (consent given in an earlier run; cleanup.sh resets it)"
+    else
+        manual "If WardAxis shows its consent screen, choose Not Now first, check that nothing else happens, then select Turn On Network Filter again"
+    fi
+    allow_consent
     manual "In the macOS prompt choose Open System Settings and turn on Network Extension under WardAxis Extensions (you type the password)"
     expect "extension enabled, no filter saved" --extension enabled --filter none
 fi
@@ -384,33 +420,25 @@ if step "Denied approval and recovery" "Turn the extension off in System Setting
     see_that "Back in WardAxis, is the Recovery section gone?" "recovery clears after approval" approval_cleared
 fi
 
-if step "Filtering confirmation" "Turn on filtering, then cancel the confirmation." app; then
+if step "Filtering needs no second consent" "Turn on filtering; the consent given at activation covers it." app; then
     act "Turn on Filter Network Traffic" set networkFilter.filteringToggle on
     if $ax_ready; then
-        if [[ "$("$AX" count-title "Turn On Filtering")" == 1 ]]; then
-            record "pass" "filtering confirmation shows once"
-        else
-            record "FAIL" "filtering confirmation shows once"
-        fi
-    fi
-    act "Look at the dialog, then choose Cancel" press-title "Cancel"
-    if $ax_ready; then
         sleep 1
-        if [[ "$("$AX" state networkFilter.filteringToggle)" == off ]]; then
-            record "pass" "switch stays off after cancel"
+        if "$AX" present consent.allowButton; then
+            record "FAIL" "no second consent screen for filtering"
+            "$AX" press consent.allowButton
         else
-            record "FAIL" "switch stays off after cancel"
+            record "pass" "no second consent screen for filtering"
         fi
     else
-        confirm "Did exactly one confirmation dialog show, and does the switch stay off?" "filtering confirmation shows once"
+        confirm "Did filtering turn on without a second WardAxis consent screen?" "no second consent screen for filtering"
     fi
-    if "$DIR/check-state.sh" --filter none >/dev/null; then record "pass" "cancel saves nothing"; else record "FAIL" "cancel saves nothing"; fi
+    manual "Choose Allow in the macOS prompt"
 fi
 
 if step "Turn on filtering" "Turn on filtering and allow it." app; then
     act "Turn on Filter Network Traffic" set networkFilter.filteringToggle on
-    act "Choose Turn On Filtering" press-title "Turn On Filtering"
-    manual "Choose Allow in the macOS prompt"
+    manual "Choose Allow if macOS asks"
     expect "filter configuration saved" --extension enabled --filter present
     see "Does Configuration read On?" "configuration reads On" networkFilter.filteringState "On"
     show network
@@ -441,7 +469,6 @@ if step "Deny rule after a restart" "Turn filtering off, reopen WardAxis with th
     await_row networkFilter.filteringState "Off" "Wait until Configuration reads Off"
     relaunch_with_demo_policy networkFilter
     act "Turn Filter Network Traffic on" set networkFilter.filteringToggle on
-    act "Choose Turn On Filtering" press-title "Turn On Filtering"
     manual "Choose Allow if macOS asks"
     expect_curl_dropped "deny rule drops curl after a restart"
 fi
@@ -462,7 +489,6 @@ if step "Provider diagnostics" "Leave filtering on. The script reopens WardAxis 
     act "Turn Filter Network Traffic off" set networkFilter.filteringToggle off
     await_row networkFilter.filteringState "Off" "Wait until Configuration reads Off"
     act "Turn Filter Network Traffic on" set networkFilter.filteringToggle on
-    act "Choose Turn On Filtering" press-title "Turn On Filtering"
     manual "Choose Allow if macOS asks"
     act "Open Diagnostics" press networkFilterDiagnostics.openButton
     act "Select Refresh" press networkFilterDiagnostics.refreshButton
@@ -497,7 +523,6 @@ if step "Save waits on the prompt" "Turn filtering on and leave the macOS prompt
     && { ! $ax_ready || "$AX" wait networkFilter.filteringState "Not configured" 2 2>/dev/null \
         || { record "skip" "no removal during a pending save (a configuration is already allowed, so macOS shows no prompt)"; false; }; }; then
     act "Turn on Filter Network Traffic" set networkFilter.filteringToggle on
-    act "Choose Turn On Filtering, but leave the macOS allow prompt open" press-title "Turn On Filtering"
     sleep 2
     see_not "Is Turn Off Network Filter disabled while the prompt is open?" "no removal during a pending save" "$AX" enabled networkFilter.disableButton
     manual "Now answer the macOS prompt (Allow)"
@@ -520,7 +545,7 @@ fi
 if step "Turn on DNS protection" "Turn on DNS protection, approve its extension and allow DNS routing."; then
     reopen_app dnsProxy
     act "WardAxis -> DNS Protection: select Turn On DNS Protection" press dnsProxy.enableButton
-    act "Choose Turn On in the confirmation" press-title "Turn On"
+    allow_consent
     manual "In the macOS prompt choose Open System Settings and turn on Network Extension under WardAxis Extensions (sorted by category: WardAxis DNS Proxy; you type the password)"
     show app
     act "Turn on Send DNS lookups through WardAxis" set dnsProxy.routingToggle on

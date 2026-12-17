@@ -39,6 +39,78 @@
         }
       }
     },
+    "accessibility.consent.allowButton.hint" : {
+      "comment" : "Accessibility hint of the consent Allow button",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Records your consent, then asks the system to allow the protection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записує вашу згоду, потім просить систему дозволити захист"
+          }
+        }
+      }
+    },
+    "accessibility.consent.notNowButton.hint" : {
+      "comment" : "Accessibility hint of the consent Not Now button",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closes this screen and turns nothing on"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закриває цей екран і нічого не вмикає"
+          }
+        }
+      }
+    },
+    "accessibility.consent.reviewButton.hint" : {
+      "comment" : "Accessibility hint of the button that opens the consent screen",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the consent screen for this protection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкриває екран згоди для цього захисту"
+          }
+        }
+      }
+    },
+    "accessibility.consent.withdrawButton.hint" : {
+      "comment" : "Accessibility hint of the button that withdraws consent",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turns this protection off and removes your consent"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимикає цей захист і знімає вашу згоду"
+          }
+        }
+      }
+    },
     "accessibility.decisions.refresh.hint" : {
       "comment" : "Accessibility hint for the decision list refresh button",
       "extractionState" : "manual",
@@ -118,13 +190,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Asks for confirmation, then asks macOS to install the DNS extension"
+            "value" : "Asks for your consent, then asks macOS to install the DNS extension"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запитує підтвердження, потім просить macOS встановити розширення DNS"
+            "value" : "Запитує вашу згоду, потім просить macOS встановити розширення DNS"
           }
         }
       }
@@ -190,13 +262,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Available once macOS allows the DNS extension. Sends the DNS lookups of apps through WardAxis"
+            "value" : "Available once macOS allows the DNS extension. Asks for your consent if it has none, then sends the DNS lookups of apps through WardAxis"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Доступний, коли macOS дозволить розширення DNS. Передає DNS-запити програм через WardAxis"
+            "value" : "Доступний, коли macOS дозволить розширення DNS. Запитує вашу згоду, якщо її немає, а потім передає DNS-запити програм через WardAxis"
           }
         }
       }
@@ -406,13 +478,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Asks for confirmation, then asks macOS to install the network extension"
+            "value" : "Asks for your consent, then asks macOS to install the network extension"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запитує підтвердження, потім просить macOS встановити мережеве розширення"
+            "value" : "Запитує вашу згоду, потім просить macOS встановити мережеве розширення"
           }
         }
       }
@@ -424,13 +496,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Asks for confirmation before macOS sends network traffic to the extension"
+            "value" : "Asks for your consent before macOS sends network traffic to the extension"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запитує підтвердження, перш ніж macOS передаватиме мережевий трафік розширенню"
+            "value" : "Запитує вашу згоду, перш ніж macOS передаватиме мережевий трафік розширенню"
           }
         }
       }
@@ -568,13 +640,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Asks you to confirm, then checks every domain lookup on this device against the policy"
+            "value" : "Asks for your consent, then checks every domain lookup on this device against the policy"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Просить підтвердити, а потім перевіряє кожен запит домену на цьому пристрої за політикою"
+            "value" : "Запитує вашу згоду, а потім перевіряє кожен запит домену на цьому пристрої за політикою"
           }
         }
       }
@@ -604,13 +676,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Asks the system to check each URL you open against the policy"
+            "value" : "Asks for your consent, then asks the system to check each URL you open against the policy"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Просить систему перевіряти кожну відкриту адресу за політикою"
+            "value" : "Запитує вашу згоду, а потім просить систему перевіряти кожну відкриту адресу за політикою"
           }
         }
       }
@@ -677,6 +749,456 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Спробувати ще раз"
+          }
+        }
+      }
+    },
+    "consent.allow" : {
+      "comment" : "Consent: button that records consent and continues",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дозволити"
+          }
+        }
+      }
+    },
+    "consent.dnsProxy.message" : {
+      "comment" : "Consent: what DNS protection inspects",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis sees the domain names that apps on this Mac look up, and it passes each one on to the DNS server your policy names or, if it names none, to the one the app chose. It blocks the lookups that your policy denies. To answer repeated lookups faster, it keeps the answers in memory for up to an hour, never writes them to disk, and clears them when it stops."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis бачить доменні імена, які шукають програми на цьому Mac, і передає кожне з них DNS-серверу, який задає ваша політика, а якщо вона його не задає, то серверу, який обрала програма. Він блокує запити, які забороняє ваша політика. Щоб швидше відповідати на повторні запити, він тримає відповіді в пам’яті до години, ніколи не записує їх на диск і очищає їх, коли зупиняється."
+          }
+        }
+      }
+    },
+    "consent.dnsProxy.nextStep" : {
+      "comment" : "Consent: what happens after Allow for DNS protection",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next, macOS asks you to allow the WardAxis extension in System Settings."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Далі macOS попросить дозволити розширення WardAxis у Системних параметрах."
+          }
+        }
+      }
+    },
+    "consent.dnsProxy.title" : {
+      "comment" : "Consent: title of the DNS protection screen",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS protection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Захист DNS"
+          }
+        }
+      }
+    },
+    "consent.footer" : {
+      "comment" : "Consent: footer shared by every consent screen",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis checks this on your device. Agnidia can read nothing that it inspects, and nothing goes anywhere except as described above. You can turn this off at any time in Settings."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis перевіряє це на вашому пристрої. Agnidia не може прочитати нічого з перевіреного, і ніщо нікуди не надходить, крім описаного вище. Ви можете вимкнути це будь-коли в Налаштуваннях."
+          }
+        }
+      }
+    },
+    "consent.networkFilter.message" : {
+      "comment" : "Consent: what the network content filter inspects",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis sees the network connections that apps on this Mac open: the app, the destination host and port. It allows or blocks each connection by your policy. It does not read the content of encrypted connections."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis бачить мережеві з'єднання, які відкривають програми на цьому Mac: програму, вузол і порт призначення. Він дозволяє або блокує кожне з'єднання за вашою політикою. Він не читає вміст зашифрованих з'єднань."
+          }
+        }
+      }
+    },
+    "consent.networkFilter.nextStep" : {
+      "comment" : "Consent: what happens after Allow for the network content filter",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next, macOS asks you to allow the WardAxis extension in System Settings."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Далі macOS попросить дозволити розширення WardAxis у Системних параметрах."
+          }
+        }
+      }
+    },
+    "consent.networkFilter.title" : {
+      "comment" : "Consent: title of the network content filter screen",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network content filter"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фільтр мережевого вмісту"
+          }
+        }
+      }
+    },
+    "consent.notNow" : {
+      "comment" : "Consent: button that declines and turns nothing on",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Now"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не зараз"
+          }
+        }
+      }
+    },
+    "consent.packetTunnel.message" : {
+      "comment" : "Consent: what network protection inspects",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis adds a local VPN configuration to this device, and the system shows the VPN icon while it is on. WardAxis sees the domain names that apps look up, and it passes each one on to the DNS server your policy names or, if it names none, to the one your network gave this device. It blocks the lookups that your policy denies. The traffic does not go to a WardAxis server. To answer repeated lookups faster, it keeps the answers in memory for up to an hour, never writes them to disk, and clears them when it stops. The system asks you to allow the VPN configuration. You can turn it off here at any time."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis додає на цей пристрій локальну конфігурацію VPN, а система показує значок VPN, доки захист увімкнено. WardAxis бачить доменні імена, які шукають програми, і передає кожне з них DNS-серверу, який задає ваша політика, а якщо вона його не задає, то серверу, який надала цьому пристрою ваша мережа. Він блокує запити, які забороняє ваша політика. Трафік не надходить на сервер WardAxis. Щоб швидше відповідати на повторні запити, він тримає відповіді в пам’яті до години, ніколи не записує їх на диск і очищає їх, коли зупиняється. Система попросить дозволити конфігурацію VPN. Ви можете вимкнути захист тут будь-коли."
+          }
+        }
+      }
+    },
+    "consent.packetTunnel.nextStep" : {
+      "comment" : "Consent: what happens after Allow for network protection",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next, the system asks you to add a VPN configuration."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Далі система попросить додати конфігурацію VPN."
+          }
+        }
+      }
+    },
+    "consent.packetTunnel.title" : {
+      "comment" : "Consent: title of the network protection screen",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network protection"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Захист мережі"
+          }
+        }
+      }
+    },
+    "consent.recordFailed" : {
+      "comment" : "Consent: error when the choice could not be saved",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your choice could not be saved. Nothing was turned on. Try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш вибір не вдалося зберегти. Нічого не ввімкнено. Спробуйте ще раз."
+          }
+        }
+      }
+    },
+    "consent.review.action" : {
+      "comment" : "Consent: button that opens the consent screen from the banner",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переглянути"
+          }
+        }
+      }
+    },
+    "consent.review.message" : {
+      "comment" : "Consent: message of the banner for a protection that is on without consent",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This protection is on, but WardAxis has no record of your consent. Review what it inspects, or turn it off."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей захист увімкнено, але WardAxis не має запису про вашу згоду. Перегляньте, що він перевіряє, або вимкніть його."
+          }
+        }
+      }
+    },
+    "consent.review.title" : {
+      "comment" : "Consent: title of the banner for a protection that is on without consent",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consent needed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрібна згода"
+          }
+        }
+      }
+    },
+    "consent.settings.none" : {
+      "comment" : "Consent: Settings text when no protection is on with consent",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No protection is turned on with your consent."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жоден захист не ввімкнено з вашою згодою."
+          }
+        }
+      }
+    },
+    "consent.settings.section" : {
+      "comment" : "Consent: header of the Settings section that lists the protections",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protections"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Захист"
+          }
+        }
+      }
+    },
+    "consent.settings.withdraw" : {
+      "comment" : "Consent: Settings button that withdraws consent",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Withdraw Consent"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкликати згоду"
+          }
+        }
+      }
+    },
+    "consent.settings.withdraw.confirmMessage" : {
+      "comment" : "Consent: message of the withdrawal confirmation",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis turns this protection off and removes its configuration. macOS may ask for an administrator password."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis вимкне цей захист і видалить його конфігурацію. macOS може попросити пароль адміністратора."
+          }
+        }
+      }
+    },
+    "consent.settings.withdraw.confirmTitle" : {
+      "comment" : "Consent: title of the withdrawal confirmation",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Withdraw consent?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкликати згоду?"
+          }
+        }
+      }
+    },
+    "consent.settings.withdraw.failed" : {
+      "comment" : "Consent: error when a withdrawal did not finish",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis could not turn this protection off completely. Try again."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis не зміг повністю вимкнути цей захист. Спробуйте ще раз."
+          }
+        }
+      }
+    },
+    "consent.urlFilter.message" : {
+      "comment" : "Consent: what the web address filter inspects",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis checks the web addresses that this device opens against your block list. The first check runs on this device. When an address may be on the list, the system asks the WardAxis filter server in encrypted form, and the server cannot see the address."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis перевіряє вебадреси, які відкриває цей пристрій, за вашим списком блокування. Перша перевірка виконується на цьому пристрої. Коли адреса може бути в списку, система запитує сервер фільтра WardAxis у зашифрованому вигляді, і сервер не бачить адресу."
+          }
+        }
+      }
+    },
+    "consent.urlFilter.nextStep" : {
+      "comment" : "Consent: what happens after Allow for the web address filter",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next, the system asks you to allow the WardAxis filter."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Далі система попросить дозволити фільтр WardAxis."
+          }
+        }
+      }
+    },
+    "consent.urlFilter.title" : {
+      "comment" : "Consent: title of the web address filter screen",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web address filter"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фільтр вебадрес"
           }
         }
       }
@@ -1001,60 +1523,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вимкнено"
-          }
-        }
-      }
-    },
-    "dnsProxy.confirm.action" : {
-      "comment" : "DNS Protection: confirm button of the activation dialog",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn On"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Увімкнути"
-          }
-        }
-      }
-    },
-    "dnsProxy.confirm.message" : {
-      "comment" : "DNS Protection: message of the confirmation before activation; the first sentences are the consent text of docs/PRIVACY.md",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WardAxis sees the domain names that apps on this Mac look up, and it passes each one on to the DNS server your policy names or, if it names none, to the one the app chose. It blocks the lookups that your policy denies. To answer repeated lookups faster, it keeps the answers in memory for up to an hour, never writes them to disk, and clears them when it stops. macOS asks you to allow the WardAxis DNS extension in System Settings. You can turn it off here at any time."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WardAxis бачить доменні імена, які шукають програми на цьому Mac, і передає кожне з них DNS-серверу, який задає ваша політика, а якщо вона його не задає, то серверу, який обрала програма. Він блокує запити, які забороняє ваша політика. Щоб швидше відповідати на повторні запити, він тримає відповіді в пам’яті до години, ніколи не записує їх на диск і очищає їх, коли зупиняється. macOS попросить дозволити розширення DNS від WardAxis у Системних параметрах. Ви можете вимкнути його тут будь-коли."
-          }
-        }
-      }
-    },
-    "dnsProxy.confirm.title" : {
-      "comment" : "DNS Protection: title of the confirmation before activation",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn on DNS protection?"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Увімкнути захист DNS?"
           }
         }
       }
@@ -2111,60 +2579,6 @@
         }
       }
     },
-    "networkFilter.confirm.action" : {
-      "comment" : "Network Filter: confirm button of the activation dialog",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn On"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Увімкнути"
-          }
-        }
-      }
-    },
-    "networkFilter.confirm.message" : {
-      "comment" : "Network Filter: message of the confirmation before activation",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS asks you to allow the WardAxis network extension in System Settings. You can turn it off here at any time."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS попросить дозволити мережеве розширення WardAxis у Системних параметрах. Ви можете вимкнути його тут будь-коли."
-          }
-        }
-      }
-    },
-    "networkFilter.confirm.title" : {
-      "comment" : "Network Filter: title of the confirmation before activation",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn on the network filter?"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Увімкнути мережевий фільтр?"
-          }
-        }
-      }
-    },
     "networkFilter.control.section" : {
       "comment" : "Network Filter: header of the section with the enable and disable buttons",
       "extractionState" : "manual",
@@ -2935,60 +3349,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Недоступно на цьому пристрої"
-          }
-        }
-      }
-    },
-    "networkFilter.filtering.confirm.action" : {
-      "comment" : "Network Filter: button that confirms turning filtering on",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn On Filtering"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Увімкнути фільтрацію"
-          }
-        }
-      }
-    },
-    "networkFilter.filtering.confirm.message" : {
-      "comment" : "Network Filter: message of the confirmation before filtering is turned on",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS will send the network connections of this Mac to the WardAxis extension, and asks you to allow it. You can turn filtering off here at any time."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS передаватиме мережеві з’єднання цього Mac розширенню WardAxis і попросить вас це дозволити. Ви можете вимкнути фільтрацію тут будь-коли."
-          }
-        }
-      }
-    },
-    "networkFilter.filtering.confirm.title" : {
-      "comment" : "Network Filter: title of the confirmation before filtering is turned on",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn on filtering?"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Увімкнути фільтрацію?"
           }
         }
       }
@@ -3985,60 +4345,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Увімк."
-          }
-        }
-      }
-    },
-    "packetTunnel.confirm.action" : {
-      "comment" : "DNS Protection: confirmation button that turns the tunnel on",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn On"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Увімкнути"
-          }
-        }
-      }
-    },
-    "packetTunnel.confirm.message" : {
-      "comment" : "DNS Protection: message of the confirmation before activation; the consent text of docs/PRIVACY.md, packet tunnel row",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WardAxis adds a local VPN configuration to this device, and the system shows the VPN icon while it is on. WardAxis sees the domain names that apps look up, and it passes each one on to the DNS server your policy names or, if it names none, to the one your network gave this device. It blocks the lookups that your policy denies. The traffic does not go to a WardAxis server. To answer repeated lookups faster, it keeps the answers in memory for up to an hour, never writes them to disk, and clears them when it stops. The system asks you to allow the VPN configuration. You can turn it off here at any time."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WardAxis додає на цей пристрій локальну конфігурацію VPN, а система показує значок VPN, доки захист увімкнено. WardAxis бачить доменні імена, які шукають програми, і передає кожне з них DNS-серверу, який задає ваша політика, а якщо вона його не задає, то серверу, який надала цьому пристрою ваша мережа. Він блокує запити, які забороняє ваша політика. Трафік не надходить на сервер WardAxis. Щоб швидше відповідати на повторні запити, він тримає відповіді в пам’яті до години, ніколи не записує їх на диск і очищає їх, коли зупиняється. Система попросить дозволити конфігурацію VPN. Ви можете вимкнути захист тут будь-коли."
-          }
-        }
-      }
-    },
-    "packetTunnel.confirm.title" : {
-      "comment" : "DNS Protection: title of the confirmation before activation",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn on DNS protection?"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Увімкнути захист DNS?"
           }
         }
       }
@@ -5076,6 +5382,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Журнали недоступні на цій платформі."
+          }
+        }
+      }
+    },
+    "settings.menuItem" : {
+      "comment" : "macOS app menu item that opens Settings",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Налаштування…"
           }
         }
       }

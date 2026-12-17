@@ -62,16 +62,16 @@ struct Mask: Decodable, Equatable {
     var y: Double
     var w: Double
     var h: Double
-
+    
     private enum CodingKeys: String, CodingKey { case x, y, w, h }
-
+    
     init(x: Double, y: Double, w: Double, h: Double) {
         self.x = x
         self.y = y
         self.w = w
         self.h = h
     }
-
+    
     init(from decoder: Decoder) throws {
         try requireKnownKeys(decoder, ["x", "y", "w", "h"])
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -86,9 +86,9 @@ struct Defaults: Decodable {
     var channelTolerance: Int
     var maxChangedRatio: Double
     var masks: [Mask]
-
+    
     private enum CodingKeys: String, CodingKey { case channelTolerance, maxChangedRatio, masks }
-
+    
     init(from decoder: Decoder) throws {
         try requireKnownKeys(decoder, ["channelTolerance", "maxChangedRatio", "masks"])
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -106,11 +106,11 @@ struct Rule: Decodable {
     var channelTolerance: Int?
     var pixelDiff: Bool?
     var required: Bool?
-
+    
     private enum CodingKeys: String, CodingKey {
         case mustContain, mustNotContain, masks, maxChangedRatio, channelTolerance, pixelDiff, required
     }
-
+    
     init(from decoder: Decoder) throws {
         try requireKnownKeys(
             decoder,
@@ -131,9 +131,9 @@ struct Expectations: Decodable {
     var version: Int
     var defaults: Defaults
     var checkpoints: [String: Rule]
-
+    
     private enum CodingKeys: String, CodingKey { case version, defaults, checkpoints }
-
+    
     init(from decoder: Decoder) throws {
         try requireKnownKeys(decoder, ["version", "defaults", "checkpoints"])
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -148,11 +148,11 @@ private struct AnyKey: CodingKey {
     var intValue: Int? {
         nil
     }
-
+    
     init?(stringValue: String) {
         self.stringValue = stringValue
     }
-
+    
     init?(intValue: Int) {
         nil
     }
@@ -272,7 +272,7 @@ struct EffectiveRule {
     var maxChangedRatio: Double
     var pixelDiff = true
     var required = false
-
+    
     var hasTextChecks: Bool {
         !mustContain.isEmpty || !mustNotContain.isEmpty
     }
@@ -462,7 +462,7 @@ struct PixelDiff {
     var changed: Int
     var considered: Int
     var image: CGImage
-
+    
     var ratio: Double {
         considered == 0 ? 0 : Double(changed) / Double(considered)
     }
@@ -639,7 +639,7 @@ struct Comparison {
     var belowMinimum: Bool
     /// `--accept` was asked for and refused, so nothing was copied.
     var acceptRefused: Bool
-
+    
     var failureCount: Int {
         results.filter { $0.status == .fail || $0.status == .missing }.count
     }
@@ -834,7 +834,7 @@ func runTool(_ arguments: [String]) -> Int32 {
 enum SelfTest {
     private static let width = 400
     private static let height = 800
-
+    
     static func run() -> Int32 {
         let base = NSTemporaryDirectory() + (NSTemporaryDirectory().hasSuffix("/") ? "" : "/")
         var path = Array((base + "compare-screens-selftest.XXXXXX").utf8CString)
@@ -853,10 +853,10 @@ enum SelfTest {
         print(tally.failures == 0 ? "self-test passed" : "self-test failed: \(tally.failures)")
         return tally.failures == 0 ? 0 : 1
     }
-
+    
     private final class Tally {
         private(set) var failures = 0
-
+        
         func check(_ name: String, _ condition: Bool, _ detail: String = "") {
             print("\(condition ? "PASS" : "FAIL")  selftest  \(name)\(detail.isEmpty || condition ? "" : " (\(detail))")")
             if !condition {
@@ -864,7 +864,7 @@ enum SelfTest {
             }
         }
     }
-
+    
     private static func runCases(root: String, tally: Tally) throws {
         func check(_ name: String, _ condition: Bool, _ detail: String = "") {
             tally.check(name, condition, detail)
@@ -873,7 +873,7 @@ enum SelfTest {
         let baseline = root + "/baseline"
         try FileManager.default.createDirectory(atPath: run, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(atPath: baseline, withIntermediateDirectories: true)
-
+        
         let plain = try makePNG { _ in }
         let topBlock = try makePNG { context in
             context.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1))
@@ -905,7 +905,7 @@ enum SelfTest {
             context.textPosition = CGPoint(x: 40, y: 80)
             CTLineDraw(line, context)
         }
-
+        
         func put(_ data: Data, _ name: String, in directory: String) throws {
             try data.write(to: URL(fileURLWithPath: directory + "/" + name + ".png"))
         }
@@ -937,7 +937,7 @@ enum SelfTest {
             try put(topBlock, stem, in: run)
             try put(plain, stem, in: baseline)
         }
-
+        
         let expectationsJSON = """
         {"version":1,
          "defaults":{"channelTolerance":24,"maxChangedRatio":0.02,"masks":[{"x":0.0,"y":0.9,"w":1.0,"h":0.1}]},
@@ -1001,7 +1001,7 @@ enum SelfTest {
         check("an optional absent checkpoint is not reported", result("t-optional-absent") == nil)
         check("a diff file is not a checkpoint", result("t-ignored") == nil && result("t-ignored-diff") == nil)
         check("no result prints recognized text", !renderLines(results).lowercased().contains("wardaxis blocked"))
-
+        
         let fresh = root + "/fresh-baseline"
         let refused = try compare(runDirectory: run, baselineDirectory: fresh, expectations: expectations, accept: true)
         check(
@@ -1015,7 +1015,7 @@ enum SelfTest {
         check("--accept compares first", forced.results.first { $0.stem == "t-changed" }?.status == .new)
         let rerun = try compare(runDirectory: run, baselineDirectory: fresh, expectations: expectations, accept: false).results
         check("a run passes against the baseline it accepted", rerun.first { $0.stem == "t-changed" }?.status == .pass)
-
+        
         let clean = root + "/clean-run"
         let cleanBaseline = root + "/clean-baseline"
         let permissive = try decodeExpectations(#"{"version":1,"defaults":{"channelTolerance":24,"maxChangedRatio":0.02}}"#)
@@ -1041,10 +1041,10 @@ enum SelfTest {
         check("--force needs --accept and --min-checkpoints needs a number", (try? parseArguments(["--run", "a", "--baseline", "b", "--expectations", "c", "--force"])) == nil
             && (try? parseArguments(["--run", "a", "--baseline", "b", "--expectations", "c", "--min-checkpoints", "-1"])) == nil
             && (try? parseArguments(["--run", "a", "--baseline", "b", "--expectations", "c", "--min-checkpoints", "3"]))?.minCheckpoints == 3)
-
+        
         let report = renderReport(results)
         check("the report is a Markdown table", report.hasPrefix("| Checkpoint | Status | Reason |") && report.contains("| t-new | NEW |"))
-
+        
         let oversize = root + "/oversize.json"
         try Data(repeating: 0x20, count: Limits.expectationsBytes + 1).write(to: URL(fileURLWithPath: oversize))
         func rejects(_ json: String, _ name: String) {
@@ -1061,12 +1061,12 @@ enum SelfTest {
         rejects(#"{"version":1,"defaults":{"channelTolerance":24,"maxChangedRatio":0.02},"checkpoints":{"../x":{}}}"#, "a path in a name")
         rejects(#"{"version":1,"defaults":{"channelTolerance":24,"maxChangedRatio":0.02},"checkpoints":{"a*b":{}}}"#, "a star inside a name")
         rejects(#"{"version":1,"defaults":{"channelTolerance":24,"maxChangedRatio":0.02},"checkpoints":{"a**":{}}}"#, "two trailing stars")
-
+        
         let link = root + "/link.png"
         symlink(run + "/t-identical.png", link)
         check("a link is not read", (try? readBounded(path: link, limit: Limits.imageFileBytes)) == nil)
     }
-
+    
     private static func makePNG(width: Int = SelfTest.width, height: Int = SelfTest.height, draw: (CGContext) -> Void) throws -> Data {
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(

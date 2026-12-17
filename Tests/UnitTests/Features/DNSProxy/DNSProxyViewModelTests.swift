@@ -10,6 +10,13 @@ import SwiftUI
 import Testing
 @testable import WardAxis
 
+extension DNSProxyViewModel {
+    /// Consent already recorded, so the cases that are not about consent reach the activation.
+    convenience init(service: any SystemExtensionServiceProtocol, configurationService: any DNSProxyConfigurationServiceProtocol) {
+        self.init(service: service, configurationService: configurationService, consent: MockConsentService(granted: [.dnsProxy]))
+    }
+}
+
 /// Trust boundary: an enabled DNS proxy configuration sends every DNS query of the Mac
 /// to a root extension. These tests pin the gates in front of it: the consent step, the
 /// running extension, a configuration that was read, and a foreign configuration that is
@@ -36,6 +43,42 @@ struct DNSProxyViewModelTests {
     // MARK: - Initial state
     
     @Test
+    func `The view model gates its routing with its own component`() {
+        let viewModel = DNSProxyViewModel(
+            service: MockSystemExtensionService(),
+            configurationService: MockDNSProxyConfigurationService(),
+            consent: MockConsentService()
+        )
+        
+        #expect(viewModel.consent.component == .dnsProxy)
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `A withdrawal elsewhere flips the review while the proxy stays on`() async throws {
+        let configurationService = MockDNSProxyConfigurationService(stored: .saved(Self.own))
+        let store = MockConsentService(granted: [.dnsProxy])
+        let viewModel = DNSProxyViewModel(
+            service: MockSystemExtensionService(),
+            configurationService: configurationService,
+            consent: store
+        )
+        let monitor = Task { await viewModel.monitorConfiguration() }
+        while store.subscriberCount == 0 || viewModel.configurationState == nil {
+            await Task.yield()
+        }
+        #expect(!viewModel.needsConsentReview)
+        
+        try await store.withdraw(.dnsProxy)
+        while !viewModel.needsConsentReview {
+            await Task.yield()
+        }
+        
+        #expect(viewModel.isProxyOn)
+        monitor.cancel()
+        await monitor.value
+    }
+    
+    @Test
     func `Nothing is read, saved or requested at construction`() {
         let extensionService = MockSystemExtensionService()
         let configuration = MockDNSProxyConfigurationService()
@@ -54,62 +97,206 @@ struct DNSProxyViewModelTests {
     
     // MARK: - Consent
     
-    @Test
-    func `Asking to enable opens the confirmation and sends nothing`() {
-        let service = MockSystemExtensionService()
-        let viewModel = DNSProxyViewModel(service: service, configurationService: MockDNSProxyConfigurationService())
-        
-        viewModel.requestEnable()
-        
-        #expect(viewModel.isConfirmingEnable)
-        #expect(service.activateCount == 0)
-        #expect(viewModel.status == .idle)
+    private func makeConsentModel(
+        service: MockSystemExtensionService = MockSystemExtensionService(),
+        configuration: MockDNSProxyConfigurationService = MockDNSProxyConfigurationService(),
+        store: MockConsentService
+    ) -> DNSProxyViewModel {
+        DNSProxyViewModel(
+            service: service,
+            configurationService: configuration,
+            consent: store
+        )
     }
     
     @Test
-    func `Cancelling the confirmation sends nothing`() {
+    func `Without consent, asking to enable shows the consent screen and sends nothing`() async {
         let service = MockSystemExtensionService()
         let configuration = MockDNSProxyConfigurationService()
-        let viewModel = DNSProxyViewModel(service: service, configurationService: configuration)
+        let viewModel = makeConsentModel(service: service, configuration: configuration, store: MockConsentService())
         
-        viewModel.requestEnable()
-        viewModel.cancelEnable()
+        await viewModel.requestEnable()
         
-        #expect(!viewModel.isConfirmingEnable)
+        #expect(viewModel.consent.isPresented)
         #expect(service.activateCount == 0)
         #expect(viewModel.status == .idle)
         #expect(configuration.savedValues.isEmpty)
     }
     
     @Test
-    func `Nothing but the confirmation sends an activation request`() async {
+    func `Declining sends nothing and records nothing`() async {
         let service = MockSystemExtensionService()
-        let configuration = MockDNSProxyConfigurationService(stored: .saved(Self.ownOff))
-        let viewModel = await makeModel(configuration: configuration, installState: .notInstalled, extensionService: service)
+        let store = MockConsentService()
+        let viewModel = makeConsentModel(service: service, store: store)
         
-        viewModel.requestEnable()
-        await viewModel.refreshInstallState()
-        await viewModel.refreshConfiguration()
-        await viewModel.enableProxy()
-        await viewModel.disableProxy()
+        await viewModel.requestEnable()
+        viewModel.consent.decline()
         
+        #expect(!viewModel.consent.isPresented)
         #expect(service.activateCount == 0)
-        #expect(viewModel.isConfirmingEnable)
+        #expect(store.events.isEmpty)
+    }
+    
+    @Test
+    func `Allowing records consent and sends one activation request`() async {
+        let service = MockSystemExtensionService()
+        let store = MockConsentService()
+        let viewModel = makeConsentModel(service: service, store: store)
         
-        await viewModel.confirmEnable()
+        await viewModel.requestEnable()
+        await viewModel.consent.accept()
         
-        #expect(!viewModel.isConfirmingEnable)
+        #expect(store.events == [.grant(.dnsProxy)])
         #expect(service.activateCount == 1)
         #expect(viewModel.status == .activated)
+    }
+    
+    @Test
+    func `A consent that could not be saved activates nothing`() async {
+        let service = MockSystemExtensionService()
+        let viewModel = makeConsentModel(service: service, store: MockConsentService(error: .writeFailed))
+        
+        await viewModel.requestEnable()
+        await viewModel.consent.accept()
+        
+        #expect(viewModel.consent.recordFailed)
+        #expect(service.activateCount == 0)
+    }
+    
+    @Test
+    func `Existing consent activates without the consent screen`() async {
+        let service = MockSystemExtensionService()
+        let viewModel = makeConsentModel(service: service, store: MockConsentService(granted: [.dnsProxy]))
+        
+        await viewModel.requestEnable()
+        
+        #expect(!viewModel.consent.isPresented)
+        #expect(service.activateCount == 1)
+    }
+    
+    @Test
+    func `Turning the proxy on without consent shows the consent screen and saves nothing`() async {
+        let configuration = MockDNSProxyConfigurationService()
+        let extensionService = MockSystemExtensionService()
+        extensionService.setInstallState(.success(.enabled))
+        let viewModel = makeConsentModel(service: extensionService, configuration: configuration, store: MockConsentService())
+        await viewModel.refreshInstallState()
+        await viewModel.refreshConfiguration()
+        
+        await viewModel.enableProxy()
+        
+        #expect(viewModel.consent.isPresented)
+        #expect(configuration.savedValues.isEmpty)
+        #expect(!viewModel.isProxyOn)
+    }
+    
+    @Test
+    func `Declining the consent screen saves no configuration`() async {
+        let configuration = MockDNSProxyConfigurationService()
+        let extensionService = MockSystemExtensionService()
+        extensionService.setInstallState(.success(.enabled))
+        let viewModel = makeConsentModel(service: extensionService, configuration: configuration, store: MockConsentService())
+        await viewModel.refreshInstallState()
+        await viewModel.refreshConfiguration()
+        
+        await viewModel.enableProxy()
+        viewModel.consent.decline()
+        
+        #expect(configuration.savedValues.isEmpty)
+    }
+    
+    @Test
+    func `Allowing saves one enabled configuration`() async {
+        let configuration = MockDNSProxyConfigurationService()
+        let extensionService = MockSystemExtensionService()
+        extensionService.setInstallState(.success(.enabled))
+        let viewModel = makeConsentModel(service: extensionService, configuration: configuration, store: MockConsentService())
+        await viewModel.refreshInstallState()
+        await viewModel.refreshConfiguration()
+        
+        await viewModel.enableProxy()
+        await viewModel.consent.accept()
+        
+        #expect(configuration.savedValues == [true])
+        #expect(viewModel.isProxyOn)
+    }
+    
+    @Test
+    func `Turning the proxy off needs no consent`() async {
+        let configuration = MockDNSProxyConfigurationService(stored: .saved(Self.own))
+        let extensionService = MockSystemExtensionService()
+        extensionService.setInstallState(.success(.enabled))
+        let viewModel = makeConsentModel(service: extensionService, configuration: configuration, store: MockConsentService())
+        await viewModel.refreshInstallState()
+        await viewModel.refreshConfiguration()
+        
+        await viewModel.disableProxy()
+        
+        #expect(!viewModel.consent.isPresented)
+        #expect(configuration.savedValues == [false])
+    }
+    
+    // MARK: - Consent review
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `A configuration that is on without consent needs a review, and its policy is still saved`() async {
+        let configuration = MockDNSProxyConfigurationService(stored: .saved(Self.own))
+        configuration.policyDocument = Self.policyDocument
+        let viewModel = makeConsentModel(configuration: configuration, store: MockConsentService())
+        
+        await monitorOnce(viewModel, configuration)
+        
+        #expect(viewModel.needsConsentReview)
+        #expect(viewModel.isProxyOn)
+        #expect(configuration.savedPolicies == [Self.policyDocument])
+        #expect(!viewModel.consent.isPresented)
+    }
+    
+    @Test
+    func `A configuration that is on with consent needs no review`() async {
+        let configuration = MockDNSProxyConfigurationService(stored: .saved(Self.own))
+        let viewModel = makeConsentModel(configuration: configuration, store: MockConsentService(granted: [.dnsProxy]))
+        await viewModel.refreshConfiguration()
+        
+        await viewModel.consent.refresh()
+        
+        #expect(viewModel.isProxyOn)
+        #expect(!viewModel.needsConsentReview)
+    }
+    
+    @Test
+    func `A configuration that is off needs no review`() async {
+        let configuration = MockDNSProxyConfigurationService(stored: .saved(Self.ownOff))
+        let viewModel = makeConsentModel(configuration: configuration, store: MockConsentService())
+        await viewModel.refreshConfiguration()
+        
+        await viewModel.consent.refresh()
+        
+        #expect(!viewModel.needsConsentReview)
+    }
+    
+    @Test
+    func `Reviewing and allowing records consent and changes nothing else`() async {
+        let configuration = MockDNSProxyConfigurationService(stored: .saved(Self.own))
+        let store = MockConsentService()
+        let viewModel = makeConsentModel(configuration: configuration, store: store)
+        await viewModel.refreshConfiguration()
+        await viewModel.consent.refresh()
+        #expect(viewModel.needsConsentReview)
+        
+        viewModel.consent.review()
+        await viewModel.consent.accept()
+        
+        #expect(store.events == [.grant(.dnsProxy)])
+        #expect(!viewModel.needsConsentReview)
+        #expect(configuration.savedValues.isEmpty)
     }
     
     @Test
     func `Activating the extension never saves a DNS configuration`() async {
         let configuration = MockDNSProxyConfigurationService()
         let viewModel = await makeModel(configuration: configuration, installState: .notInstalled)
-        
-        viewModel.requestEnable()
-        await viewModel.confirmEnable()
+        await viewModel.requestEnable()
         
         #expect(viewModel.status == .activated)
         #expect(configuration.savedValues.isEmpty)
@@ -131,11 +318,7 @@ struct DNSProxyViewModelTests {
     func `An enabled extension cannot be activated again`() async {
         let service = MockSystemExtensionService()
         let viewModel = await makeModel(installState: .enabled, extensionService: service)
-        
-        viewModel.requestEnable()
-        await viewModel.confirmEnable()
-        
-        #expect(!viewModel.isConfirmingEnable)
+        await viewModel.requestEnable()
         #expect(service.activateCount == 0)
     }
     
@@ -144,12 +327,12 @@ struct DNSProxyViewModelTests {
         let service = MockSystemExtensionService(activation: .init(events: [], finishes: false))
         let viewModel = DNSProxyViewModel(service: service, configurationService: MockDNSProxyConfigurationService())
         
-        let first = Task { await viewModel.confirmEnable() }
+        let first = Task { await viewModel.requestEnable() }
         while service.activateCount == 0 {
             await Task.yield()
         }
         #expect(viewModel.isBusy)
-        await viewModel.confirmEnable()
+        await viewModel.requestEnable()
         await viewModel.disable()
         
         #expect(service.activateCount == 1)
@@ -514,7 +697,7 @@ struct DNSProxyViewModelTests {
         let service = MockSystemExtensionService(activation: .init(events: [.needsUserApproval], finishes: false))
         let viewModel = DNSProxyViewModel(service: service, configurationService: MockDNSProxyConfigurationService())
         
-        let first = Task { await viewModel.confirmEnable() }
+        let first = Task { await viewModel.requestEnable() }
         while viewModel.status != .needsApproval {
             await Task.yield()
         }
@@ -536,7 +719,7 @@ struct DNSProxyViewModelTests {
         let service = MockSystemExtensionService(activation: .init(events: [.needsUserApproval], finishes: false))
         let viewModel = DNSProxyViewModel(service: service, configurationService: MockDNSProxyConfigurationService())
         
-        let first = Task { await viewModel.confirmEnable() }
+        let first = Task { await viewModel.requestEnable() }
         while viewModel.status != .needsApproval {
             await Task.yield()
         }
@@ -866,7 +1049,7 @@ struct DNSProxyViewModelTests {
         let service = MockSystemExtensionService(activation: .init(events: [], error: error))
         let viewModel = DNSProxyViewModel(service: service, configurationService: MockDNSProxyConfigurationService())
         
-        await viewModel.confirmEnable()
+        await viewModel.requestEnable()
         
         #expect(viewModel.status == .failed(error))
         #expect(viewModel.recoverySteps == remedies.flatMap(L.DNSProxy.recoverySteps))
@@ -883,7 +1066,7 @@ struct DNSProxyViewModelTests {
         service.setInstallState(.success(.awaitingApproval))
         let viewModel = DNSProxyViewModel(service: service, configurationService: MockDNSProxyConfigurationService())
         
-        let request = Task { await viewModel.confirmEnable() }
+        let request = Task { await viewModel.requestEnable() }
         while viewModel.status != .needsApproval {
             await Task.yield()
         }

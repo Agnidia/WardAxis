@@ -47,6 +47,7 @@ enum AlertDuration {
 enum WindowSize {
     static let main = CGSize(width: 800, height: 600)
     static let splashCard = CGSize(width: 400, height: 300)
+    static let consentSheet = CGSize(width: 480, height: 420)
 }
 
 /// Delay tokens for sequenced animations.

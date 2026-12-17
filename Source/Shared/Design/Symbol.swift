@@ -23,4 +23,5 @@ enum Symbol {
     static let refresh = "arrow.clockwise"
     static let allowed = "checkmark.shield"
     static let blocked = "xmark.shield"
+    static let consentNeeded = "exclamationmark.shield"
 }

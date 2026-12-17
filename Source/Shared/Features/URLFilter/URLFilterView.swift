@@ -36,7 +36,10 @@ struct URLFilterView: View {
         }
         .task {
             if viewModel == nil {
-                viewModel = URLFilterViewModel(service: container.urlFilterConfiguration)
+                viewModel = URLFilterViewModel(
+                    service: container.urlFilterConfiguration,
+                    consent: container.consent
+                )
             }
         }
     }
@@ -52,8 +55,9 @@ struct URLFilterView: View {
 private struct URLFilterForm: View {
     @Bindable var model: URLFilterViewModel
     
-    /// Turning on or off acts at once and only on the user's switch: the toggle stays disabled until
-    /// the configuration was read and the build carries a PIR server.
+    /// Turning on goes through the consent gate, which asks only when none is recorded. Turning off acts
+    /// at once. Both happen only on the user's switch: the toggle stays disabled until the configuration
+    /// was read and the build carries a PIR server.
     private var isOn: Binding<Bool> {
         Binding {
             model.isFilterOn
@@ -70,6 +74,12 @@ private struct URLFilterForm: View {
     
     var body: some View {
         Form {
+            if model.needsConsentReview {
+                Section {
+                    ConsentReviewBanner(gate: model.consent)
+                }
+            }
+            
             Section {
                 Toggle(L.URLFilter.toggle, isOn: isOn)
                     .disabled(model.isFilterOn ? !model.canDisable : !model.canEnable)
@@ -135,6 +145,7 @@ private struct URLFilterForm: View {
             .accessibilityIdentifier(AccessibilityID.URLFilter.coverage.id)
         }
         .formStyle(.grouped)
+        .consentSheet(model.consent)
         // Cancelled when the tab leaves the screen, which ends the observation.
         .task {
             await model.monitorConfiguration()

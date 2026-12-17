@@ -18,19 +18,20 @@ import XCTest
 final class DNSTunnelDeviceUITests: XCTestCase {
     private enum ID {
         static let toggle = "packetTunnel.toggle"
+        static let allowConsent = "consent.allowButton"
         static let state = "packetTunnel.state"
         static let status = "packetTunnel.status"
         static let blocked = "packetTunnel.probe.blocked"
         static let allowed = "packetTunnel.probe.allowed"
     }
-
+    
     private static let arguments = ["-WardAxisDemoFilterPolicy", "-WardAxisDemoLookupProbe"]
-
+    
     /// Covers the passcode an iPhone asks for after the VPN prompt, which a person types.
     private static let enableTimeout: TimeInterval = 120
-
+    
     private var tunnelMayBeOn = false
-
+    
     override func setUpWithError() throws {
         continueAfterFailure = false
         try XCTSkipUnless(
@@ -38,7 +39,7 @@ final class DNSTunnelDeviceUITests: XCTestCase {
             "Device checks off: set \(DeviceChecksMode.environmentKey)=dns-tunnel"
         )
     }
-
+    
     @MainActor
     override func tearDown() async throws {
         if tunnelMayBeOn {
@@ -46,11 +47,11 @@ final class DNSTunnelDeviceUITests: XCTestCase {
         }
         try await super.tearDown()
     }
-
+    
     @MainActor
     func testTunnelBlocksDeniedName() {
         tunnelMayBeOn = true
-
+        
         let app = openTab()
         setTunnel(on: true, in: app)
         let running = waitForText(ID.status, in: app, "Running", timeout: 60)
@@ -60,7 +61,7 @@ final class DNSTunnelDeviceUITests: XCTestCase {
         XCTAssertTrue(running, "The tunnel did not reach Running")
         XCTAssertTrue(blocked, "example.net was not blocked")
         XCTAssertTrue(allowed, "example.com did not resolve through the tunnel")
-
+        
         let off = openTab()
         setTunnel(on: false, in: off)
         let stopped = waitForText(ID.status, in: off, "Stopped", timeout: 30)
@@ -69,15 +70,15 @@ final class DNSTunnelDeviceUITests: XCTestCase {
         XCTAssertTrue(stopped, "The tunnel did not stop")
         XCTAssertTrue(unblocked, "example.net did not resolve with the tunnel off")
     }
-
+    
     /// For a run that ended without its tear-down: turns the tunnel off and fails unless it reads off.
     @MainActor
     func testTurnTunnelOff() {
         turnTunnelOff()
     }
-
+    
     // MARK: - Steps
-
+    
     @MainActor
     private func openTab() -> XCUIApplication {
         let app = launch(tab: .packetTunnel, arguments: Self.arguments)
@@ -87,9 +88,9 @@ final class DNSTunnelDeviceUITests: XCTestCase {
         XCTAssertTrue(waitUntil(Self.deviceCheckTimeout) { !self.text(of: ID.state, in: app).contains("Checking") })
         return app
     }
-
-    /// Switching on goes through the app's confirmation and the system's VPN prompt; switching off
-    /// acts at once.
+    
+    /// Switching on goes through the app's consent screen, when no consent is recorded, and the system's
+    /// VPN prompt; switching off acts at once.
     @MainActor
     private func setTunnel(on: Bool, in app: XCUIApplication) {
         // A prompt an earlier run left open holds the focus, so it is answered first.
@@ -108,9 +109,11 @@ final class DNSTunnelDeviceUITests: XCTestCase {
         XCTAssertTrue(press(toggle, in: app), "The focus did not reach the tunnel switch")
 #endif
         if on {
-            let confirm = app.buttons.matching(NSPredicate(format: "label == 'Turn On'")).firstMatch
-            XCTAssertTrue(confirm.waitForExistence(timeout: Self.deviceCheckTimeout), "The confirmation did not appear")
-            XCTAssertTrue(press(confirm, in: app), "The confirmation could not be pressed")
+            // The consent screen shows only until consent is recorded, so a repeat run sees none.
+            let allow = element(ID.allowConsent, in: app)
+            if allow.waitForExistence(timeout: 5) {
+                XCTAssertTrue(press(allow, in: app), "The consent screen could not be answered")
+            }
             // The prompt shows only while the system holds no allowed configuration of the app.
             _ = allowWardAxisVPNPrompt(timeout: 15)
         }
@@ -119,12 +122,12 @@ final class DNSTunnelDeviceUITests: XCTestCase {
         let hint = on ? "; the system may still wait for the passcode after the VPN prompt" : ""
         XCTAssertTrue(waitUntil(timeout) { self.isOn(app) == on }, "The tunnel did not turn \(on ? "on" : "off")\(hint)")
     }
-
+    
     @MainActor
     private func isOn(_ app: XCUIApplication) -> Bool {
         text(of: ID.state, in: app).range(of: #"\bOn\b"#, options: .regularExpression) != nil
     }
-
+    
     @MainActor
     private func text(of identifier: String, in app: XCUIApplication) -> String {
         let row = element(identifier, in: app)
@@ -133,13 +136,13 @@ final class DNSTunnelDeviceUITests: XCTestCase {
         }
         return "\(row.label) \(row.value as? String ?? "")"
     }
-
+    
     /// Reports a miss instead of failing, so the caller can take its screenshot first.
     @MainActor
     private func waitForText(_ identifier: String, in app: XCUIApplication, _ expected: String, timeout: TimeInterval) -> Bool {
         waitUntil(timeout) { self.text(of: identifier, in: app).contains(expected) }
     }
-
+    
     @MainActor
     private func waitUntil(_ timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
@@ -151,7 +154,7 @@ final class DNSTunnelDeviceUITests: XCTestCase {
         } while Date() < deadline
         return condition()
     }
-
+    
     @MainActor
     private func turnTunnelOff() {
         // Continue after a failed step, so this still reports its own outcome.

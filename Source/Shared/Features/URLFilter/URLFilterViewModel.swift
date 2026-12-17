@@ -12,9 +12,10 @@ import WardAxisTelemetry
 /// Drives the URL Filter tab: the saved URL filter configuration and what the policy gives it (ADR 0038).
 ///
 /// Trust boundary: the app to the system. An enabled configuration sends the host part of every URL the user
-/// opens to the system filter, so only the user's own action (``enable()``) turns it on, and only with a
-/// configuration that was read and PIR settings the build carries. A foreign configuration is never adopted,
-/// only removed. The screen shows counts, never a host, URL or token.
+/// opens to the system filter, so only the user's own action (``enable()``) turns it on, and only with
+/// consent (ADR 0041), a configuration that was read and PIR settings the build carries. Turning it off and
+/// removing a foreign configuration need no consent. A foreign configuration is never adopted, only
+/// removed. The screen shows counts, never a host, URL or token.
 @Observable @MainActor
 final class URLFilterViewModel {
     /// What the user can do about a failed configuration change.
@@ -74,12 +75,20 @@ final class URLFilterViewModel {
     /// Why the last read failed; `nil` once a read succeeds.
     private(set) var configurationReadError: URLFilterConfigurationError?
     
+    /// The consent that precedes turning the filter on; the tab presents its sheet.
+    let consent: ConsentGateModel
+    
     private let service: any URLFilterConfigurationServiceProtocol
     private let settleInterval: Duration
     private let logger = Log(category: .filter)
     
-    init(service: any URLFilterConfigurationServiceProtocol, settleInterval: Duration = .seconds(1)) {
+    init(
+        service: any URLFilterConfigurationServiceProtocol,
+        consent: any ConsentServiceProtocol,
+        settleInterval: Duration = .seconds(1)
+    ) {
         self.service = service
+        self.consent = ConsentGateModel(component: .urlFilter, consent: consent)
         self.settleInterval = settleInterval
     }
     
@@ -114,10 +123,10 @@ final class URLFilterViewModel {
         guard changeStatus != .inProgress, isPIRConfigured, policyHasKeywords else {
             return false
         }
-        switch configurationState {
-        case .notConfigured: return true
-        case .saved(let configuration): return !configuration.isEnabled
-        case .foreign, nil: return false
+        return switch configurationState {
+        case .notConfigured: true
+        case .saved(let configuration): !configuration.isEnabled
+        case .foreign, nil: false
         }
     }
     
@@ -127,9 +136,9 @@ final class URLFilterViewModel {
         guard changeStatus != .inProgress, isPIRConfigured, !policyHasKeywords, !isFilterOn else {
             return nil
         }
-        switch configurationState {
-        case .notConfigured, .saved: return L.URLFilter.enableNeedsPolicy
-        case .foreign, nil: return nil
+        return switch configurationState {
+        case .notConfigured, .saved: L.URLFilter.enableNeedsPolicy
+        case .foreign, nil: nil
         }
     }
     
@@ -139,6 +148,12 @@ final class URLFilterViewModel {
     
     var canRemoveForeignConfiguration: Bool {
         changeStatus != .inProgress && configurationState == .foreign
+    }
+    
+    /// The filter is on, but the store holds no consent for it (a record that was removed or predates the
+    /// current text). The tab offers the consent screen next to its own switch (ADR 0041 D4).
+    var needsConsentReview: Bool {
+        consent.needsReview(whileOn: isFilterOn)
     }
     
     var stateText: LocalizedStringKey {
@@ -196,11 +211,15 @@ final class URLFilterViewModel {
     
     // MARK: - Actions
     
-    /// The only path that turns the filter on: the user switched it.
+    /// The only path that turns the filter on: the user switched it. Saves nothing without consent.
     func enable() async {
         guard canEnable else { return }
-        await changeConfiguration { service throws(URLFilterConfigurationError) in try await service.setEnabled(true) }
-        await settleStatus()
+        // Weak: the gate keeps the action while the sheet is up, and must not keep the model alive with it.
+        await consent.perform { [weak self] in
+            guard let self, canEnable else { return }
+            await changeConfiguration { service throws(URLFilterConfigurationError) in try await service.setEnabled(true) }
+            await settleStatus()
+        }
     }
     
     func disable() async {
@@ -224,11 +243,13 @@ final class URLFilterViewModel {
     func monitorConfiguration() async {
         let configurationChanges = service.configurationChanges()
         let statusChanges = service.statusChanges()
+        await consent.refresh()
         await refreshConfiguration()
         await savePolicyIfFilterOn()
         async let configuration: Void = followConfiguration(configurationChanges)
         async let status: Void = followStatus(statusChanges)
-        _ = await (configuration, status)
+        async let consentChanges: Void = consent.monitorChanges()
+        _ = await (configuration, status, consentChanges)
     }
     
     private func followConfiguration(_ changes: AsyncStream<Void>) async {
@@ -292,10 +313,10 @@ final class URLFilterViewModel {
     /// posts the real status. A disabled configuration has nothing to wait for.
     private var isStatusTransient: Bool {
         guard case .saved(let configuration) = configurationState else { return false }
-        switch configuration.status {
-        case .starting, .stopping: return true
-        case .invalid: return configuration.isEnabled
-        case .stopped, .running: return false
+        return switch configuration.status {
+        case .starting, .stopping: true
+        case .invalid: configuration.isEnabled
+        case .stopped, .running: false
         }
     }
     
@@ -313,8 +334,8 @@ final class URLFilterViewModel {
         }
     }
     
-    /// The user already turned this filter on, so only its policy changes: the stored document is
-    /// replaced and the system drops its cached answers (ADR 0038 D4).
+    /// Only the policy of an already enabled filter changes, so this needs no consent: the stored document
+    /// is replaced and the system drops its cached answers (ADR 0038 D4).
     private func savePolicyIfFilterOn() async {
         guard isFilterOn, changeStatus == .idle else { return }
         await changeConfiguration { service throws(URLFilterConfigurationError) in try await service.savePolicy() }

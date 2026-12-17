@@ -192,11 +192,12 @@ final class PacketTunnelConfigurationService: PacketTunnelConfigurationServicePr
         // The copy after a removal is the system's to say, so read it back. A failed read leaves the copy
         // unloaded and the removal done.
         try? await loadPreferences(ownProviderIdentifier: ownID)
+        OwnChangeWindow.announceWrite(by: self, center: notificationCenter)
         Self.logger.info("Packet tunnel configuration removed", privacy: .public)
     }
     
     func configurationChanges() -> AsyncStream<Void> {
-        OwnChangeWindow.changes(named: .NEVPNConfigurationChange, center: notificationCenter) { [weak self] in
+        OwnChangeWindow.changes(named: .NEVPNConfigurationChange, center: notificationCenter, writesBy: self) { [weak self] in
             self?.ownChanges.shouldDeliver(at: .now)
         }
     }
@@ -257,6 +258,7 @@ final class PacketTunnelConfigurationService: PacketTunnelConfigurationServicePr
             copyIsLoaded = false
             throw logged(.map(error, during: .save), "save")
         }
+        OwnChangeWindow.announceWrite(by: self, center: notificationCenter)
     }
     
     /// On-demand may have started the tunnel already; a second start would only fail.
@@ -351,7 +353,7 @@ final class PacketTunnelConfigurationService: PacketTunnelConfigurationServicePr
         }
     }
 #endif
-    
+
     private func currentState(ownProviderIdentifier: String) -> PacketTunnelConfigurationState {
         switch Ownership(provider: manager.providerBundleIdentifier, ownProviderIdentifier: ownProviderIdentifier) {
         case .none:

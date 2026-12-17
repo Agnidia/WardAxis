@@ -68,9 +68,17 @@ extension OwnChangeWindow {
     /// stream ends when `shouldDeliver` returns `nil`, which an owner that has gone away returns,
     /// and its observer ends when the consumer stops listening. A change that arrives while the
     /// consumer is still busy with the last one is merged into it: the consumer reads the whole state.
+    ///
+    /// A write the app made through `writer` is delivered even inside the quiet window: the caller
+    /// that wrote reads its own result back, but another screen on the same service would not
+    /// learn of it, as when Withdraw Consent in Settings removes the configuration an open tab
+    /// shows. The read that follows is an own call, so it causes no further delivery. The observers
+    /// register on their own task, so a write in the moment after this returns may go unseen; the
+    /// next system notification covers it.
     static func changes(
         named name: Notification.Name,
         center: NotificationCenter = .default,
+        writesBy writer: AnyObject? = nil,
         shouldDeliver: @escaping @MainActor () -> Bool?
     ) -> AsyncStream<Void> {
         AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
@@ -83,8 +91,30 @@ extension OwnChangeWindow {
                 }
                 continuation.finish()
             }
-            continuation.onTermination = { _ in task.cancel() }
+            // Matched by identity rather than registered as the object, so the stream holds no
+            // reference that keeps the writer alive and the `nil` end above stays reachable.
+            let writes = writer.map { writer in
+                let writerID = ObjectIdentifier(writer)
+                return Task { @MainActor in
+                    for await note in center.notifications(named: appWrite) {
+                        if let sender = note.object as AnyObject?, ObjectIdentifier(sender) == writerID {
+                            continuation.yield()
+                        }
+                    }
+                }
+            }
+            continuation.onTermination = { _ in
+                task.cancel()
+                writes?.cancel()
+            }
         }
+    }
+    
+    /// Posted with the writing service as its object after each successful save or removal.
+    static let appWrite = Notification.Name("com.agnidia.wardaxis.configuration.appWrite")
+    
+    static func announceWrite(by writer: AnyObject, center: NotificationCenter = .default) {
+        center.post(name: appWrite, object: writer)
     }
 }
 

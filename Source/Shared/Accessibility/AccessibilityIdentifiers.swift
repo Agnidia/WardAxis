@@ -58,6 +58,7 @@ enum AccessibilityID: Sendable {
         static let dnsProxy = "screen.dnsProxy"
         static let urlFilter = "screen.urlFilter"
         static let packetTunnel = "screen.packetTunnel"
+        static let consent = "screen.consent"
     }
     
     // MARK: - Home
@@ -142,6 +143,20 @@ enum AccessibilityID: Sendable {
         case state = "packetTunnel.state"
         case status = "packetTunnel.status"
         case removeForeignButton = "packetTunnel.removeForeignButton"
+        
+        var id: String {
+            rawValue
+        }
+    }
+    
+    // MARK: - Consent
+    
+    enum Consent: String, AccessibilityProtocol, CaseIterable, Sendable {
+        case allowButton = "consent.allowButton"
+        case notNowButton = "consent.notNowButton"
+        case reviewBanner = "consent.reviewBanner"
+        case reviewButton = "consent.reviewButton"
+        case withdrawButton = "consent.withdrawButton"
         
         var id: String {
             rawValue

@@ -4,6 +4,8 @@
 
 Accepted on 2026-12-10 (NET-025, #37).
 
+Amended on 2026-12-16 (#38): D7's confirmation dialog is replaced by the consent screen. See [ADR 0041](0041-consent-activation.md) D3.
+
 ## Context
 
 tvOS has no content filter, DNS proxy or URL filter. Only an `NEPacketTunnelProvider` can see its lookups. iOS gets the same tunnel as an optional protection next to the URL filter. Until now `PacketTunnel` was a shell that refused `startTunnel` ([ADR 0005](0005-extension-shells.md) D2). The acceptance criterion of NET-025 is: *given an Apple TV with the tunnel on, when a blocked domain is resolved, then the query is blocked*.

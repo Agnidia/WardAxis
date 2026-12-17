@@ -4,6 +4,8 @@
 
 Accepted on 2026-11-26 (PRE-011, #11).
 
+Amended on 2026-12-16 (#38): the consent screens shipped for the content filter, the DNS proxy, the URL filter and the packet tunnel; their copy is in `Localizable.xcstrings` under `L.Consent`. See [ADR 0041](0041-consent-activation.md).
+
 ## Context
 
 App Review requires a privacy policy, an App Privacy label that matches what the app does, and consent before any monitoring. Each bundle that ships must carry its own privacy manifest. WardAxis inspects network traffic, web pages and mail, so its disclosures are part of the security claim.

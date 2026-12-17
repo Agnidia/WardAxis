@@ -10,10 +10,17 @@ import SwiftUI
 import Testing
 @testable import WardAxis
 
+extension PacketTunnelViewModel {
+    /// Consent already recorded, so the cases that are not about consent reach the system.
+    convenience init(service: any PacketTunnelConfigurationServiceProtocol, settleInterval: Duration = .seconds(1)) {
+        self.init(service: service, consent: MockConsentService(granted: [.packetTunnel]), settleInterval: settleInterval)
+    }
+}
+
 /// Trust boundary: an enabled packet tunnel sends every DNS lookup of the device through the provider and
-/// is restarted by the system after a reboot. These tests pin the gates in front of it: only the user's
-/// confirmed enable turns it on, only with a configuration that was read, a foreign configuration is never
-/// adopted, and the screen shows state words only.
+/// is restarted by the system after a reboot. These tests pin the gates in front of it: only an enable
+/// that passed the consent gate turns it on, only with a configuration that was read, a foreign
+/// configuration is never adopted, and the screen shows state words only.
 @Suite("PacketTunnelViewModel")
 @MainActor
 struct PacketTunnelViewModelTests {
@@ -30,6 +37,16 @@ struct PacketTunnelViewModelTests {
     // MARK: - Initial state
     
     @Test
+    func `The view model gates its tunnel with its own component`() {
+        let viewModel = PacketTunnelViewModel(
+            service: MockPacketTunnelConfigurationService(),
+            consent: MockConsentService()
+        )
+        
+        #expect(viewModel.consent.component == .packetTunnel)
+    }
+    
+    @Test
     func `Nothing is read, saved or requested at construction`() {
         let service = MockPacketTunnelConfigurationService()
         let model = PacketTunnelViewModel(service: service)
@@ -37,7 +54,7 @@ struct PacketTunnelViewModelTests {
         #expect(model.configurationState == nil)
         #expect(model.changeStatus == .idle)
         #expect(!model.isTunnelOn)
-        #expect(!model.isConfirmingEnable)
+        #expect(!model.consent.isPresented)
         #expect(!model.canEnable)
         #expect(!model.canDisable)
         #expect(!model.canRemoveForeignConfiguration)
@@ -49,15 +66,28 @@ struct PacketTunnelViewModelTests {
     
     // MARK: - Consent
     
+    private func makeConsentModel(
+        _ service: MockPacketTunnelConfigurationService,
+        store: MockConsentService
+    ) async -> PacketTunnelViewModel {
+        let model = PacketTunnelViewModel(
+            service: service,
+            consent: store,
+            settleInterval: .zero
+        )
+        await model.refreshConfiguration()
+        return model
+    }
+    
     @Test
-    func `The toggle alone only asks and sends nothing to the system`() async {
+    func `Without consent, turning on shows the consent screen and sends nothing to the system`() async {
         let service = MockPacketTunnelConfigurationService(stored: .saved(Self.off))
-        let model = await makeModel(service)
+        let model = await makeConsentModel(service, store: MockConsentService())
         let loads = service.loadCount
         
-        model.requestEnable()
+        await model.enable()
         
-        #expect(model.isConfirmingEnable)
+        #expect(model.consent.isPresented)
         #expect(service.savedValues.isEmpty)
         #expect(service.savePolicyCount == 0)
         #expect(service.loadCount == loads)
@@ -66,110 +96,238 @@ struct PacketTunnelViewModelTests {
     }
     
     @Test
-    func `Cancelling the confirmation does nothing`() async {
+    func `Declining saves nothing, records nothing and leaves the tunnel off`() async {
         let service = MockPacketTunnelConfigurationService(stored: .saved(Self.off))
-        let model = await makeModel(service)
+        let store = MockConsentService()
+        let model = await makeConsentModel(service, store: store)
         
-        model.requestEnable()
-        model.cancelEnable()
+        await model.enable()
+        model.consent.decline()
         
-        #expect(!model.isConfirmingEnable)
+        #expect(!model.consent.isPresented)
         #expect(service.savedValues.isEmpty)
         #expect(service.savePolicyCount == 0)
         #expect(service.stored == .saved(Self.off))
+        #expect(store.events.isEmpty)
         #expect(!model.isTunnelOn)
     }
     
     @Test
-    func `The confirmed enable turns the tunnel on and closes the dialog`() async {
+    func `Dismissing the consent screen declines`() async {
         let service = MockPacketTunnelConfigurationService(stored: .saved(Self.off))
-        let model = await makeModel(service)
+        let store = MockConsentService()
+        let model = await makeConsentModel(service, store: store)
         
-        model.requestEnable()
-        await model.confirmEnable()
+        await model.enable()
+        model.consent.isPresented = false
+        await model.consent.accept()
         
-        #expect(!model.isConfirmingEnable)
-        #expect(service.savedValues == [true])
-        #expect(model.isTunnelOn)
-        #expect(model.changeStatus == .idle)
+        #expect(service.savedValues.isEmpty)
+        #expect(store.events.isEmpty)
+        #expect(!model.isTunnelOn)
     }
     
     @Test
-    func `Nothing but the confirmed enable turns the tunnel on`() async {
+    func `Allowing records consent once and turns the tunnel on exactly once`() async {
         let service = MockPacketTunnelConfigurationService(stored: .saved(Self.off))
-        let model = await makeModel(service)
+        let store = MockConsentService()
+        let model = await makeConsentModel(service, store: store)
         
-        model.requestEnable()
-        model.cancelEnable()
+        await model.enable()
+        await model.consent.accept()
+        await model.consent.accept()
+        
+        #expect(store.events == [.grant(.packetTunnel)])
+        #expect(service.savedValues == [true])
+        #expect(model.isTunnelOn)
+        #expect(model.changeStatus == .idle)
+        #expect(!model.consent.isPresented)
+    }
+    
+    @Test
+    func `A consent that could not be saved turns nothing on`() async {
+        let service = MockPacketTunnelConfigurationService(stored: .saved(Self.off))
+        let model = await makeConsentModel(service, store: MockConsentService(error: .writeFailed))
+        
+        await model.enable()
+        await model.consent.accept()
+        
+        #expect(model.consent.recordFailed)
+        #expect(service.savedValues.isEmpty)
+        #expect(!model.isTunnelOn)
+    }
+    
+    @Test
+    func `Existing consent turns the tunnel on without the consent screen`() async {
+        let service = MockPacketTunnelConfigurationService(stored: .saved(Self.off))
+        let store = MockConsentService(granted: [.packetTunnel])
+        let model = await makeConsentModel(service, store: store)
+        
+        await model.enable()
+        
+        #expect(!model.consent.isPresented)
+        #expect(service.savedValues == [true])
+        #expect(store.events.isEmpty)
+        #expect(model.isTunnelOn)
+    }
+    
+    @Test
+    func `Consent for another component does not count`() async {
+        let service = MockPacketTunnelConfigurationService(stored: .saved(Self.off))
+        let model = await makeConsentModel(service, store: MockConsentService(granted: [.networkFilter, .dnsProxy, .urlFilter]))
+        
+        await model.enable()
+        
+        #expect(model.consent.isPresented)
+        #expect(service.savedValues.isEmpty)
+    }
+    
+    @Test
+    func `A configuration that turned foreign while the consent screen was up is not enabled`() async {
+        let service = MockPacketTunnelConfigurationService(stored: .saved(Self.off))
+        let model = await makeConsentModel(service, store: MockConsentService())
+        
+        await model.enable()
+        service.stored = .foreign
+        await model.refreshConfiguration()
+        await model.consent.accept()
+        
+        #expect(service.savedValues.isEmpty)
+        #expect(service.stored == .foreign)
+    }
+    
+    @Test
+    func `Turning the tunnel off needs no consent`() async {
+        let service = MockPacketTunnelConfigurationService(stored: .saved(Self.on))
+        let model = await makeConsentModel(service, store: MockConsentService())
+        
+        await model.disable()
+        
+        #expect(!model.consent.isPresented)
+        #expect(service.savedValues == [false])
+        #expect(!model.isTunnelOn)
+    }
+    
+    @Test
+    func `Removing a foreign configuration needs no consent`() async {
+        let service = MockPacketTunnelConfigurationService(stored: .foreign)
+        let model = await makeConsentModel(service, store: MockConsentService())
+        
+        await model.removeForeignConfiguration()
+        
+        #expect(!model.consent.isPresented)
+        #expect(service.removeCount == 1)
+        #expect(model.configurationState == .notConfigured)
+    }
+    
+    @Test
+    func `Nothing but an enable that passed the consent gate turns the tunnel on`() async {
+        let service = MockPacketTunnelConfigurationService(stored: .saved(Self.off))
+        let model = await makeConsentModel(service, store: MockConsentService())
+        
         await model.disable()
         await model.removeForeignConfiguration()
         await model.refreshConfiguration()
         await model.refreshStatus()
         await model.settleStatus()
+        model.consent.review()
+        await model.consent.accept()
+        model.consent.decline()
         #expect(service.savedValues.isEmpty)
         
-        // The request was cancelled, so a confirmation that arrives now has nothing to confirm.
-        await model.confirmEnable()
-        #expect(service.savedValues.isEmpty)
-        
-        model.requestEnable()
-        await model.confirmEnable()
+        await model.enable()
+        await model.consent.accept()
         
         #expect(service.savedValues == [true])
         #expect(model.isTunnelOn)
     }
     
-    @Test
-    func `A confirmation with no request turns nothing on`() async {
-        let service = MockPacketTunnelConfigurationService(stored: .saved(Self.off))
-        let model = await makeModel(service)
+    // MARK: - Consent review
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `A tunnel that is on without consent needs a review, and its policy is still saved`() async {
+        let service = MockPacketTunnelConfigurationService(stored: .saved(Self.on))
+        let model = PacketTunnelViewModel(
+            service: service,
+            consent: MockConsentService(),
+            settleInterval: .zero
+        )
         
-        await model.confirmEnable()
+        await monitorOnce(model, service)
         
+        #expect(model.needsConsentReview)
+        #expect(model.isTunnelOn)
+        #expect(service.savePolicyCount == 1)
         #expect(service.savedValues.isEmpty)
-        #expect(!model.isTunnelOn)
-        #expect(model.changeStatus == .idle)
+        #expect(!model.consent.isPresented)
     }
     
     @Test
-    func `A confirmation after a cancel turns nothing on`() async {
-        let service = MockPacketTunnelConfigurationService(stored: .saved(Self.off))
-        let model = await makeModel(service)
+    func `A tunnel that is on with consent needs no review`() async {
+        let service = MockPacketTunnelConfigurationService(stored: .saved(Self.on))
+        let model = await makeConsentModel(service, store: MockConsentService(granted: [.packetTunnel]))
         
-        model.requestEnable()
-        model.cancelEnable()
-        await model.confirmEnable()
+        await model.consent.refresh()
         
-        #expect(service.savedValues.isEmpty)
-        #expect(!model.isTunnelOn)
+        #expect(model.isTunnelOn)
+        #expect(!model.needsConsentReview)
     }
     
     @Test
-    func `One request allows one confirmation`() async {
+    func `A tunnel that is off needs no review`() async {
         let service = MockPacketTunnelConfigurationService(stored: .saved(Self.off))
-        let model = await makeModel(service)
+        let model = await makeConsentModel(service, store: MockConsentService())
         
-        model.requestEnable()
-        await model.confirmEnable()
+        await model.consent.refresh()
+        
+        #expect(!model.needsConsentReview)
+    }
+    
+    @Test
+    func `A tunnel that is on without consent can still be turned off`() async {
+        let service = MockPacketTunnelConfigurationService(stored: .saved(Self.on))
+        let model = await makeConsentModel(service, store: MockConsentService())
+        await model.consent.refresh()
+        #expect(model.needsConsentReview)
+        
         await model.disable()
-        await model.confirmEnable()
         
-        #expect(service.savedValues == [true, false])
-        #expect(!model.isTunnelOn)
+        #expect(service.savedValues == [false])
+        #expect(!model.needsConsentReview)
+        #expect(!model.consent.isPresented)
     }
     
     @Test
-    func `A confirmation counts when the dialog binding was cleared before it ran`() async {
-        let service = MockPacketTunnelConfigurationService(stored: .saved(Self.off))
-        let model = await makeModel(service)
+    func `Reviewing and allowing records consent and changes nothing else`() async {
+        let service = MockPacketTunnelConfigurationService(stored: .saved(Self.on))
+        let store = MockConsentService()
+        let model = await makeConsentModel(service, store: store)
+        await model.consent.refresh()
+        #expect(model.needsConsentReview)
         
-        model.requestEnable()
-        // SwiftUI clears the binding when the button is pressed, before the task that confirms runs.
-        model.isConfirmingEnable = false
-        await model.confirmEnable()
+        model.consent.review()
+        await model.consent.accept()
         
-        #expect(service.savedValues == [true])
+        #expect(store.events == [.grant(.packetTunnel)])
+        #expect(!model.needsConsentReview)
+        #expect(service.savedValues.isEmpty)
+        #expect(service.savePolicyCount == 0)
+    }
+    
+    @Test
+    func `Declining the review leaves the tunnel on and records nothing`() async {
+        let service = MockPacketTunnelConfigurationService(stored: .saved(Self.on))
+        let store = MockConsentService()
+        let model = await makeConsentModel(service, store: store)
+        await model.consent.refresh()
+        
+        model.consent.review()
+        model.consent.decline()
+        
+        #expect(store.events.isEmpty)
         #expect(model.isTunnelOn)
+        #expect(model.needsConsentReview)
+        #expect(service.savedValues.isEmpty)
     }
     
     @Test
@@ -201,10 +359,9 @@ struct PacketTunnelViewModelTests {
         let service = MockPacketTunnelConfigurationService(stored: .saved(Self.on))
         let model = await makeModel(service)
         
-        model.requestEnable()
-        await model.confirmEnable()
+        await model.enable()
         
-        #expect(!model.isConfirmingEnable)
+        #expect(!model.consent.isPresented)
         #expect(service.savedValues.isEmpty)
     }
     
@@ -214,44 +371,34 @@ struct PacketTunnelViewModelTests {
         let model = await makeModel(service)
         
         #expect(model.canEnable)
-        model.requestEnable()
-        await model.confirmEnable()
+        await model.enable()
         
         #expect(model.configurationState == .saved(MockPacketTunnelConfigurationService.ownEnabled))
         #expect(service.savedValues == [true])
     }
     
-    @Test
-    func `Turning off saves a disabled configuration without a confirmation`() async {
-        let service = MockPacketTunnelConfigurationService(stored: .saved(Self.on))
-        let model = await makeModel(service)
-        
-        #expect(model.canDisable)
-        await model.disable()
-        
-        #expect(!model.isTunnelOn)
-        #expect(!model.isConfirmingEnable)
-        #expect(service.savedValues == [false])
-    }
-    
     // MARK: - Gates
     
     @Test
-    func `The dialog does not open without a read configuration`() {
+    func `The consent screen does not open without a read configuration`() async {
         let service = MockPacketTunnelConfigurationService()
-        let model = PacketTunnelViewModel(service: service, settleInterval: .zero)
+        let model = PacketTunnelViewModel(
+            service: service,
+            consent: MockConsentService(),
+            settleInterval: .zero
+        )
         
-        model.requestEnable()
+        await model.enable()
         
-        #expect(!model.isConfirmingEnable)
+        #expect(!model.consent.isPresented)
     }
     
     @Test
-    func `Enabling needs a read configuration even when the dialog is confirmed`() async {
+    func `Enabling needs a read configuration even when consent exists`() async {
         let service = MockPacketTunnelConfigurationService()
         let model = PacketTunnelViewModel(service: service, settleInterval: .zero)
         
-        await model.confirmEnable()
+        await model.enable()
         
         #expect(service.savedValues.isEmpty)
         #expect(model.changeStatus == .idle)
@@ -276,9 +423,8 @@ struct PacketTunnelViewModelTests {
         #expect(!model.canEnable)
         #expect(!model.canDisable)
         #expect(model.canRemoveForeignConfiguration)
-        model.requestEnable()
-        #expect(!model.isConfirmingEnable)
-        await model.confirmEnable()
+        await model.enable()
+        #expect(!model.consent.isPresented)
         await model.disable()
         #expect(service.savedValues.isEmpty)
         #expect(service.stored == .foreign)
@@ -308,8 +454,7 @@ struct PacketTunnelViewModelTests {
         service.holdsSaves = true
         let model = await makeModel(service)
         
-        model.requestEnable()
-        let first = Task { await model.confirmEnable() }
+        let first = Task { await model.enable() }
         while !service.isSaveHeld {
             await Task.yield()
         }
@@ -318,9 +463,8 @@ struct PacketTunnelViewModelTests {
         #expect(!model.canEnable)
         #expect(!model.canDisable)
         #expect(!model.canRemoveForeignConfiguration)
-        model.requestEnable()
-        #expect(!model.isConfirmingEnable)
-        await model.confirmEnable()
+        await model.enable()
+        #expect(!model.consent.isPresented)
         #expect(service.savedValues.isEmpty)
         
         service.releaseSave()
@@ -338,14 +482,13 @@ struct PacketTunnelViewModelTests {
         service.saveError = .permissionDenied
         let model = await makeModel(service)
         
-        model.requestEnable()
-        await model.confirmEnable()
+        await model.enable()
         
         #expect(model.changeStatus == .failed(.permissionDenied))
         #expect(model.failureText != nil)
         #expect(model.configurationState == .notConfigured)
         #expect(!model.isTunnelOn)
-        #expect(!model.isConfirmingEnable)
+        #expect(!model.consent.isPresented)
         #expect(service.savedValues.isEmpty)
         #expect(service.loadCount == 2)
     }
@@ -355,12 +498,10 @@ struct PacketTunnelViewModelTests {
         let service = MockPacketTunnelConfigurationService()
         service.saveError = .configurationStale
         let model = await makeModel(service)
-        model.requestEnable()
-        await model.confirmEnable()
+        await model.enable()
         
         service.saveError = nil
-        model.requestEnable()
-        await model.confirmEnable()
+        await model.enable()
         
         #expect(model.changeStatus == .idle)
         #expect(model.failureText == nil)
@@ -379,8 +520,8 @@ struct PacketTunnelViewModelTests {
         #expect(!model.canEnable)
         #expect(!model.canDisable)
         #expect(!model.isTunnelOn)
-        model.requestEnable()
-        #expect(!model.isConfirmingEnable)
+        await model.enable()
+        #expect(!model.consent.isPresented)
         
         service.loadError = nil
         await model.refreshConfiguration()
@@ -395,8 +536,7 @@ struct PacketTunnelViewModelTests {
         let service = MockPacketTunnelConfigurationService()
         service.saveError = .permissionDenied
         let model = await makeModel(service)
-        model.requestEnable()
-        await model.confirmEnable()
+        await model.enable()
         service.loadError = .internalError
         await model.refreshConfiguration()
         

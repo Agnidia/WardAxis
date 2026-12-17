@@ -202,11 +202,12 @@ final class URLFilterConfigurationService: URLFilterConfigurationServiceProtocol
         // The copy after a removal is the system's to say, so read it back. A failed read leaves the copy
         // unloaded and the removal done.
         try? await loadPreferences()
+        OwnChangeWindow.announceWrite(by: self, center: notificationCenter)
         Self.logger.info("URL filter configuration removed", privacy: .public)
     }
     
     func configurationChanges() -> AsyncStream<Void> {
-        OwnChangeWindow.changes(named: .NEURLFilterConfigurationDidChange, center: notificationCenter) { [weak self] in
+        OwnChangeWindow.changes(named: .NEURLFilterConfigurationDidChange, center: notificationCenter, writesBy: self) { [weak self] in
             self?.ownChanges.shouldDeliver(at: .now)
         }
     }
@@ -294,6 +295,7 @@ final class URLFilterConfigurationService: URLFilterConfigurationServiceProtocol
                 throw logged(URLFilterConfigurationError.map(error), "save")
             }
         }
+        OwnChangeWindow.announceWrite(by: self, center: notificationCenter)
     }
     
     private func currentState(ownProviderIdentifier: String) async -> URLFilterConfigurationState {

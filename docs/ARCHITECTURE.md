@@ -354,9 +354,15 @@ Evidence: `KeychainItemStoreTests` and `SecureItemVaultTests` in `Packages/WardA
 
 ## Telemetry
 
-`TelemetryService` (`WardAxisTelemetry`) is opt-in. It reads consent on every event and drops the event without consent. The default consent closure returns `false`. `AppContainer.production()` uses `TelemetryService()`, so the app records nothing today. The Settings telemetry toggle is fixed to off until a consent flow exists.
+`TelemetryService` (`WardAxisTelemetry`) is opt-in. It reads consent on every event and drops the event without consent. The default consent closure returns `false`. `AppContainer.production()` uses `TelemetryService()`, so the app records nothing today. The Settings telemetry toggle stays off until telemetry has a sink; it is not one of the protection consents below.
 
 `TelemetryEvent` cases (`screenViewed`, `tabSelected`, `actionTapped`) carry UI element names only. They never carry matched content, URLs, host names or file names.
+
+---
+
+## Consent before activation
+
+Every protection that the app turns on needs the user's consent first ([ADR 0041](adr/0041-consent-activation.md)). `ConsentServiceProtocol` (`container.consent`) holds one record per `ConsentComponent`; `ConsentStore` keeps them in a bounded `0600` file in the app container and reads anything it did not write as no consent. Each tab sends its activation through `ConsentGateModel.perform(_:)`, which runs it only with consent or after **Allow** on `ConsentView`. Turning off and removal are never gated. A tab whose own configuration is on without consent shows `ConsentReviewBanner`. Each view model builds its own gate with its fixed component, and the gate follows `changes()` so a withdrawal in Settings reaches an open tab. **Withdraw Consent** in Settings (`ConsentSettingsModel`) removes the record, then `ProtectionWithdrawal` removes the configuration and, on macOS, deactivates the system extension when it is installed.
 
 ---
 

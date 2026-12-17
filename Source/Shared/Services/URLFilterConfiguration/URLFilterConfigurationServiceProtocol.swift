@@ -136,10 +136,11 @@ protocol URLFilterConfigurationServiceProtocol: Sendable {
     /// Removes the saved configuration, foreign or not, then the stored policy document (the only place it is deleted). Succeeds when none exists.
     func remove() async throws(URLFilterConfigurationError)
     
-    /// Yields when the saved configuration changed, for example in System Settings. A change the
-    /// app's own call caused is dropped, because the reload that answers it would post the next one.
-    /// Changes that arrive before the consumer is ready merge into one. Ends when the calling task is
-    /// cancelled or the service is released.
+    /// Yields when the saved configuration changed, for example in System Settings, and after each
+    /// successful save or removal through this service, so that every screen on it reads the result.
+    /// The system's notification of the app's own call is dropped, because the reload that answers it
+    /// would post the next one. Changes that arrive before the consumer is ready merge into one. Ends
+    /// when the calling task is cancelled or the service is released.
     func configurationChanges() -> AsyncStream<Void>
     
     /// Yields when the status of the filter process changed. Never dropped: the reload of an own call

@@ -10,6 +10,13 @@ import SwiftUI
 import Testing
 @testable import WardAxis
 
+extension URLFilterViewModel {
+    /// Consent already recorded, so the cases that are not about consent reach the activation.
+    convenience init(service: any URLFilterConfigurationServiceProtocol, settleInterval: Duration = .seconds(1)) {
+        self.init(service: service, consent: MockConsentService(granted: [.urlFilter]), settleInterval: settleInterval)
+    }
+}
+
 /// Trust boundary: an enabled URL filter sends the host part of every URL the user opens to the system
 /// filter. These tests pin the gates in front of it: only the user's own action enables it, only with a
 /// configuration that was read and PIR settings the build carries, and a foreign configuration is never
@@ -28,6 +35,16 @@ struct URLFilterViewModelTests {
     }
     
     // MARK: - Initial state
+    
+    @Test
+    func `The view model gates its filter with its own component`() {
+        let viewModel = URLFilterViewModel(
+            service: MockURLFilterConfigurationService(),
+            consent: MockConsentService()
+        )
+        
+        #expect(viewModel.consent.component == .urlFilter)
+    }
     
     @Test
     func `Nothing is read, saved or requested at construction`() {
@@ -96,6 +113,168 @@ struct URLFilterViewModelTests {
         
         #expect(!model.isFilterOn)
         #expect(service.savedValues == [false])
+    }
+    
+    // MARK: - Consent gate
+    
+    private func makeConsentModel(
+        _ service: MockURLFilterConfigurationService = MockURLFilterConfigurationService(),
+        store: MockConsentService
+    ) async -> URLFilterViewModel {
+        let model = URLFilterViewModel(
+            service: service,
+            consent: store,
+            settleInterval: .zero
+        )
+        await model.refreshConfiguration()
+        return model
+    }
+    
+    @Test
+    func `Without consent, enabling shows the consent screen and saves nothing`() async {
+        let service = MockURLFilterConfigurationService()
+        let model = await makeConsentModel(service, store: MockConsentService())
+        
+        await model.enable()
+        
+        #expect(model.consent.isPresented)
+        #expect(service.savedValues.isEmpty)
+        #expect(!model.isFilterOn)
+    }
+    
+    @Test
+    func `Declining saves nothing and records nothing`() async {
+        let service = MockURLFilterConfigurationService()
+        let store = MockConsentService()
+        let model = await makeConsentModel(service, store: store)
+        
+        await model.enable()
+        model.consent.decline()
+        
+        #expect(!model.consent.isPresented)
+        #expect(service.savedValues.isEmpty)
+        #expect(store.events.isEmpty)
+    }
+    
+    @Test
+    func `Allowing records consent and saves one enabled configuration`() async {
+        let service = MockURLFilterConfigurationService()
+        let store = MockConsentService()
+        let model = await makeConsentModel(service, store: store)
+        
+        await model.enable()
+        await model.consent.accept()
+        
+        #expect(store.events == [.grant(.urlFilter)])
+        #expect(service.savedValues == [true])
+        #expect(model.isFilterOn)
+    }
+    
+    @Test
+    func `A consent that could not be saved enables nothing`() async {
+        let service = MockURLFilterConfigurationService()
+        let model = await makeConsentModel(service, store: MockConsentService(error: .writeFailed))
+        
+        await model.enable()
+        await model.consent.accept()
+        
+        #expect(model.consent.recordFailed)
+        #expect(service.savedValues.isEmpty)
+    }
+    
+    @Test
+    func `Existing consent enables without the consent screen`() async {
+        let service = MockURLFilterConfigurationService()
+        let model = await makeConsentModel(service, store: MockConsentService(granted: [.urlFilter]))
+        
+        await model.enable()
+        
+        #expect(!model.consent.isPresented)
+        #expect(service.savedValues == [true])
+    }
+    
+    @Test
+    func `Consent for another component does not enable the filter`() async {
+        let service = MockURLFilterConfigurationService()
+        let model = await makeConsentModel(service, store: MockConsentService(granted: [.dnsProxy, .networkFilter]))
+        
+        await model.enable()
+        
+        #expect(model.consent.isPresented)
+        #expect(service.savedValues.isEmpty)
+    }
+    
+    @Test
+    func `Turning off and removing a foreign configuration need no consent`() async {
+        let enabled = MockURLFilterConfigurationService(stored: .saved(Self.on))
+        let enabledModel = await makeConsentModel(enabled, store: MockConsentService())
+        let foreign = MockURLFilterConfigurationService(stored: .foreign)
+        let foreignModel = await makeConsentModel(foreign, store: MockConsentService())
+        
+        await enabledModel.disable()
+        await foreignModel.removeForeignConfiguration()
+        
+        #expect(!enabledModel.consent.isPresented)
+        #expect(enabled.savedValues == [false])
+        #expect(!foreignModel.consent.isPresented)
+        #expect(foreign.removeCount == 1)
+    }
+    
+    // MARK: - Consent review
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `A filter that is on without consent needs a review, and its policy is still saved`() async {
+        let service = MockURLFilterConfigurationService(stored: .saved(Self.on))
+        let model = URLFilterViewModel(
+            service: service,
+            consent: MockConsentService(),
+            settleInterval: .zero
+        )
+        
+        await monitorOnce(model, service)
+        
+        #expect(model.needsConsentReview)
+        #expect(model.isFilterOn)
+        #expect(service.savePolicyCount == 1)
+        #expect(service.savedValues.isEmpty)
+        #expect(!model.consent.isPresented)
+    }
+    
+    @Test
+    func `A filter that is on with consent needs no review`() async {
+        let service = MockURLFilterConfigurationService(stored: .saved(Self.on))
+        let model = await makeConsentModel(service, store: MockConsentService(granted: [.urlFilter]))
+        
+        await model.consent.refresh()
+        
+        #expect(model.isFilterOn)
+        #expect(!model.needsConsentReview)
+    }
+    
+    @Test
+    func `A filter that is off needs no review`() async {
+        let service = MockURLFilterConfigurationService(stored: .saved(Self.off))
+        let model = await makeConsentModel(service, store: MockConsentService())
+        
+        await model.consent.refresh()
+        
+        #expect(!model.needsConsentReview)
+    }
+    
+    @Test
+    func `Reviewing and allowing records consent and changes nothing else`() async {
+        let service = MockURLFilterConfigurationService(stored: .saved(Self.on))
+        let store = MockConsentService()
+        let model = await makeConsentModel(service, store: store)
+        await model.consent.refresh()
+        #expect(model.needsConsentReview)
+        
+        model.consent.review()
+        await model.consent.accept()
+        
+        #expect(store.events == [.grant(.urlFilter)])
+        #expect(!model.needsConsentReview)
+        #expect(service.savedValues.isEmpty)
     }
     
     // MARK: - Gates

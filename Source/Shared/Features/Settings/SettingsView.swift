@@ -16,6 +16,8 @@ struct SettingsView: View {
     @Environment(\.appContainer) private var container
     
     @State private var viewModel: SettingsViewModel?
+    @State private var consentModel: ConsentSettingsModel?
+    @State private var pendingWithdrawal: ConsentComponent?
     
     private let logger = Log(category: .ui)
     
@@ -32,10 +34,14 @@ struct SettingsView: View {
             }
             
             Section(L.Settings.privacy) {
-                // Telemetry is opt-in; the consent flow will bind this. Off until then.
+                // Telemetry is opt-in. The switch stays off until a telemetry sink exists (PRIVACY.md).
                 Toggle(isOn: .constant(false)) {
                     FocusAwareRowLabel(title: L.Settings.analyticsEnabled)
                 }
+            }
+            
+            if let consentModel {
+                protectionsSection(consentModel)
             }
             
             Section(L.Settings.diagnostics) {
@@ -66,17 +72,77 @@ struct SettingsView: View {
             }
         }
 #endif
+        .confirmationDialog(
+            L.Consent.withdrawConfirmTitle,
+            isPresented: Binding(
+                get: { pendingWithdrawal != nil },
+                set: { if !$0 { pendingWithdrawal = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingWithdrawal
+        ) { component in
+            Button(L.Consent.withdraw, role: .destructive) {
+                Task { await consentModel?.withdraw(component) }
+            }
+            Button(L.Common.cancel, role: .cancel) {
+                pendingWithdrawal = nil
+            }
+        } message: { _ in
+            Text(L.Consent.withdrawConfirmMessage)
+        }
         .task {
             if viewModel == nil {
                 viewModel = SettingsViewModel(logReader: container.logReaderService)
             }
+            if consentModel == nil {
+                consentModel = ConsentSettingsModel(
+                    consent: container.consent,
+                    withdrawal: container.protectionWithdrawal(),
+                    alertManager: container.alertManager
+                )
+            }
             await viewModel?.refreshHasEntries()
+            await consentModel?.refreshConsent()
         }
+        // A screen identifier on the form would replace every row's own, the withdraw buttons included.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AccessibilityID.Screen.settings)
         .logAppearance("SettingsView")
     }
     
     // MARK: - Subviews
+    
+    /// The protections that hold consent, each with its withdrawal. Withdrawing needs the user's
+    /// confirmation, and the buttons stay disabled while one withdrawal runs.
+    private func protectionsSection(_ model: ConsentSettingsModel) -> some View {
+        Section {
+            if model.grantedComponents.isEmpty {
+                Text(L.Consent.settingsNone)
+                    .bodyText()
+                    .foregroundStyle(Color.Text.secondary)
+            }
+            ForEach(model.grantedComponents, id: \.self) { component in
+                LabeledContent {
+                    Button(L.Consent.withdraw, role: .destructive) {
+                        pendingWithdrawal = component
+                    }
+                    .disabled(model.withdrawingComponent != nil)
+                    .accessibilityIdentifier("\(AccessibilityID.Consent.withdrawButton.id).\(component.rawValue)")
+                    .accessibilityHint(AccessibilityID.Consent.withdrawButton.hint)
+                } label: {
+                    Text(L.Consent.componentName(component))
+                }
+            }
+        } header: {
+            Text(L.Consent.settingsSection)
+        } footer: {
+            // The banner of the alert manager sits under this sheet, so the failure shows here as well.
+            if model.withdrawFailed {
+                Text(L.Consent.withdrawFailed)
+                    .foregroundStyle(Color.State.error)
+            }
+        }
+    }
     
     private var placeholderContent: some View {
         VStack(alignment: .leading, spacing: CGFloat.spacing.m) {

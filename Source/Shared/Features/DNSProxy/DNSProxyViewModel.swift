@@ -13,8 +13,9 @@ import WardAxisTelemetry
 /// saved proxy configuration.
 ///
 /// Trust boundary: the host app and `sysextd`. Activation installs a root-running bundle, so it needs
-/// a confirmation (``confirmEnable()``). An enabled configuration sends every app's DNS queries there,
-/// so it needs a running extension and a read configuration. A foreign one is never adopted, only removed.
+/// consent (``requestEnable()``). An enabled configuration sends every app's DNS queries there, so it needs
+/// the same consent (``enableProxy()``, ADR 0041), a running extension and a read configuration. A foreign
+/// one is never adopted, only removed.
 @Observable @MainActor
 final class DNSProxyViewModel {
     typealias Status = SystemExtensionLifecycleModel.Status
@@ -55,12 +56,26 @@ final class DNSProxyViewModel {
     /// Why the last read failed; `nil` once a read succeeds.
     private(set) var configurationReadError: DNSProxyConfigurationError?
     
+    /// The consent that precedes activation and routing; the tab presents its sheet.
+    let consent: ConsentGateModel
+    
     private let lifecycle: SystemExtensionLifecycleModel
     private let configurationService: any DNSProxyConfigurationServiceProtocol
     private let logger = SystemExtensionComponent.dnsProxy.logger
     
-    init(service: any SystemExtensionServiceProtocol, configurationService: any DNSProxyConfigurationServiceProtocol) {
-        lifecycle = SystemExtensionLifecycleModel(service: service, logger: SystemExtensionComponent.dnsProxy.logger)
+    /// One consent covers the extension and the routing it carries.
+    init(
+        service: any SystemExtensionServiceProtocol,
+        configurationService: any DNSProxyConfigurationServiceProtocol,
+        consent: any ConsentServiceProtocol
+    ) {
+        let gate = ConsentGateModel(component: .dnsProxy, consent: consent)
+        self.consent = gate
+        lifecycle = SystemExtensionLifecycleModel(
+            service: service,
+            logger: SystemExtensionComponent.dnsProxy.logger,
+            consent: gate
+        )
         self.configurationService = configurationService
     }
     
@@ -72,12 +87,6 @@ final class DNSProxyViewModel {
     
     var installState: SystemExtensionInstallState? {
         lifecycle.installState
-    }
-    
-    /// Bound to the confirmation dialog that precedes activation.
-    var isConfirmingEnable: Bool {
-        get { lifecycle.isConfirmingEnable }
-        set { lifecycle.isConfirmingEnable = newValue }
     }
     
     var isBusy: Bool {
@@ -124,18 +133,9 @@ final class DNSProxyViewModel {
         lifecycle.canOpenApprovalSettings
     }
     
-    /// Opens the confirmation; sends nothing to the OS.
-    func requestEnable() {
-        lifecycle.requestEnable()
-    }
-    
-    func cancelEnable() {
-        lifecycle.cancelEnable()
-    }
-    
-    /// The only path to an activation request: the user confirmed the dialog.
-    func confirmEnable() async {
-        await lifecycle.confirmEnable()
+    /// The only path to an activation request; sends nothing to the OS without consent.
+    func requestEnable() async {
+        await lifecycle.requestEnable()
     }
     
     /// Removes the DNS configuration first, so no saved configuration outlives the
@@ -191,9 +191,20 @@ final class DNSProxyViewModel {
         routingStatus != .inProgress && configurationState == .foreign
     }
     
+    /// The configuration is on, but the store holds no consent for it (a record that was removed or
+    /// predates the current text). The tab offers the consent screen next to its Turn Off control.
+    var needsConsentReview: Bool {
+        consent.needsReview(whileOn: isProxyOn)
+    }
+    
+    /// The only path that saves an enabled configuration; saves nothing without consent.
     func enableProxy() async {
         guard canEnableProxy else { return }
-        await changeConfiguration { service throws(DNSProxyConfigurationError) in try await service.setEnabled(true) }
+        // Weak: the gate keeps the action while the sheet is up, and must not keep the model alive with it.
+        await consent.perform { [weak self] in
+            guard let self, canEnableProxy else { return }
+            await changeConfiguration { service throws(DNSProxyConfigurationError) in try await service.setEnabled(true) }
+        }
     }
     
     func disableProxy() async {
@@ -213,11 +224,14 @@ final class DNSProxyViewModel {
     /// every change macOS reports, until the calling task is cancelled.
     func monitorConfiguration() async {
         let changes = configurationService.changes()
+        await consent.refresh()
         await refreshConfiguration()
         await savePolicyIfProxyOn()
+        async let consentChanges: Void = consent.monitorChanges()
         for await _ in changes {
             await refreshConfiguration()
         }
+        await consentChanges
     }
     
     func refreshConfiguration() async {
@@ -270,7 +284,7 @@ final class DNSProxyViewModel {
         }
     }
     
-    /// The user already confirmed this proxy, so only its policy changes: a running
+    /// Only the policy of an already enabled proxy changes, so this needs no consent: a running
     /// provider takes the new document up without a restart (ADR 0033).
     private func savePolicyIfProxyOn() async {
         guard isProxyOn, routingStatus == .idle else { return }
