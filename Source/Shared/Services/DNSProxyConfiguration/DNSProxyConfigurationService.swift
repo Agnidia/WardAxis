@@ -33,10 +33,9 @@ final class DNSProxyConfigurationService: DNSProxyConfigurationServiceProtocol {
     private var ownChanges = OwnChangeWindow()
     private let calls = SerialCalls()
     
-    /// The waits between the sends of one delivery, so one more send follows each: six in all, over
-    /// about 30 s. Only "not running" and a timeout earn another: the provider may still be starting,
-    /// or busy, when the call arrives.
-    static let defaultRetrySchedule: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(15)]
+    /// The waits between the sends of one delivery. Only "not running" and a timeout earn another:
+    /// the provider may still be starting, or busy, when the call arrives.
+    static let defaultRetrySchedule = PolicyDeliveryLimits.retrySchedule
     
     /// `policyDocument` is saved with every configuration; `nil` leaves the provider on
     /// its audit baseline (ADR 0033). `policyClient` sends that document to a running provider,

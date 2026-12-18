@@ -76,7 +76,7 @@ struct URLFilterPolicyStore: URLFilterPolicyStoreProtocol {
     /// unreachable group fails closed.
     static func appGroup(in bundle: Bundle) -> URLFilterPolicyStore {
         guard let identifier = bundle.object(forInfoDictionaryKey: appGroupInfoKey) as? String,
-              !identifier.isEmpty, !identifier.contains("$(")
+              !identifier.isEmpty, !identifier.isUnexpandedBuildSetting
         else {
             return URLFilterPolicyStore(containerURL: nil)
         }

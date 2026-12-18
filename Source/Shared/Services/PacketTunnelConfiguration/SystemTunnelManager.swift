@@ -13,8 +13,9 @@ import NetworkExtension
 /// The system's tunnel preferences, through `NETunnelProviderManager`.
 @MainActor
 final class SystemTunnelManager: TunnelManagerProtocol {
-    /// How long the app waits for the provider's reply to a message.
-    static let messageTimeout: Duration = .seconds(2)
+    /// How long the app waits for the provider's reply to a message: the same bound as a channel
+    /// call, because a provider that does not answer in it is treated as not running.
+    static let messageTimeout = ProviderChannelLimits.callTimeout
     
     private var manager = NETunnelProviderManager()
     

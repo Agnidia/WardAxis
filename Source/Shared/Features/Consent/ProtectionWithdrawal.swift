@@ -66,38 +66,40 @@ struct ProtectionWithdrawal: Sendable {
     }
     
     private func removeFilterConfiguration() async -> Outcome {
-        do throws(FilterConfigurationError) {
+        await remove(unsupported: FilterConfigurationError.unsupportedPlatform) { () async throws(FilterConfigurationError) in
             try await filterConfiguration.remove()
-            return .done
-        } catch {
-            return error == .unsupportedPlatform ? .unsupported : .failed
         }
     }
     
     private func removeDNSProxyConfiguration() async -> Outcome {
-        do throws(DNSProxyConfigurationError) {
+        await remove(unsupported: DNSProxyConfigurationError.unsupportedPlatform) { () async throws(DNSProxyConfigurationError) in
             try await dnsProxyConfiguration.remove()
-            return .done
-        } catch {
-            return error == .unsupportedPlatform ? .unsupported : .failed
         }
     }
     
     private func removeURLFilterConfiguration() async -> Outcome {
-        do throws(URLFilterConfigurationError) {
+        await remove(unsupported: URLFilterConfigurationError.unsupportedPlatform) { () async throws(URLFilterConfigurationError) in
             try await urlFilterConfiguration.remove()
-            return .done
-        } catch {
-            return error == .unsupportedPlatform ? .unsupported : .failed
         }
     }
     
     private func removePacketTunnelConfiguration() async -> Outcome {
-        do throws(PacketTunnelConfigurationError) {
+        await remove(unsupported: PacketTunnelConfigurationError.unsupportedPlatform) { () async throws(PacketTunnelConfigurationError) in
             try await packetTunnelConfiguration.remove()
+        }
+    }
+    
+    /// Runs one configuration removal. `unsupported` is the service's answer for a platform without
+    /// the configuration: nothing to remove, so not a failure.
+    private func remove<E: Error & Equatable>(
+        unsupported: E,
+        _ removal: () async throws(E) -> Void
+    ) async -> Outcome {
+        do throws(E) {
+            try await removal()
             return .done
         } catch {
-            return error == .unsupportedPlatform ? .unsupported : .failed
+            return error == unsupported ? .unsupported : .failed
         }
     }
     
