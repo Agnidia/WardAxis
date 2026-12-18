@@ -30,8 +30,8 @@ final class TemporaryBundle {
         try? FileManager.default.removeItem(at: directory)
     }
     
-    /// A host app that names only its NetworkFilter extension, for tests that the DNS proxy never
-    /// falls back to the filter's identifier.
+    /// A host app that names only its NetworkFilter extension; no other component may take its
+    /// identifier.
     static func networkFilterOnly() throws -> TemporaryBundle {
         try TemporaryBundle(info: [
             "CFBundleIdentifier": "com.agnidia.wardaxis",

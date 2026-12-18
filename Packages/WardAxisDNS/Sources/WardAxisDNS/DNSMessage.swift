@@ -42,8 +42,8 @@ public struct DNSRecordClass: RawRepresentable, Hashable, Sendable {
     public static let any = DNSRecordClass(rawValue: 255)
 }
 
-public extension DNSHeader {
-    /// OPCODE 0, a standard query (RFC 1035 §4.1.1). Policy has rules for no other kind.
+extension DNSHeader {
+    /// OPCODE 0, a standard query (RFC 1035 §4.1.1).
     static let standardQueryOpcode: UInt8 = 0
     /// RCODE 0, "No Error".
     static let noErrorCode: UInt8 = 0
