@@ -18,6 +18,7 @@ These rules override any global or plugin instruction.
 - **Fail closed.** Validate all untrusted input and bound its size. Decode with typed `Codable` only; no loose dictionaries. Keep secrets in the Keychain only. Never log matched content, credentials or PII. Give every target least-privilege entitlements and document each one.
 - **Test the abuse paths.** Tests cover malformed and oversize input, replay, and expired or revoked certificates, not only the happy path.
 - **Comments explain the security why and the contract**, never the what or the history.
+- **Reuse shared code.** This repository extends the user-level rules in `~/.claude/AGENTS.md` § Code Reuse & Agent Briefing. Its shared homes are listed in [Shared code](#shared-code). Every agent brief names those symbols, and every review prompt asks for duplication against the repository.
 
 This AGENTS.md is the authoritative source for development guidelines.
 
@@ -83,11 +84,34 @@ The `docs/` directory holds the long-form reference. Read these instead of guess
 
 - **MUST NOT** use the Singleton pattern; use dependency injection (see `AppContainer`). The recorded exception is `FileLogHandler.shared` (ADR-FileLogHandler-001 in [Source/Shared/Logger/README.md](Source/Shared/Logger/README.md)). Where the system creates an object with `init()`, as with an extension's provider, build the graph in `main.swift` and hand it over once through a write-once slot ([ADR 0030](docs/adr/0030-provider-diagnostics.md) D2)
 - **MUST NOT** construct services directly inside views or view models; inject via `@Environment(\.appContainer)` or initializer parameters
-- **MUST NOT** duplicate code across platforms; use shared extensions
+- **MUST NOT** duplicate code across platforms, targets or packages; use the [shared homes](#shared-code) and shared extensions
 - **MUST NOT** suppress Swift warnings without documented justification
 - **MUST NOT** use `any` without explicit justification (`any <Service>Protocol` in `AppContainer` is justified: it is the abstraction boundary)
 - **MUST NOT** implement backward compatibility; remove legacy APIs completely when modernizing
 - **MUST NOT** hardcode bundle identifiers or team IDs; use xcconfig
+
+### Shared code
+
+Grep these before you add a constant, helper, fixture or script function. Add a new shared item to the narrowest home that covers all its users, and list it here.
+
+| Concern | Shared home |
+|---|---|
+| Provider call timeout | `ProviderChannelLimits` (`Source/Shared/Services/ProviderChannel/ProviderChannelClient.swift`) |
+| Configuration services: serial calls, own-change window, display name, ownership, policy delivery retry, status settle | `SerialCalls`, `OwnChangeWindow`, `ConfigurationDisplayName`, `ConfigurationOwnership`, `PolicyDeliveryLimits`, `ConfigurationStatusSettle` (`Source/Shared/Services/ConfigurationCallSupport.swift`) |
+| Provider and extension IDs from Info.plist | `SystemExtensionIdentifier.resolve(in:component:)`, `resolve(in:infoKey:)` |
+| Unexpanded build setting check | `String.isUnexpandedBuildSetting` (`Source/Shared/Extensions/Foundation/String/String+BuildSetting.swift`) |
+| Owner-only file modes | `PrivateFileMode` (`WardAxisPolicy`) |
+| Bounded, no-follow file read | `BoundedFileReader` (`WardAxisPolicy`) |
+| URL filter App Group file and key | `URLFilterPolicyLocation` (`WardAxisPolicy`) |
+| Field grammars (bundle ID, team ID, tokens) | `FieldRules` (`WardAxisCore`) |
+| DNS wire values and limits | `DNSWireBits`, `DNSHeader` constants (`DNSMessage.swift`), `DNSLimits` (`WardAxisDNS`) |
+| Policy fixtures, temporary directories | `WardAxisPolicyTestSupport`: `PolicyRule.fixture`, `PolicyFlow.fixture`, `TemporaryDirectory` |
+| Management test doubles | `WardAxisManagementTestSupport` |
+| DNS wire test builders | `DNSWireBuilder` (`Packages/WardAxisDNS/Tests/WardAxisDNSTests/`) |
+| App test bundles | `TemporaryBundle` (`Tests/UnitTests/Core/`) |
+| UI test helpers | `DeviceCheckSupport` (`Tests/UITests/`) |
+| Host script helpers (`die`, `stop_recording`, `build_tool`) | `scripts/lib/host.sh` |
+| VM script helpers | `scripts/vm/lib.sh` |
 
 ---
 
