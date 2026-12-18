@@ -84,7 +84,7 @@ struct URLFilterPIRSettings: Equatable, Sendable, CustomStringConvertible, Custo
     
     private static func validatedURL(_ raw: String, allowsInsecureHTTP: Bool) throws(URLFilterConfigurationError) -> URL {
         guard raw.utf8.count <= maximumURLLength,
-              !raw.contains("$("),
+              !raw.isUnexpandedBuildSetting,
               let components = URLComponents(string: raw),
               let scheme = components.scheme?.lowercased(),
               scheme == "https" || (allowsInsecureHTTP && scheme == "http"),
@@ -100,7 +100,7 @@ struct URLFilterPIRSettings: Equatable, Sendable, CustomStringConvertible, Custo
     
     private static func validatedToken(_ raw: String) throws(URLFilterConfigurationError) -> String {
         guard (minimumTokenLength...maximumTokenLength).contains(raw.utf8.count),
-              !raw.contains("$("),
+              !raw.isUnexpandedBuildSetting,
               raw.unicodeScalars.allSatisfy({ tokenCharacters.contains($0) })
         else {
             throw .pirInvalid

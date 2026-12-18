@@ -23,8 +23,7 @@ private func queryWire(
     withOPT: Bool = false,
     optTTL: UInt32 = 0
 ) -> [UInt8] {
-    var wire = Wire.header(id: queryID, flags: flags, qd: 1, ar: withOPT ? 1 : 0)
-    wire += Wire.question(name, type: type, recordClass: recordClass)
+    var wire = Wire.query(id: queryID, flags: flags, name: name, type: type, recordClass: recordClass, additionalCount: withOPT ? 1 : 0)
     if withOPT {
         wire += Wire.record([0], type: .opt, recordClass: DNSRecordClass(rawValue: 4096), ttl: optTTL)
     }

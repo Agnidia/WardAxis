@@ -37,8 +37,14 @@ enum SystemExtensionIdentifier {
     
     /// Resolves the identifier of `component` from a bundle's Info.plist and bundle ID.
     static func resolve(in bundle: Bundle, component: SystemExtensionComponent) throws(SystemExtensionError) -> String {
+        try resolve(in: bundle, infoKey: component.infoPlistKey)
+    }
+    
+    /// Resolves the identifier stored under `infoKey` in a bundle's Info.plist, under the same rules,
+    /// for an embedded extension that is not a system extension.
+    static func resolve(in bundle: Bundle, infoKey: String) throws(SystemExtensionError) -> String {
         try resolve(
-            rawValue: bundle.object(forInfoDictionaryKey: component.infoPlistKey) as? String,
+            rawValue: bundle.object(forInfoDictionaryKey: infoKey) as? String,
             hostBundleID: bundle.bundleIdentifier
         )
     }

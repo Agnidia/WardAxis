@@ -63,10 +63,7 @@ final class URLFilterConfigurationService: URLFilterConfigurationServiceProtocol
         self.manager = manager
         policyCoverage = URLFilterPolicyCoverage(document: policyDocument)
         do throws(SystemExtensionError) {
-            providerIdentifier = try .success(SystemExtensionIdentifier.resolve(
-                rawValue: bundle.object(forInfoDictionaryKey: Self.providerInfoKey) as? String,
-                hostBundleID: bundle.bundleIdentifier
-            ))
+            providerIdentifier = try .success(SystemExtensionIdentifier.resolve(in: bundle, infoKey: Self.providerInfoKey))
         } catch {
             providerIdentifier = .failure(.invalidIdentifier)
         }
@@ -86,22 +83,9 @@ final class URLFilterConfigurationService: URLFilterConfigurationServiceProtocol
         }
     }
     
-    /// Who owns a configuration read from the system. Fails closed: a configuration is the app's own
-    /// only when its control provider is exactly the validated URLFilter ID, and an empty identifier is
-    /// no configuration, as the system hands out an empty one when nothing is saved.
-    enum Ownership: Equatable, Sendable {
-        case none
-        case own
-        case foreign
-        
-        init(controlProvider: String?, ownProviderIdentifier: String) {
-            guard let controlProvider, !controlProvider.isEmpty else {
-                self = .none
-                return
-            }
-            self = controlProvider == ownProviderIdentifier ? .own : .foreign
-        }
-    }
+    /// Who owns a configuration read from the system, by its control provider and the validated
+    /// URLFilter ID.
+    typealias Ownership = ConfigurationOwnership
 
 #if os(macOS) || os(iOS)
     private static let logger = Log(category: .filter)
@@ -299,7 +283,7 @@ final class URLFilterConfigurationService: URLFilterConfigurationServiceProtocol
     }
     
     private func currentState(ownProviderIdentifier: String) async -> URLFilterConfigurationState {
-        switch Ownership(controlProvider: manager.controlProviderBundleIdentifier, ownProviderIdentifier: ownProviderIdentifier) {
+        switch Ownership(provider: manager.controlProviderBundleIdentifier, ownProviderIdentifier: ownProviderIdentifier) {
         case .none:
             .notConfigured
         case .foreign:

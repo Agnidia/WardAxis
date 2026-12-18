@@ -65,7 +65,7 @@ final class URLFilterViewModel {
     /// How many times the status is read again, one ``settleInterval`` apart, while it is still transient:
     /// starting, stopping, or the `invalid` that a preferences reload leaves on an enabled filter. A status
     /// change can come late or never, so the wait is bounded (ADR 0038 D4).
-    static let settleAttempts = 5
+    static let settleAttempts = ConfigurationStatusSettle.attempts
     
     /// The saved configuration; `nil` before the first answer or after a failed read.
     private(set) var configurationState: URLFilterConfigurationState?
@@ -85,7 +85,7 @@ final class URLFilterViewModel {
     init(
         service: any URLFilterConfigurationServiceProtocol,
         consent: any ConsentServiceProtocol,
-        settleInterval: Duration = .seconds(1)
+        settleInterval: Duration = ConfigurationStatusSettle.interval
     ) {
         self.service = service
         self.consent = ConsentGateModel(component: .urlFilter, consent: consent)

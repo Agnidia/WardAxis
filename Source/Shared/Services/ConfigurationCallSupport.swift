@@ -118,6 +118,40 @@ extension OwnChangeWindow {
     }
 }
 
+/// Who owns a configuration read from the system. Fails closed: a configuration is the app's own
+/// only when its provider is exactly the validated provider ID, and an empty identifier is no
+/// configuration, as the system hands out an empty one when nothing is saved.
+enum ConfigurationOwnership: Equatable, Sendable {
+    case none
+    case own
+    case foreign
+    
+    init(provider: String?, ownProviderIdentifier: String) {
+        guard let provider, !provider.isEmpty else {
+            self = .none
+            return
+        }
+        self = provider == ownProviderIdentifier ? .own : .foreign
+    }
+}
+
+/// How the app delivers a policy document to a running provider that has not taken it yet.
+enum PolicyDeliveryLimits {
+    /// The waits between the sends of one delivery, so one more send follows each: six in all, over
+    /// about 30 s. The provider may still be starting when the first send arrives. Each service
+    /// decides which outcomes earn another send.
+    static let retrySchedule: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(15)]
+}
+
+/// How long a tab reads a transient system status again before it shows the status it has. A
+/// status change can come late or never, so the wait is bounded.
+enum ConfigurationStatusSettle {
+    /// How many times the status is read again while it is still transient.
+    static let attempts = 5
+    /// The wait before each read.
+    static let interval: Duration = .seconds(1)
+}
+
 /// The name System Settings shows for one of the app's Network Extension configurations, read from
 /// the app's own Info.plist and cut to ``maxLength`` so a long localized name cannot overflow it.
 enum ConfigurationDisplayName {

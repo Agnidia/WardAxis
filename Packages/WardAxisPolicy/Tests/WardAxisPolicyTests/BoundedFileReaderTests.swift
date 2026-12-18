@@ -7,19 +7,16 @@
 
 import Foundation
 import Testing
+import WardAxisPolicyTestSupport
 @testable import WardAxisPolicy
 
 /// A private directory per test, removed with the value.
-private final class Directory: Sendable {
-    let url: URL
+private struct Directory {
+    private let temporary: TemporaryDirectory
+    var url: URL { temporary.url }
     
     init() throws {
-        url = FileManager.default.temporaryDirectory.appendingPathComponent("bounded-reader-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    }
-    
-    deinit {
-        try? FileManager.default.removeItem(at: url)
+        temporary = try TemporaryDirectory(prefix: "bounded-reader")
     }
     
     func file(_ name: String, _ data: Data) throws -> URL {

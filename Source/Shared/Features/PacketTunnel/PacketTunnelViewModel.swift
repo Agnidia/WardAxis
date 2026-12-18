@@ -53,7 +53,7 @@ final class PacketTunnelViewModel {
     
     /// How many times the status is read again, one ``settleInterval`` apart, while it is still
     /// transient. A status change can come late or never, so the wait is bounded.
-    static let settleAttempts = 5
+    static let settleAttempts = ConfigurationStatusSettle.attempts
     
     /// The saved configuration; `nil` before the first answer or after a failed read.
     private(set) var configurationState: PacketTunnelConfigurationState?
@@ -73,7 +73,7 @@ final class PacketTunnelViewModel {
     init(
         service: any PacketTunnelConfigurationServiceProtocol,
         consent: any ConsentServiceProtocol,
-        settleInterval: Duration = .seconds(1)
+        settleInterval: Duration = ConfigurationStatusSettle.interval
     ) {
         self.service = service
         self.consent = ConsentGateModel(component: .packetTunnel, consent: consent)

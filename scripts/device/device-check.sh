@@ -40,11 +40,9 @@ trap 'printf >&2 "error: %s:%d: exit %d\n" "${BASH_SOURCE[0]}" "$LINENO" "$?"' E
 ROOT="$(cd -- "$(dirname -- "$0")/../.." && pwd -P)"
 readonly ROOT
 readonly ACCEPTED_SOURCE="Library/Application Support/URLFilter/accepted-policy.json"
+# shellcheck source-path=SCRIPTDIR source=../lib/host.sh
+source "$ROOT/scripts/lib/host.sh"
 
-die() {
-    printf 'FAIL: %s\n' "$1" >&2
-    exit "${2:-2}"
-}
 note() { printf 'note  %s\n' "$1"; }
 usage() { sed -n '10,19p' "$0" >&2; }
 
@@ -135,24 +133,6 @@ uses_url_filter=false
 uses_dns_tunnel=false
 teardown_done=false
 teardown_failed=false
-
-stop_recording() {
-    [[ -n "$rec_pid" ]] || return 0
-    if kill -0 "$rec_pid" 2>/dev/null; then
-        kill -INT "$rec_pid" 2>/dev/null || true
-        for _ in $(seq 1 60); do
-            kill -0 "$rec_pid" 2>/dev/null || break
-            sleep 0.5
-        done
-        if kill -0 "$rec_pid" 2>/dev/null; then
-            kill -TERM "$rec_pid" 2>/dev/null || true
-            sleep 1
-            kill -KILL "$rec_pid" 2>/dev/null || true
-        fi
-    fi
-    wait "$rec_pid" 2>/dev/null || true
-    rec_pid=""
-}
 
 pir_down() {
     $pir_started || return 0
@@ -675,17 +655,9 @@ fi
 
 # --- comparison ------------------------------------------------------------------------
 
-build_tool() {
-    [[ -f "$1" ]] || return 1
-    if [[ ! -x "$2" || "$1" -nt "$2" ]]; then
-        swiftc -O -target arm64-apple-macos26 "$1" -o "$2" >"$RUN/build-compare.log" 2>&1 \
-            && codesign -s - -f "$2" >>"$RUN/build-compare.log" 2>&1
-    fi
-}
-
 compare_rc=0
 compare_note=""
-if build_tool "$ROOT/scripts/device/compare-screens.swift" "$BIN/compare-screens"; then
+if build_tool "$ROOT/scripts/device/compare-screens.swift" "$BIN/compare-screens" "$RUN/build-compare.log"; then
     compare_args=(--run "$RUN/screens" --baseline "$BASELINE"
         --expectations "$ROOT/scripts/device/expectations.json" --report "$RUN/compare.md"
         --min-checkpoints 1)

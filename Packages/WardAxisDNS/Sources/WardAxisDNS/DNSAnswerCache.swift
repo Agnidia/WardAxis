@@ -247,7 +247,7 @@ public final class DNSAnswerCache<Resolver: Hashable & Sendable>: Sendable {
         let response = checked.wire
         let message = checked.message
         let header = message.header
-        guard header.isResponse, header.opcode == 0, header.responseCode == 0, !header.isTruncated,
+        guard header.isResponse, header.opcode == DNSHeader.standardQueryOpcode, header.responseCode == DNSHeader.noErrorCode, !header.isTruncated,
               header.recursionDesired == key.recursionDesired,
               header.checkingDisabled == key.checkingDisabled,
               !message.answers.isEmpty,
@@ -301,7 +301,7 @@ public final class DNSAnswerCache<Resolver: Hashable & Sendable>: Sendable {
             ttls.append(capped)
             shortest = min(shortest, capped)
         }
-        guard message.ttlOffsets.allSatisfy({ $0 >= DNSLimits.headerLength && $0 + 4 <= response.count }) else {
+        guard message.ttlOffsets.allSatisfy({ $0 >= DNSLimits.headerLength && $0 + DNSLimits.ttlLength <= response.count }) else {
             return nil
         }
         return Entry(

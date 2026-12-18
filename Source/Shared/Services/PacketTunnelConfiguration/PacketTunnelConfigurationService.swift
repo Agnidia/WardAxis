@@ -47,10 +47,10 @@ final class PacketTunnelConfigurationService: PacketTunnelConfigurationServicePr
     /// without touching its successor.
     private var deliveryGeneration = 0
     
-    /// The waits between the sends of one delivery, so one more send follows each: six in all, over
-    /// about 30 s, as the DNS proxy's (ADR 0033 D6b). Only "not running", "busy" and a failed send earn
-    /// another: the provider may still be starting when the message arrives.
-    static let defaultRetrySchedule: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(15)]
+    /// The waits between the sends of one delivery, the DNS proxy's (ADR 0033 D6b). Only "not
+    /// running", "busy" and a failed send earn another: the provider may still be starting when the
+    /// message arrives.
+    static let defaultRetrySchedule = PolicyDeliveryLimits.retrySchedule
     
     /// `policyDocument` is what the provider decides on; `nil` leaves it on the audit baseline.
     /// `manager` is the system's stored configuration, handed in so no unit test reaches it.
@@ -67,32 +67,16 @@ final class PacketTunnelConfigurationService: PacketTunnelConfigurationServicePr
         self.policyDocument = policyDocument
         self.manager = manager
         do throws(SystemExtensionError) {
-            providerIdentifier = try .success(SystemExtensionIdentifier.resolve(
-                rawValue: bundle.object(forInfoDictionaryKey: Self.providerInfoKey) as? String,
-                hostBundleID: bundle.bundleIdentifier
-            ))
+            providerIdentifier = try .success(SystemExtensionIdentifier.resolve(in: bundle, infoKey: Self.providerInfoKey))
         } catch {
             providerIdentifier = .failure(.invalidIdentifier)
         }
         displayName = ConfigurationDisplayName.resolve(in: bundle)
     }
     
-    /// Who owns a configuration read from the system. Fails closed: a configuration is the app's own
-    /// only when its provider is exactly the validated PacketTunnel ID, and an empty identifier is no
-    /// configuration, as the system hands out an empty one when nothing is saved.
-    enum Ownership: Equatable, Sendable {
-        case none
-        case own
-        case foreign
-        
-        init(provider: String?, ownProviderIdentifier: String) {
-            guard let provider, !provider.isEmpty else {
-                self = .none
-                return
-            }
-            self = provider == ownProviderIdentifier ? .own : .foreign
-        }
-    }
+    /// Who owns a configuration read from the system, by its provider and the validated
+    /// PacketTunnel ID.
+    typealias Ownership = ConfigurationOwnership
 
 #if os(iOS) || os(tvOS)
     private static let logger = Log(category: .tunnel)

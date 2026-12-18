@@ -13,10 +13,6 @@ import WardAxisFilter
 import WardAxisPolicy
 import WardAxisPolicyTestSupport
 
-private func allowAll(revision: Int64) -> SecurityPolicy {
-    SecurityPolicy(identifier: "allow-all", revision: revision, mode: .enforce, defaultAction: .allow, rules: [])
-}
-
 private final class Counter: Sendable {
     private let value = Mutex(0)
     var count: Int {
@@ -54,7 +50,7 @@ struct FilterLifecycleTests {
         #expect(filter.decide(observation(token: curlToken))?.revision == 2)
         #expect(filter.action(safariToken) == .allow)
         
-        #expect(try filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 3))) == .saved(identifier: "allow-all", revision: 3))
+        #expect(try filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.allowAll(revision: 3))) == .saved(identifier: "allow-all", revision: 3))
         #expect(filter.action(curlToken) == .allow)
     }
     
@@ -65,7 +61,7 @@ struct FilterLifecycleTests {
         filter.start(configuration)
         
         #expect(filter.update(configuration) == .unchanged)
-        #expect(try filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 2))) == .unchanged)
+        #expect(try filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.allowAll(revision: 2))) == .unchanged)
         #expect(filter.action(curlToken) == .deny)
     }
     
@@ -74,7 +70,7 @@ struct FilterLifecycleTests {
         let filter = lifecycle()
         try filter.start(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 5)))
         
-        let outcome = try filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 4)))
+        let outcome = try filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.allowAll(revision: 4)))
         
         #expect(outcome == .replayRefused(activeRevision: 5, offeredRevision: 4))
         #expect(filter.action(curlToken) == .deny)
@@ -90,7 +86,7 @@ struct FilterLifecycleTests {
         ]
         for update in updates {
             let filter = lifecycle()
-            try filter.start(ProviderPolicyDocument.saved(encoding: allowAll(revision: 2)))
+            try filter.start(ProviderPolicyDocument.saved(encoding: SecurityPolicy.allowAll(revision: 2)))
             
             guard case .refused = filter.update(update) else {
                 Issue.record("Expected a refused update")
@@ -140,7 +136,7 @@ struct FilterLifecycleTests {
     @Test
     func `No update before a start or after a stop`() throws {
         let filter = lifecycle()
-        #expect(try filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 2))) == nil)
+        #expect(try filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.allowAll(revision: 2))) == nil)
         #expect(filter.decide(.unreadable) == nil)
         #expect(filter.auditBuffer == nil)
         
@@ -221,7 +217,7 @@ struct FilterLifecycleTests {
         filter.start(.absent)
         let outcomes = try [
             filter.update(ProviderPolicyDocument.saved(encoding: secret)),
-            filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 1))),
+            filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.allowAll(revision: 1))),
             filter.update(ProviderPolicyDocument.saved(Data("com.secret.app".utf8))),
             filter.update(.absent)
         ]

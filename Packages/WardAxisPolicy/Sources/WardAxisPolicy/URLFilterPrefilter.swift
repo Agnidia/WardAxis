@@ -32,6 +32,13 @@ public struct URLFilterPrefilter: Sendable, Equatable {
         self.init(keywords: keywords, seed: nil)
     }
     
+    /// The prefilter of every host `policy` blocks, through the one compiler the server database tool
+    /// shares, so the extension and the PIR database agree. `nil` under the same bounds as
+    /// ``init(keywords:)``.
+    public init?(policy: SecurityPolicy) {
+        self.init(keywords: URLFilterKeywords.compile(policy).keywords)
+    }
+    
     /// A fixed `seed` is for tests that compare the bytes with Apple's published ones.
     init?(keywords: [String], seed: UInt32?) {
         let unique = Set(keywords).sorted()

@@ -20,7 +20,7 @@ private func query(
     type: DNSRecordType = .a,
     recordClass: DNSRecordClass = .internet
 ) -> [UInt8] {
-    Wire.header(id: id, flags: flags, qd: 1) + Wire.question(Wire.name(labels), type: type, recordClass: recordClass)
+    Wire.query(id: id, flags: flags, name: Wire.name(labels), type: type, recordClass: recordClass)
 }
 
 private func response(
@@ -297,7 +297,7 @@ struct DNSExchangeCheckTests {
     }
     
     @Test
-    func `A response that is not a response is refused before any query is compared`() throws {
+    func `A response that is not a response is refused before any query is compared`() {
         #expect(throws: DNSExchangeRejection.notAResponse) {
             try DNSExchangeCheck.response(query(id: 1, labels: ["one", "test"]), among: pipeline())
         }

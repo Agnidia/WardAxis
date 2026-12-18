@@ -23,8 +23,8 @@ actor ConsentStore: ConsentServiceProtocol {
     static let schemaVersion = 1
     static let fileName = "consent.json"
     
-    private static let directoryMode = 0o700
-    private static let fileMode = 0o600
+    private static let directoryMode = PrivateFileMode.directory
+    private static let fileMode = PrivateFileMode.file
     private static let logger = Log(category: .storage)
     
     private struct Record: Codable, Equatable {

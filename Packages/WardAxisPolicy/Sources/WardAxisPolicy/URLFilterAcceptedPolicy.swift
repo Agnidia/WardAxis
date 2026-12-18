@@ -87,7 +87,7 @@ public struct URLFilterAcceptedPolicy: Sendable, Equatable, Encodable {
         else {
             return nil
         }
-        return URLFilterPrefilter(keywords: URLFilterKeywords.compile(policy).keywords)
+        return URLFilterPrefilter(policy: policy)
     }
     
     /// What a decoded record is worth: the record with the tag the current build compiles its document
@@ -147,7 +147,7 @@ public struct URLFilterAcceptedPolicy: Sendable, Equatable, Encodable {
             try FileManager.default.createDirectory(
                 at: directory,
                 withIntermediateDirectories: true,
-                attributes: [.posixPermissions: 0o700]
+                attributes: [.posixPermissions: PrivateFileMode.directory]
             )
         } catch {
             return false
@@ -155,7 +155,7 @@ public struct URLFilterAcceptedPolicy: Sendable, Equatable, Encodable {
         Self.removeStaleTemporaries(of: url)
         let temporary = directory.appending(path: "\(url.lastPathComponent).\(UUID().uuidString).tmp", directoryHint: .notDirectory)
         let temporaryPath = temporary.path(percentEncoded: false)
-        let descriptor = open(temporaryPath, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        let descriptor = open(temporaryPath, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(PrivateFileMode.file))
         guard descriptor >= 0 else {
             return false
         }

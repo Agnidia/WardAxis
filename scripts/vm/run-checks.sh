@@ -111,7 +111,7 @@ relaunch_with_demo_policy() {
     local tab="$1"
     shift
     pkill -x WardAxis 2>/dev/null || true
-    for _ in {1..20}; do pgrep -x WardAxis >/dev/null || break; sleep 0.5; done
+    wait_for_app_exit
     (($#)) || set -- -WardAxisDemoFilterPolicy
     open -a /Applications/WardAxis.app --args -WardAxisInitialTab "$tab" "$@"
 }
@@ -119,7 +119,7 @@ relaunch_with_demo_policy() {
 # reopen_app TAB: reopens WardAxis on TAB with no demo policy, to reach a tab of a running app.
 reopen_app() {
     pkill -x WardAxis 2>/dev/null || true
-    for _ in {1..20}; do pgrep -x WardAxis >/dev/null || break; sleep 0.5; done
+    wait_for_app_exit
     open -a /Applications/WardAxis.app --args -WardAxisInitialTab "$1"
 }
 
@@ -500,7 +500,7 @@ fi
 
 if step "Relaunch" "Quit WardAxis and open it again on Network Filter." app; then
     act "Quit WardAxis (WardAxis -> Quit)" press-title "Quit WardAxis"
-    for _ in {1..20}; do pgrep -x WardAxis >/dev/null || break; sleep 0.5; done
+    wait_for_app_exit
     show app:networkFilter
     await_row networkFilter.filteringState "On" "Wait until Network Filter shows"
     expect "configuration survives a relaunch" --filter present

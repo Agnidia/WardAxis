@@ -117,7 +117,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             logger.error("DNS policy store not opened: no application support directory", privacy: .public)
             return nil
         }
-        return base.appendingPathComponent("PacketTunnel", isDirectory: true).appendingPathComponent("policy.json")
+        return DNSPolicyStore.fileURL(in: base, directoryName: "PacketTunnel")
     }
 }
 

@@ -47,10 +47,7 @@ struct SystemExtensionIdentifierTests {
     
     @Test
     func `A component never falls back to the other component's key`() throws {
-        let filterOnly = try TemporaryBundle(info: [
-            "CFBundleIdentifier": "com.agnidia.wardaxis",
-            SystemExtensionComponent.networkFilter.infoPlistKey: "com.agnidia.wardaxis.networkfilter"
-        ])
+        let filterOnly = try TemporaryBundle.networkFilterOnly()
         let proxyOnly = try TemporaryBundle(info: [
             "CFBundleIdentifier": "com.agnidia.wardaxis",
             SystemExtensionComponent.dnsProxy.infoPlistKey: "com.agnidia.wardaxis.dnsproxy"

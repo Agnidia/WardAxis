@@ -9,7 +9,7 @@ import Testing
 @testable import WardAxisDNS
 
 private func query() -> [UInt8] {
-    DNSWireBuilder.header(id: 0x1234, flags: 0x0100, qd: 1) + DNSWireBuilder.question(DNSWireBuilder.name(["example", "com"]), type: .a)
+    DNSWireBuilder.query()
 }
 
 /// TB10: the proxy forwards only to a resolver port and only a query of a bounded size, so a

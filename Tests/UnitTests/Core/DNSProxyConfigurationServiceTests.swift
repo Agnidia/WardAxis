@@ -308,10 +308,7 @@ struct DNSProxyConfigurationServiceTests {
     
     @Test @MainActor
     func `A host that names only the NetworkFilter extension never saves a DNS proxy configuration`() async throws {
-        let host = try TemporaryBundle(info: [
-            "CFBundleIdentifier": "com.agnidia.wardaxis",
-            SystemExtensionComponent.networkFilter.infoPlistKey: "com.agnidia.wardaxis.networkfilter"
-        ])
+        let host = try TemporaryBundle.networkFilterOnly()
         let service = DNSProxyConfigurationService(bundle: host.bundle, policyClient: MockDNSProxyPolicyClient(), preferences: MockDNSProxyPreferences())
 
 #if os(macOS)

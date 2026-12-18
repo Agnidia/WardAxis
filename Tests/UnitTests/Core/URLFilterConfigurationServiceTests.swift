@@ -1047,11 +1047,11 @@ struct URLFilterConfigurationServiceTests {
     
     @Test
     func `Ownership is the validated provider only, and an empty identifier is none`() {
-        #expect(URLFilterConfigurationService.Ownership(controlProvider: nil, ownProviderIdentifier: Self.ownID) == .none)
-        #expect(URLFilterConfigurationService.Ownership(controlProvider: "", ownProviderIdentifier: Self.ownID) == .none)
-        #expect(URLFilterConfigurationService.Ownership(controlProvider: Self.ownID, ownProviderIdentifier: Self.ownID) == .own)
-        #expect(URLFilterConfigurationService.Ownership(controlProvider: Self.ownID.uppercased(), ownProviderIdentifier: Self.ownID) == .foreign)
-        #expect(URLFilterConfigurationService.Ownership(controlProvider: "com.evil", ownProviderIdentifier: Self.ownID) == .foreign)
+        #expect(URLFilterConfigurationService.Ownership(provider: nil, ownProviderIdentifier: Self.ownID) == .none)
+        #expect(URLFilterConfigurationService.Ownership(provider: "", ownProviderIdentifier: Self.ownID) == .none)
+        #expect(URLFilterConfigurationService.Ownership(provider: Self.ownID, ownProviderIdentifier: Self.ownID) == .own)
+        #expect(URLFilterConfigurationService.Ownership(provider: Self.ownID.uppercased(), ownProviderIdentifier: Self.ownID) == .foreign)
+        #expect(URLFilterConfigurationService.Ownership(provider: "com.evil", ownProviderIdentifier: Self.ownID) == .foreign)
     }
     
     @Test(arguments: [

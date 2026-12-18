@@ -11,16 +11,12 @@ import WardAxisCore
 import WardAxisPolicyTestSupport
 @testable import WardAxisPolicy
 
-private final class Directory: Sendable {
-    let url: URL
+private struct Directory {
+    private let temporary: TemporaryDirectory
+    var url: URL { temporary.url }
     
     init() throws {
-        url = FileManager.default.temporaryDirectory.appendingPathComponent("accepted-policy-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    }
-    
-    deinit {
-        try? FileManager.default.removeItem(at: url)
+        temporary = try TemporaryDirectory(prefix: "accepted-policy")
     }
     
     var record: URL {

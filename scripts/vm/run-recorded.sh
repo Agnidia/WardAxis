@@ -36,14 +36,12 @@ ROOT="$(cd -- "$(dirname -- "$0")/../.." && pwd -P)"
 readonly ROOT
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 source "$ROOT/scripts/vm/lib.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/host.sh
+source "$ROOT/scripts/lib/host.sh"
 readonly VMSSH="$ROOT/scripts/vm/vm-ssh.sh"
 readonly BIN="$ROOT/.device-checks/bin"
 readonly POLL_SECONDS=2
 
-die() {
-    printf 'FAIL: %s\n' "$1" >&2
-    exit 2
-}
 usage() { sed -n '15,26p' "$0" >&2; }
 
 from=""
@@ -100,24 +98,6 @@ rec_pid=""
 RUN=""
 interrupted=false
 
-stop_recording() {
-    [[ -n "$rec_pid" ]] || return 0
-    if kill -0 "$rec_pid" 2>/dev/null; then
-        kill -INT "$rec_pid" 2>/dev/null || true
-        for _ in $(seq 1 60); do
-            kill -0 "$rec_pid" 2>/dev/null || break
-            sleep 0.5
-        done
-        if kill -0 "$rec_pid" 2>/dev/null; then
-            kill -TERM "$rec_pid" 2>/dev/null || true
-            sleep 1
-            kill -KILL "$rec_pid" 2>/dev/null || true
-        fi
-    fi
-    wait "$rec_pid" 2>/dev/null || true
-    rec_pid=""
-}
-
 cleanup() {
     local status=$?
     stop_recording
@@ -129,20 +109,11 @@ trap 'exit 143' TERM
 # The first Ctrl-C ends the polling and goes on to the report; the second one quits.
 trap 'if $interrupted; then exit 130; fi; interrupted=true' INT
 
-# build_tool SOURCE OUTPUT: compiles when the output is missing or older than the source.
-build_tool() {
-    [[ -f "$1" ]] || return 1
-    if [[ ! -x "$2" || "$1" -nt "$2" ]]; then
-        swiftc -O -target arm64-apple-macos26 "$1" -o "$2" >"$scratch/build.log" 2>&1 \
-            && codesign -s - -f "$2" >>"$scratch/build.log" 2>&1
-    fi
-}
-
 mkdir -p -- "$BIN"
 chmod 700 "$ROOT/.device-checks" 2>/dev/null || true
-build_tool "$ROOT/scripts/vm/window-id.swift" "$BIN/window-id" || die "window-id could not be built"
+build_tool "$ROOT/scripts/vm/window-id.swift" "$BIN/window-id" "$scratch/build.log" || die "window-id could not be built"
 compare_built=true
-build_tool "$ROOT/scripts/device/compare-screens.swift" "$BIN/compare-screens" || compare_built=false
+build_tool "$ROOT/scripts/device/compare-screens.swift" "$BIN/compare-screens" "$scratch/build.log" || compare_built=false
 
 window_id() {
     local id

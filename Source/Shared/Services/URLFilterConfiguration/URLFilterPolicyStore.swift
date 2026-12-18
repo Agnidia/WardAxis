@@ -53,10 +53,10 @@ protocol URLFilterPolicyStoreProtocol: Sendable {
 /// it is read through `BoundedFileReader` and replaced by a rename, which never follows a link.
 struct URLFilterPolicyStore: URLFilterPolicyStoreProtocol {
     /// Info.plist key the build fills from `APP_GROUP_ID`.
-    static let appGroupInfoKey = "WardAxisAppGroupIdentifier"
+    static let appGroupInfoKey = URLFilterPolicyLocation.appGroupInfoKey
     
-    private static let directoryMode = 0o700
-    private static let fileMode = 0o600
+    private static let directoryMode = PrivateFileMode.directory
+    private static let fileMode = PrivateFileMode.file
     
     private let resolveContainer: @Sendable () -> URL?
     
@@ -76,7 +76,7 @@ struct URLFilterPolicyStore: URLFilterPolicyStoreProtocol {
     /// unreachable group fails closed.
     static func appGroup(in bundle: Bundle) -> URLFilterPolicyStore {
         guard let identifier = bundle.object(forInfoDictionaryKey: appGroupInfoKey) as? String,
-              !identifier.isEmpty, !identifier.contains("$(")
+              !identifier.isEmpty, !identifier.isUnexpandedBuildSetting
         else {
             return URLFilterPolicyStore(containerURL: nil)
         }
