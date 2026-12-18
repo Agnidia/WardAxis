@@ -44,6 +44,11 @@ public extension SecurityPolicy {
     static func denyingCurl(_ mode: PolicyMode, revision: Int64 = 2) -> SecurityPolicy {
         SecurityPolicy(identifier: "test-app-deny", revision: revision, mode: mode, defaultAction: .allow, rules: [.denyCurl])
     }
+    
+    /// An enforced policy with no rules that allows every flow.
+    static func allowAll(revision: Int64, identifier: String = "allow-all") -> SecurityPolicy {
+        SecurityPolicy(identifier: identifier, revision: revision, mode: .enforce, defaultAction: .allow, rules: [])
+    }
 }
 
 public extension ProviderPolicyDocument {

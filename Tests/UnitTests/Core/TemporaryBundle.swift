@@ -6,6 +6,7 @@
 //
 
 import Foundation
+@testable import WardAxis
 
 /// A bundle on disk whose Info.plist holds exactly `info`, so a test can model a host that
 /// names one extension and not the other. Deleted when the value goes away.
@@ -27,6 +28,15 @@ final class TemporaryBundle {
     
     deinit {
         try? FileManager.default.removeItem(at: directory)
+    }
+    
+    /// A host app that names only its NetworkFilter extension, for tests that the DNS proxy never
+    /// falls back to the filter's identifier.
+    static func networkFilterOnly() throws -> TemporaryBundle {
+        try TemporaryBundle(info: [
+            "CFBundleIdentifier": "com.agnidia.wardaxis",
+            SystemExtensionComponent.networkFilter.infoPlistKey: "com.agnidia.wardaxis.networkfilter"
+        ])
     }
 }
 

@@ -36,8 +36,7 @@ private func queryWire(
     flags: UInt16 = 0x0100,
     opt: CacheOPT? = nil
 ) -> [UInt8] {
-    Wire.header(id: id, flags: flags, qd: 1, ar: opt == nil ? 0 : 1)
-        + Wire.question(Wire.name(labels), type: type)
+    Wire.query(id: id, flags: flags, name: Wire.name(labels), type: type, additionalCount: opt == nil ? 0 : 1)
         + (opt?.wire ?? [])
 }
 

@@ -19,10 +19,6 @@ private func makeLifecycle(clock: DiagnosticsTestClock) -> FilterLifecycle {
     }
 }
 
-private func allowAll(revision: Int64, identifier: String = "allow-all") -> SecurityPolicy {
-    SecurityPolicy(identifier: identifier, revision: revision, mode: .enforce, defaultAction: .allow, rules: [])
-}
-
 @Suite("Filter lifecycle diagnostics")
 struct FilterLifecycleDiagnosticsTests {
     private let clock = DiagnosticsTestClock()
@@ -120,7 +116,7 @@ struct FilterLifecycleDiagnosticsTests {
         try filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 4)))
         #expect(filter.diagnostics.diagnostics.activePolicy == .vendor(revision: 4))
         
-        try filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 6)))
+        try filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.allowAll(revision: 6)))
         #expect(filter.diagnostics.diagnostics.activePolicy == .vendor(revision: 6))
         #expect(filter.diagnostics.diagnostics.lastError == nil)
     }
@@ -131,7 +127,7 @@ struct FilterLifecycleDiagnosticsTests {
         try filter.start(ProviderPolicyDocument.saved(encoding: SecurityPolicy.denyingCurl(.enforce, revision: 5)))
         clock.advance(by: 15)
         
-        let outcome = try filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 4)))
+        let outcome = try filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.allowAll(revision: 4)))
         
         #expect(outcome == .replayRefused(activeRevision: 5, offeredRevision: 4))
         let record = filter.diagnostics.diagnostics
@@ -162,7 +158,7 @@ struct FilterLifecycleDiagnosticsTests {
         ]
         for (update, kind) in updates {
             let filter = makeLifecycle(clock: clock)
-            try filter.start(ProviderPolicyDocument.saved(encoding: allowAll(revision: 2)))
+            try filter.start(ProviderPolicyDocument.saved(encoding: SecurityPolicy.allowAll(revision: 2)))
             clock.advance(by: 7)
             
             filter.update(update)
@@ -195,7 +191,7 @@ struct FilterLifecycleDiagnosticsTests {
     @Test
     func `A reset after a refusal returns from no policy to the baseline`() throws {
         let filter = makeLifecycle(clock: clock)
-        try filter.start(ProviderPolicyDocument.saved(encoding: allowAll(revision: 2)))
+        try filter.start(ProviderPolicyDocument.saved(encoding: SecurityPolicy.allowAll(revision: 2)))
         filter.update(ProviderPolicyDocument.saved(Data()))
         #expect(filter.diagnostics.diagnostics.activePolicy == .none)
         
@@ -243,7 +239,7 @@ struct FilterLifecycleDiagnosticsTests {
         filter.stop()
         let stopped = filter.diagnostics.diagnostics
         
-        #expect(try filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 9))) == nil)
+        #expect(try filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.allowAll(revision: 9))) == nil)
         #expect(filter.update(ProviderPolicyDocument.saved("not data")) == nil)
         
         #expect(filter.diagnostics.diagnostics == stopped)
@@ -302,7 +298,7 @@ struct FilterLifecycleDiagnosticsTests {
         let filter = makeLifecycle(clock: clock)
         
         try filter.start(ProviderPolicyDocument.saved(encoding: policy))
-        try filter.update(ProviderPolicyDocument.saved(encoding: allowAll(revision: 4, identifier: secret + "-newer")))
+        try filter.update(ProviderPolicyDocument.saved(encoding: SecurityPolicy.allowAll(revision: 4, identifier: secret + "-newer")))
         let running = try SchemaCodec.encode(filter.diagnostics.diagnostics)
         filter.stop()
         let stopped = try SchemaCodec.encode(filter.diagnostics.diagnostics)

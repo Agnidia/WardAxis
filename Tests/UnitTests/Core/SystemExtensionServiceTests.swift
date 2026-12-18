@@ -117,10 +117,7 @@ struct SystemExtensionServiceTests {
     
     @Test
     func `A host that names only the NetworkFilter extension refuses the DNS component`() async throws {
-        let host = try TemporaryBundle(info: [
-            "CFBundleIdentifier": "com.agnidia.wardaxis",
-            SystemExtensionComponent.networkFilter.infoPlistKey: "com.agnidia.wardaxis.networkfilter"
-        ])
+        let host = try TemporaryBundle.networkFilterOnly()
         let service = SystemExtensionService(bundle: host.bundle, component: .dnsProxy)
 
 #if os(macOS)

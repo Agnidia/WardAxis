@@ -45,6 +45,18 @@ enum DNSWireBuilder {
         name + be16(type.rawValue) + be16(recordClass.rawValue)
     }
     
+    /// A standard query of one question; `additionalCount` counts the records the caller appends.
+    static func query(
+        id: UInt16 = 0x1234,
+        flags: UInt16 = 0x0100,
+        name: [UInt8] = name(["example", "com"]),
+        type: DNSRecordType = .a,
+        recordClass: DNSRecordClass = .internet,
+        additionalCount: UInt16 = 0
+    ) -> [UInt8] {
+        header(id: id, flags: flags, qd: 1, ar: additionalCount) + question(name, type: type, recordClass: recordClass)
+    }
+    
     /// `rdlength` overrides the length computed from `rdata`.
     static func record(
         _ owner: [UInt8],

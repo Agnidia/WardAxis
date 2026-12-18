@@ -12,16 +12,12 @@ import WardAxisPolicyTestSupport
 @testable import WardAxisPolicy
 
 /// A private directory per test, removed with the value.
-private final class Workspace: Sendable {
-    let directory: URL
+private struct Workspace {
+    private let temporary: TemporaryDirectory
+    var directory: URL { temporary.url }
     
     init() throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("url-filter-reader-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    }
-    
-    deinit {
-        try? FileManager.default.removeItem(at: directory)
+        temporary = try TemporaryDirectory(prefix: "url-filter-reader")
     }
     
     @discardableResult

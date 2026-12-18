@@ -65,10 +65,7 @@ struct DNSProxyPolicyClientTests {
     
     @Test
     func `A host that names only the NetworkFilter extension never dials the DNS proxy`() async throws {
-        let host = try TemporaryBundle(info: [
-            "CFBundleIdentifier": "com.agnidia.wardaxis",
-            SystemExtensionComponent.networkFilter.infoPlistKey: "com.agnidia.wardaxis.networkfilter"
-        ])
+        let host = try TemporaryBundle.networkFilterOnly()
         let client = DNSProxyPolicyClient(bundle: host.bundle, timeout: .milliseconds(50))
         
         await #expect(throws: DNSProxyPolicyError.invalidConfiguration) {

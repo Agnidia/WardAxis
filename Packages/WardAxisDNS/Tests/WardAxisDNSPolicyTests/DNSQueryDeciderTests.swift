@@ -40,7 +40,7 @@ func rule(
     audit: Bool = false,
     enabled: Bool = true
 ) -> PolicyRule {
-    PolicyRule(identifier: identifier, priority: 100, enabled: enabled, audit: audit, action: action, match: match)
+    .fixture(action, match: match, enabled: enabled, audit: audit, identifier: identifier)
 }
 
 func policy(

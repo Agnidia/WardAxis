@@ -12,10 +12,6 @@ import WardAxisCoreSynthetic
 import WardAxisPolicyTestSupport
 @testable import WardAxisPolicy
 
-private let exampleHost = PolicyMatch(destinationHosts: ["www.example.test"])
-
-private let exampleFlow = PolicyFlow.fixture(host: "www.example.test", address: "192.0.2.10", transport: .tcp, port: 443)
-
 private func policy(
     revision: Int64,
     identifier: String = "p1",

@@ -9,6 +9,7 @@ import Foundation
 import Testing
 import WardAxisCore
 import WardAxisPolicy
+import WardAxisPolicyTestSupport
 @testable import WardAxisDNSPolicy
 #if canImport(Darwin)
 import Darwin
@@ -21,19 +22,18 @@ import Musl
 /// A fresh directory for one test, removed when the test ends. The store's own directory is a
 /// child of it, so a test also sees the store create it.
 final class StoreSandbox: Sendable {
-    let root: URL
+    private let temporary: TemporaryDirectory
     let directory: URL
     let fileURL: URL
     
-    init() throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("wardaxis-dnsstore-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        directory = root.appendingPathComponent("Application Support", isDirectory: true)
-        fileURL = directory.appendingPathComponent("dnsproxy-policy.json")
+    var root: URL {
+        temporary.url
     }
     
-    deinit {
-        try? FileManager.default.removeItem(at: root)
+    init() throws {
+        temporary = try TemporaryDirectory(prefix: "wardaxis-dnsstore")
+        directory = temporary.url.appendingPathComponent("Application Support", isDirectory: true)
+        fileURL = directory.appendingPathComponent("dnsproxy-policy.json")
     }
     
     var store: DNSPolicyStore {
