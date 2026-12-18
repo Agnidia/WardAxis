@@ -19,6 +19,11 @@ fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
 pass() { printf 'ok    %s\n' "$1"; }
 note() { printf 'note  %s\n' "$1"; }
 
+# Waits up to 10 s for WardAxis to quit, so the next launch is a fresh process.
+wait_for_app_exit() {
+    for _ in {1..20}; do pgrep -x WardAxis >/dev/null || break; sleep 0.5; done
+}
+
 require_vm() {
     [[ "$(sysctl -n kern.hv_vmm_present 2>/dev/null)" == "1" ]] \
         || fail "not a VM; test system extensions only in the test VM"
