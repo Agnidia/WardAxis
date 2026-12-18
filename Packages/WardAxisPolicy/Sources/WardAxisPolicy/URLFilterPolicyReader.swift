@@ -11,6 +11,9 @@ import WardAxisCore
 /// Where the app writes the policy document and the URL filter extension reads it, relative to the
 /// App Group container. One value for both ends (ADR 0038 D3).
 public enum URLFilterPolicyLocation {
+    /// Info.plist key of the App Group identifier, which the xcconfig sets per platform. The app
+    /// and the extension read the same key, so both resolve the same container.
+    public static let appGroupInfoKey = "WardAxisAppGroupIdentifier"
     public static let directoryName = "URLFilter"
     public static let fileName = "policy.json"
     
@@ -250,7 +253,7 @@ public enum URLFilterPolicyReader {
         case .refused(let refusal):
             return .refused(refusal)
         case .accepted(let policy):
-            guard let prefilter = URLFilterPrefilter(keywords: URLFilterKeywords.compile(policy).keywords) else {
+            guard let prefilter = URLFilterPrefilter(policy: policy) else {
                 return .refused(.tooManyKeywords)
             }
             return .candidate(policy, prefilter)

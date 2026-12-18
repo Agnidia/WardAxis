@@ -15,6 +15,9 @@ public enum DNSLimits {
     /// The fixed header size (RFC 1035 §4.1.1).
     public static let headerLength = 12
     
+    /// The TTL field of a record: a 32-bit integer (RFC 1035 §4.1.3).
+    public static let ttlLength = 4
+    
     /// Questions per message. Real resolvers send one (RFC 9619); more is
     /// refused, not truncated, so a filter never judges only the first.
     public static let maximumQuestionCount = 1

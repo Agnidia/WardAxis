@@ -43,7 +43,7 @@ private func policyFileURL() -> URL? {
         Log(category: .dns).error("DNS policy store not opened: no application support directory", privacy: .public)
         return nil
     }
-    return base.appendingPathComponent("DNSProxy", isDirectory: true).appendingPathComponent("policy.json")
+    return DNSPolicyStore.fileURL(in: base, directoryName: "DNSProxy")
 }
 
 /// `nil` when the configuration is invalid: the app then reads the provider as not running (TB2),

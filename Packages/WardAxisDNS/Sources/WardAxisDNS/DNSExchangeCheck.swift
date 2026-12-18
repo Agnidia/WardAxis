@@ -76,7 +76,7 @@ public struct DNSCheckedResponse: Sendable, Equatable {
         let limit = DNSProxyLimits.maximumTTL
         var patched = wire
         var changed = false
-        for offset in message.ttlOffsets where offset + 4 <= wire.count {
+        for offset in message.ttlOffsets where offset + DNSLimits.ttlLength <= wire.count {
             if patched.readTTL(at: offset) > limit {
                 patched.writeTTL(limit, at: offset)
                 changed = true
@@ -162,7 +162,7 @@ public enum DNSExchangeCheck {
         guard let question = message.question else {
             throw .noQuestion
         }
-        guard message.header.opcode == 0 else {
+        guard message.header.opcode == DNSHeader.standardQueryOpcode else {
             throw .unsupportedOpcode
         }
         guard question.recordClass == .internet else {

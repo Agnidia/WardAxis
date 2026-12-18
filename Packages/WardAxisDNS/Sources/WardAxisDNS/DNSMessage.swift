@@ -42,6 +42,17 @@ public struct DNSRecordClass: RawRepresentable, Hashable, Sendable {
     public static let any = DNSRecordClass(rawValue: 255)
 }
 
+public extension DNSHeader {
+    /// OPCODE 0, a standard query (RFC 1035 §4.1.1). Policy has rules for no other kind.
+    static let standardQueryOpcode: UInt8 = 0
+    /// RCODE 0, "No Error".
+    static let noErrorCode: UInt8 = 0
+    /// RCODE 2, "Server Failure".
+    static let serverFailureCode: UInt8 = 2
+    /// RCODE 3, "Non-Existent Domain".
+    static let nameErrorCode: UInt8 = 3
+}
+
 /// The fixed header with its flag word decoded. The reserved Z bit is ignored,
 /// as RFC 1035 asks of a receiver.
 public struct DNSHeader: Sendable, Equatable {

@@ -57,6 +57,17 @@ public struct DNSPolicyStore: Sendable {
     /// The largest file the store reads or writes; the schema's document bound.
     public static let maximumSize = SchemaLimits.maximumDocumentSize
     
+    /// The name of the stored document inside a provider's directory.
+    public static let fileName = "policy.json"
+    
+    /// The stored document of the provider whose directory is `directoryName`, inside its own
+    /// Application Support directory `applicationSupport`, so each provider keeps one file.
+    public static func fileURL(in applicationSupport: URL, directoryName: String) -> URL {
+        applicationSupport
+            .appendingPathComponent(directoryName, isDirectory: true)
+            .appendingPathComponent(fileName)
+    }
+    
     private let fileURL: URL?
     
     /// `nil` makes a store with no location: ``load()`` is ``LoadResult/unreadable`` and the writes fail, so
@@ -68,8 +79,8 @@ public struct DNSPolicyStore: Sendable {
 
 #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
 
-private let filePermissions: mode_t = 0o600
-private let directoryPermissions: mode_t = 0o700
+private let filePermissions = mode_t(PrivateFileMode.file)
+private let directoryPermissions = mode_t(PrivateFileMode.directory)
 
 public extension DNSPolicyStore {
     func load() -> LoadResult {

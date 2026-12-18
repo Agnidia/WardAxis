@@ -13,10 +13,9 @@
 /// bounded by the 255-byte name. The NXDOMAIN carries no SOA, so no resolver caches the
 /// negative answer (RFC 2308).
 public enum DNSBlockedResponse {
-    /// RCODE 3, "Non-Existent Domain".
-    static let nameErrorCode: UInt16 = 3
-    /// RCODE 2, "Server Failure".
-    static let serverFailureCode: UInt16 = 2
+    /// The RCODEs as the low bits of the flag word.
+    static let nameErrorCode = UInt16(DNSHeader.nameErrorCode)
+    static let serverFailureCode = UInt16(DNSHeader.serverFailureCode)
     /// The UDP payload size the proxy states in an OPT record. 1232 is the size that avoids
     /// IP fragmentation on a path with the IPv6 minimum MTU (DNS Flag Day 2020).
     public static let advertisedUDPPayloadSize: UInt16 = 1232

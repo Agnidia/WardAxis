@@ -40,8 +40,6 @@ struct URLFilterControlProvider: NEURLFilterControlProvider {
         case prefilterNotWritten
     }
     
-    /// Info.plist key of the App Group identifier, which the xcconfig sets per platform.
-    private static let appGroupInfoKey = "WardAxisAppGroupIdentifier"
     private static let privateDirectoryName = "URLFilter"
     private static let acceptedRecordFileName = "accepted-policy.json"
     private static let prefilterDirectoryName = "URLFilterPrefilter"
@@ -145,7 +143,7 @@ struct URLFilterControlProvider: NEURLFilterControlProvider {
     
     /// `nil` when the Info.plist names no group or the entitlement does not grant it.
     private static func appGroupContainer() -> URL? {
-        guard let identifier = Bundle.main.object(forInfoDictionaryKey: appGroupInfoKey) as? String, !identifier.isEmpty else {
+        guard let identifier = Bundle.main.object(forInfoDictionaryKey: URLFilterPolicyLocation.appGroupInfoKey) as? String, !identifier.isEmpty else {
             return nil
         }
         return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier)
@@ -167,10 +165,10 @@ struct URLFilterControlProvider: NEURLFilterControlProvider {
     private static func writeBits(_ bits: [UInt8]) throws -> URL {
         let manager = FileManager.default
         let directory = manager.temporaryDirectory.appendingPathComponent(prefilterDirectoryName, isDirectory: true)
-        try manager.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: PrivateFileMode.directory])
         removeOldPrefilters(in: directory, keeping: prefilterFilesKept - 1)
         let file = directory.appendingPathComponent("prefilter-\(UUID().uuidString).bin", isDirectory: false)
-        guard manager.createFile(atPath: file.path(percentEncoded: false), contents: Data(bits), attributes: [.posixPermissions: 0o600]) else {
+        guard manager.createFile(atPath: file.path(percentEncoded: false), contents: Data(bits), attributes: [.posixPermissions: PrivateFileMode.file]) else {
             throw ProviderError.prefilterNotWritten
         }
         return file
