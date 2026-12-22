@@ -122,5 +122,5 @@ Draft; complete it with the features of the submitted build. Paste it into the r
 > proxy), a URL filter app extension, a Safari Web Extension, a Mail extension and a sandboxed login item. Each
 > protection starts only after the user turns it on and approves it in System Settings; the login item starts only
 > after explicit opt-in. On iPhone and iPad, the app uses a URL filter and a packet tunnel; on Apple TV, a packet
-> tunnel. The Safari extension requests access only to the AI and policy sites the user registers. Classification
-> runs on the device; matched content never leaves it.
+> tunnel. The Safari extension blocks the domains of the policy with declarative rules; it requests no website
+> access and reads no page. Classification runs on the device; matched content never leaves it.

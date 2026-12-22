@@ -79,7 +79,7 @@ Limits of a deny by host or network:
 | Any DNS form | URLs that apps request through the system networking stack, independent of how the name was resolved | Apps with their own network stack | Built ([ADR 0038](adr/0038-url-filter.md)); unverified on a device |
 | Private Relay | Unknown | Unknown | Unverified: URL filter under Private Relay check |
 
-Safari content blocking (NET-027) is not built. It is out of scope of this report.
+Safari content blocking (NET-027, [ADR 0042](adr/0042-safari-blocking-rules.md)) matches the URL inside Safari, independent of how the name was resolved. It covers Safari only and is unverified on a device.
 
 The TransparentProxy extension is a shell and is not built. It is out of scope of this report.
 

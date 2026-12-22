@@ -82,7 +82,7 @@ struct URLFilterControlProvider: NEURLFilterControlProvider {
             return nil
         }
         let accepted = URLFilterAcceptedPolicy.load(from: recordURL)
-        let outcome = readDocument(log: log)
+        let outcome = URLFilterPolicyReader.readAppGroup(of: .main)
         var decision = try decide(outcome, accepted: accepted, existingTag: existingPrefilterTag, log: log)
         // Stored before the prefilter is handed over: a record that is not stored is not adopted over
         // a policy the extension already runs, and is adopted unrecorded when it runs none.
@@ -117,15 +117,6 @@ struct URLFilterControlProvider: NEURLFilterControlProvider {
         }
     }
     
-    /// An App Group the entitlement does not grant is an unreadable document, not a reason to stop.
-    private static func readDocument(log: Log) -> URLFilterPolicyReader.Outcome {
-        guard let container = appGroupContainer() else {
-            log.error("URL filter policy file not read: no App Group container", privacy: .public)
-            return .refused(.unreadable)
-        }
-        return URLFilterPolicyReader.read(at: URLFilterPolicyLocation.fileURL(inContainer: container))
-    }
-    
     private static func decide(
         _ outcome: URLFilterPolicyReader.Outcome,
         accepted: URLFilterAcceptedPolicy.Loaded,
@@ -139,14 +130,6 @@ struct URLFilterControlProvider: NEURLFilterControlProvider {
             log.error("URL filter has no policy to serve: \(error.logDescription)", privacy: .public)
             throw error
         }
-    }
-    
-    /// `nil` when the Info.plist names no group or the entitlement does not grant it.
-    private static func appGroupContainer() -> URL? {
-        guard let identifier = Bundle.main.object(forInfoDictionaryKey: URLFilterPolicyLocation.appGroupInfoKey) as? String, !identifier.isEmpty else {
-            return nil
-        }
-        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier)
     }
     
     /// The record sits in this extension's own Application Support directory, never in the App Group.

@@ -11,14 +11,7 @@ import WardAxisCore
 import WardAxisPolicyTestSupport
 @testable import WardAxisPolicy
 
-private struct Directory {
-    private let temporary: TemporaryDirectory
-    var url: URL { temporary.url }
-    
-    init() throws {
-        temporary = try TemporaryDirectory(prefix: "accepted-policy")
-    }
-    
+private extension TemporaryDirectory {
     var record: URL {
         url.appendingPathComponent("Private", isDirectory: true).appendingPathComponent("accepted.json")
     }
@@ -45,7 +38,7 @@ private func makeRecord(revision: Int64 = 7, hosts: [String] = ["ads.example", "
 /// as a fresh start, and a system fault must never read as a damaged record.
 @Suite("URL filter accepted policy record")
 struct URLFilterAcceptedPolicyTests {
-    private func writeRaw(_ text: String, in directory: Directory) throws {
+    private func writeRaw(_ text: String, in directory: TemporaryDirectory) throws {
         try FileManager.default.createDirectory(at: directory.record.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(text.utf8).write(to: directory.record)
     }
@@ -58,14 +51,14 @@ struct URLFilterAcceptedPolicyTests {
     
     @Test
     func `No file means no policy was ever accepted`() throws {
-        let directory = try Directory()
+        let directory = try TemporaryDirectory(prefix: "accepted-policy")
         
         #expect(URLFilterAcceptedPolicy.load(from: directory.record) == .none)
     }
     
     @Test
     func `A saved record loads back with its document, in a private directory and a private file`() throws {
-        let directory = try Directory()
+        let directory = try TemporaryDirectory(prefix: "accepted-policy")
         let value = try makeRecord()
         
         #expect(value.save(to: directory.record))
@@ -92,7 +85,7 @@ struct URLFilterAcceptedPolicyTests {
     func `The rebuilt prefilter is byte equal to the one built when the policy was accepted`() throws {
         let policy = makePolicy(revision: 7, hosts: ["ads.example", "*.tracker.example"])
         let built = try #require(URLFilterPrefilter(keywords: URLFilterKeywords.compile(policy).keywords))
-        let directory = try Directory()
+        let directory = try TemporaryDirectory(prefix: "accepted-policy")
         #expect(try makeRecord().save(to: directory.record))
         
         guard case .accepted(let loaded, let rebuilt) = URLFilterAcceptedPolicy.load(from: directory.record) else {
@@ -107,7 +100,7 @@ struct URLFilterAcceptedPolicyTests {
     
     @Test
     func `A save replaces the record and leaves no temporary file`() throws {
-        let directory = try Directory()
+        let directory = try TemporaryDirectory(prefix: "accepted-policy")
         #expect(try makeRecord().save(to: directory.record))
         let newer = try makeRecord(revision: 8, hosts: ["other.example"])
         
@@ -119,7 +112,7 @@ struct URLFilterAcceptedPolicyTests {
     
     @Test
     func `A save removes the temporary files an earlier crash left, and nothing else`() throws {
-        let directory = try Directory()
+        let directory = try TemporaryDirectory(prefix: "accepted-policy")
         let folder = directory.record.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("x".utf8).write(to: folder.appendingPathComponent("accepted.json.\(UUID().uuidString).tmp"))
@@ -134,7 +127,7 @@ struct URLFilterAcceptedPolicyTests {
     
     @Test
     func `A save that cannot create its directory fails and keeps the old record`() throws {
-        let directory = try Directory()
+        let directory = try TemporaryDirectory(prefix: "accepted-policy")
         let value = try makeRecord()
         #expect(value.save(to: directory.record))
         // The parent of the record's directory is now a file.
@@ -159,7 +152,7 @@ struct URLFilterAcceptedPolicyTests {
         #"{"revision":1,"tag":"v1-x","document":42}"#
     ])
     func `A record that is not well formed is unreadable, never a fresh start`(_ text: String) throws {
-        let directory = try Directory()
+        let directory = try TemporaryDirectory(prefix: "accepted-policy")
         try writeRaw(text, in: directory)
         
         #expect(URLFilterAcceptedPolicy.load(from: directory.record) == .unreadable)
@@ -172,7 +165,7 @@ struct URLFilterAcceptedPolicyTests {
         #"{"revision":7,"tag":"v1-0123456789abcdef-100","document":"e30="}"#
     ])
     func `A well formed record without a document that validates is a floor for its revision`(_ text: String) throws {
-        let directory = try Directory()
+        let directory = try TemporaryDirectory(prefix: "accepted-policy")
         try writeRaw(text, in: directory)
         
         let loaded = URLFilterAcceptedPolicy.load(from: directory.record)
@@ -187,7 +180,7 @@ struct URLFilterAcceptedPolicyTests {
     
     @Test
     func `The record the test iPhone holds is a floor of revision 4`() throws {
-        let directory = try Directory()
+        let directory = try TemporaryDirectory(prefix: "accepted-policy")
         try writeRaw(#"{"tag":"v1-09f30f07b668742e-15","revision":4}"#, in: directory)
         
         #expect(URLFilterAcceptedPolicy.load(from: directory.record) == .floor(revision: 4, tag: "v1-09f30f07b668742e-15"))
@@ -195,7 +188,7 @@ struct URLFilterAcceptedPolicyTests {
     
     @Test
     func `A record over the bound or with a tag over the bound is unreadable`() throws {
-        let directory = try Directory()
+        let directory = try TemporaryDirectory(prefix: "accepted-policy")
         let value = try makeRecord()
         let longTag = String(repeating: "a", count: URLFilterAcceptedPolicy.maximumTagLength + 1)
         try writeRaw(#"{"revision":7,"tag":"\#(longTag)","document":"\#(value.document.base64EncodedString())"}"#, in: directory)
@@ -213,7 +206,7 @@ struct URLFilterAcceptedPolicyTests {
         
         for document in [Data(), Data("{}".utf8), Data("not json".utf8), otherRevision, overBound] {
             let value = URLFilterAcceptedPolicy(revision: genuine.revision, tag: genuine.tag, document: document)
-            let directory = try Directory()
+            let directory = try TemporaryDirectory(prefix: "accepted-policy")
             
             #expect(value.rebuilt() == nil)
             #expect(value.save(to: directory.record))
@@ -225,7 +218,7 @@ struct URLFilterAcceptedPolicyTests {
     func `A document that validates gives the tag the current build compiles, not the one stored`() throws {
         let genuine = try makeRecord()
         let stale = URLFilterAcceptedPolicy(revision: genuine.revision, tag: "v1-0000000000000000-1", document: genuine.document)
-        let directory = try Directory()
+        let directory = try TemporaryDirectory(prefix: "accepted-policy")
         #expect(stale.save(to: directory.record))
         
         guard case .accepted(let loaded, let rebuilt) = URLFilterAcceptedPolicy.load(from: directory.record) else {
@@ -275,7 +268,7 @@ struct URLFilterAcceptedPolicyTests {
         let document = try SchemaCodec.encode(policy)
         let prefilter = try #require(URLFilterPrefilter(keywords: URLFilterKeywords.compile(policy).keywords))
         let value = try #require(URLFilterAcceptedPolicy(policy: policy, prefilter: prefilter))
-        let directory = try Directory()
+        let directory = try TemporaryDirectory(prefix: "accepted-policy")
         
         #expect(document.count >= SchemaLimits.maximumDocumentSize - 64 - 64)
         #expect(value.save(to: directory.record))
@@ -288,7 +281,7 @@ struct URLFilterAcceptedPolicyTests {
         // 0x3f at every third byte gives a slash in every group of four.
         let document = Data(repeating: 0x3F, count: SchemaLimits.maximumDocumentSize)
         let value = URLFilterAcceptedPolicy(revision: 1, tag: "v1-x", document: document)
-        let directory = try Directory()
+        let directory = try TemporaryDirectory(prefix: "accepted-policy")
         
         #expect(value.save(to: directory.record))
         
@@ -299,7 +292,7 @@ struct URLFilterAcceptedPolicyTests {
     
     @Test
     func `A record that would be over the bound is not saved, and the old record stays`() throws {
-        let directory = try Directory()
+        let directory = try TemporaryDirectory(prefix: "accepted-policy")
         let value = try makeRecord()
         #expect(value.save(to: directory.record))
         let tooBig = URLFilterAcceptedPolicy(revision: 9, tag: "v1-x", document: Data(repeating: 0x3F, count: SchemaLimits.maximumDocumentSize * 2))
@@ -328,7 +321,7 @@ struct URLFilterAcceptedPolicyTests {
     
     @Test
     func `A symbolic link in place of the record is unreadable`() throws {
-        let directory = try Directory()
+        let directory = try TemporaryDirectory(prefix: "accepted-policy")
         #expect(try makeRecord().save(to: directory.record))
         let link = directory.url.appendingPathComponent("link.json")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: directory.record)
@@ -339,7 +332,7 @@ struct URLFilterAcceptedPolicyTests {
 #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
     @Test(.enabled(if: getuid() != 0))
     func `A record the system cannot read now is unavailable, never damaged and never absent`() throws {
-        let directory = try Directory()
+        let directory = try TemporaryDirectory(prefix: "accepted-policy")
         #expect(try makeRecord().save(to: directory.record))
         #expect(chmod(directory.record.path, 0) == 0)
         defer { _ = chmod(directory.record.path, 0o600) }

@@ -11,6 +11,7 @@ The path from a fresh clone to a green build.
 | Xcode | 26.4 or later | The project file is in the JSON format (`WardAxis.xcodeproj/project.xcproj`) that Xcode 26.4 introduced |
 | Swift toolchain | 6.4 | The packages declare `swift-tools-version: 6.4`; the code compiles in Swift 6 language mode |
 | `swiftformat` | Current (`brew install swiftformat`) | Reads `.swiftformat` |
+| Node.js | 22 or later | Only to test the Safari extension's background script; no npm package |
 | Docker Engine with Compose v2 | Current | Only to run the server stack |
 
 Deployment targets (from `Configurations/base.xcconfig`):
@@ -165,7 +166,8 @@ swiftformat . \
   && (cd Packages/WardAxisDNS && swift test) \
   && (cd Packages/WardAxisTelemetry && swift test) \
   && (cd Packages/WardAxisManagement && swift test) \
-  && (cd Packages/WardAxisManagementAPI && swift test)
+  && (cd Packages/WardAxisManagementAPI && swift test) \
+  && node --test 'Tests/SafariExtension/*.test.mjs'
 ```
 
 Add `(cd Server && swift test)` when the change touches `Server/` or the contract.

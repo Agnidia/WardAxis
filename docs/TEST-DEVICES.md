@@ -105,12 +105,37 @@ The acceptance check of NET-024 ([ADR 0038](adr/0038-url-filter.md)). The iPhone
 
 1. On the Mac, pick a throwaway token of at least 16 characters (`A-Za-z0-9._~+/=-`) and start the PIR server with the demo policy, bound to the LAN: `PIR_AUTH_TOKEN=<token> PIR_BIND=<Mac LAN IP> docker compose -f Server/compose.yaml --profile pir up -d --build pir`. See [Server/PIR/README.md](../Server/PIR/README.md).
 2. Copy `Configurations/local.xcconfig.example` to `Configurations/local.xcconfig`. Set `URL_FILTER_PIR_SERVER_URL` to `http:/$()/<Mac LAN IP>:8081` and `URL_FILTER_PIR_TOKEN` to the same token. The file is untracked. Plain HTTP works in Debug only.
-3. In Xcode, edit the `WardAxis` scheme: add the launch argument `-WardAxisDemoFilterPolicy`. Run it in Debug on the iPhone. Add no other demo argument: the URL filter keeps the highest revision it accepted, so after revision 4 to 6 it refuses the default revision 3 until the app is deleted.
+3. In Xcode, edit the `WardAxis` scheme: add the launch argument `-WardAxisDemoFilterPolicy`. Run it in Debug on the iPhone. Add no other demo argument: the URL filter keeps the highest revision it accepted, so after revision 4 to 7 it refuses the default revision 3 until the app is deleted.
 4. Open the **URL Filter** tab and turn the filter on. Accept the system prompt, enter the passcode, and turn on WardAxis in the Settings screen that opens.
 5. Check that the tab reads **Running**.
 6. In Safari, open `https://blocked.wardaxis.test`. Expected: the system blocks the request. A "server not found" page is a fail: the name does not resolve, so only a block proves the filter. If the system checks the URL only after name resolution, this step cannot pass: record that, and repeat it with a policy that denies a name that resolves.
 7. Open `https://example.com`. Expected: it loads.
 8. Turn the filter off in the tab, stop the PIR server (`docker compose -f Server/compose.yaml --profile pir down`), and record the result in the [results log](#results-log).
+
+## Safari extension check
+
+The acceptance check of NET-027 ([ADR 0042](adr/0042-safari-blocking-rules.md)), on macOS or an iPhone. The other protections must be off, so that only the extension can block.
+
+1. Set the PIR values as in steps 1 and 2 of the [URL filter check](#url-filter-check-on-the-unsupervised-iphone). The app writes the policy document only when the URL filter is turned on.
+2. Launch the Debug app with `-WardAxisDemoFilterPolicy -WardAxisDemoLookupProbe`. This policy denies `blocked.wardaxis.test` and `example.net`.
+3. Turn the URL filter on, then off with its switch. Do not remove the configuration: that deletes the document. Check that Network Filter and DNS Protection are off.
+4. In Safari, open `https://example.net`. Expected: it loads. This proves that nothing else blocks it.
+5. Turn on **WardAxis** in the extension settings of Safari. Expected: Safari asks for no website access. The whole settings window must be on screen with nothing over it, the Dock included. Otherwise Safari refuses and says that an app interfered with clicking. In the VM, use a display of at least 1280 × 960 points and hide the Dock.
+6. Open each URL and compare:
+
+| URL | Expected |
+|---|---|
+| `https://example.net` | Blocked |
+| `https://www.example.net` | Blocked |
+| `https://example.net./` | Blocked |
+| `https://example.com` | Loads |
+| `https://x@example.net/` | Blocked |
+| `https://example.com/?q=@example.net/` | Loads |
+
+7. Open `https://example.net` in a private window. Record whether it is blocked, and whether the extension is allowed there.
+8. Turn the extension off. Expected: `https://example.net` loads again.
+9. Delete the app before a later URL filter check on this device. Step 3 left the URL filter on revision 7, so it refuses the lower revisions of that check.
+10. Record the result in the [results log](#results-log).
 
 ## Automated device checks
 
@@ -220,3 +245,4 @@ Add one row per run. Never delete a row: a failure is a result too.
 | 2026-12-17 | Apple TV 4K (2nd generation), tvOS 27.3 | Debug (working tree, #38 consent and activation, device checks) | `device-check.sh --suite all` (tour and dns-tunnel), runs `20261217-210250`, `20261217-210945` and `20261217-211611-apple-tv-4k-2nd-generation-27.3` | Final run: pass, 10 passed, 6 skipped, gate pass; `dt-01-running` and `dt-02-off` pass their text checks, five tour screenshots are new (no tvOS 27.3 baseline yet). The consent screen appears before the VPN prompt on the first turn-on, and **Allow** leads to the prompt and a running tunnel. The two earlier runs failed on the consent screen: its focusable paragraphs showed no focus highlight, so focus seemed to vanish, and the remote could not reach **Allow** beside **Not Now**; at the 14 pt body size the text was also hard to read on a TV. On tvOS the screen is now a form: each paragraph is a row that shows focus, at the system text size, with **Not Now** and **Allow** as rows below. The sheet stays open on tvOS (the decline on disappear was removed). Not run: `url-filter` (iOS only). Not covered: withdrawal in Settings on the TV |
 | 2026-12-17 | iPad mini (A17 Pro), iPadOS 27.3, supervised | Debug (working tree, #38 consent and activation, device checks) | `device-check.sh --suite tour`, runs `20261217-213546` and `20261217-224821-ipad-mini-a17-pro-27.3`; `--suite dns-tunnel`, runs `20261217-213729` and `20261217-225216-ipad-mini-a17-pro-27.3` | The first two runs failed before any test: "Timed out while enabling automation mode"; after the iPadOS 27.3 update, Enable UI Automation had to be turned off and on again by hand. Tour: pass, 10 passed, 8 skipped, gate pass; six screenshots are new (no 27.3 baseline), not accepted; Settings shows the new Protections section, empty. Tunnel: pass, 4 passed. It started with no VPN configuration ("Not set up"): the switch opened the consent sheet, and only **Allow** added the configuration; then Starting, Running, `example.net` not found and `example.com` resolves, and both resolve with it off. No VPN prompt showed in the recording. The URL filter suite was not run: no `local.xcconfig`, `PIR_AUTH_TOKEN` or `PIR_BIND` |
 | 2026-12-17 | iPhone 16 Pro, iOS 27.3, unsupervised | Debug (working tree, #38 consent and activation, device checks) | `device-check.sh --suite tour`, runs `20261217-224050` and `20261217-224257-iphone-16-pro-27.3`; `--suite dns-tunnel`, run `20261217-224534-iphone-16-pro-27.3` | The first run failed before any test: "Timed out while enabling automation mode" with the iPhone unlocked; after the iOS 27.3 update, Enable UI Automation had to be turned off and on again by hand. Tour: pass, 10 passed, 8 skipped, gate pass; six screenshots are new (no 27.3 baseline), not accepted; Settings shows the new Protections section, empty. Tunnel: pass, 4 passed; the switch opened the consent sheet, **Allow** turned the tunnel on (no VPN prompt: the configuration was already installed), `example.net` not found and `example.com` resolves, then both resolve with it off. The URL filter suite was not run: no `local.xcconfig`, `PIR_AUTH_TOKEN` or `PIR_BIND` |
+| 2026-12-22 | macOS VM, `VirtualMac2,1`, macOS 27.2.1, SIP on | Debug (working tree, #39 Safari blocking rules) | `run-recorded.sh`, run `20261222-215656-vm-macos27.2.1`, steps 1–18; System Settings and macOS prompts with Orca; the agent typed the VM test password. Then the [Safari extension check](#safari-extension-check), steps 4 to 8 | 53 pass, 3 fail, 1 skipped. The 3 failures are in step 16 and come from the network, as on 2026-12-17: it answers DNS for `192.0.2.1`, also with both extensions removed (`dig @192.0.2.1` gets NOERROR), so no lookup ends in SERVFAIL. Step 12 skipped (a configuration was already allowed). Screenshots are new (no 27.2.1 baseline), not accepted. Safari: the extension is listed in Safari's settings, off by default, and `https://example.net` loads while it is off. Safari first refused to turn it on, because the 960 × 549 display and the Dock hid part of the settings window; at 1280 × 960 it turned on and asked for no website access. **The NET-027 acceptance check passes**: `example.net`, `www.example.net`, `example.net.` and `x@example.net` are blocked, `example.com` and `example.com/?q=@example.net/` load, a private window also blocks (Safari had turned on **Allow in Private Browsing** itself), and with the extension off the site loads again. Finding: the block page offers **Reload Without Content Blockers**, which opened the site in the private window (ADR 0042). The policy document (demo revision 7) was placed in the App Group folder by hand, because there is no `local.xcconfig`; the app's own write is not covered |

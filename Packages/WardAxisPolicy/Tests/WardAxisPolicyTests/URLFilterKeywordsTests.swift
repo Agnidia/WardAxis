@@ -11,23 +11,11 @@ import WardAxisCore
 import WardAxisPolicyTestSupport
 @testable import WardAxisPolicy
 
-private func policy(
-    mode: PolicyMode = .enforce,
-    defaultAction: PolicyAction = .allow,
-    _ rules: [PolicyRule]
-) -> SecurityPolicy {
-    SecurityPolicy(identifier: "url-filter-test", revision: 2, mode: mode, defaultAction: defaultAction, rules: rules)
-}
-
-private func hosts(_ hosts: String...) -> PolicyMatch {
-    PolicyMatch(destinationHosts: hosts)
-}
-
 @Suite("URL filter keywords")
 struct URLFilterKeywordsTests {
     @Test
     func `An enforcing deny rule gives its hosts`() {
-        let compiled = URLFilterKeywords.compile(policy([.fixture(.deny, match: hosts("ads.example", "tracker.example.net"))]))
+        let compiled = URLFilterKeywords.compile(testPolicy([.fixture(.deny, match: hostMatch("ads.example", "tracker.example.net"))]))
         
         #expect(compiled.keywords == ["ads.example", "tracker.example.net"])
         #expect(compiled.skippedRuleCount == 0)
@@ -36,9 +24,9 @@ struct URLFilterKeywordsTests {
     
     @Test
     func `A wildcard host and its apex give one keyword`() {
-        let compiled = URLFilterKeywords.compile(policy([
-            .fixture(.deny, match: hosts("ads.example", "*.ads.example"), identifier: "r1"),
-            .fixture(.deny, match: hosts("*.tracker.example"), identifier: "r2")
+        let compiled = URLFilterKeywords.compile(testPolicy([
+            .fixture(.deny, match: hostMatch("ads.example", "*.ads.example"), identifier: "r1"),
+            .fixture(.deny, match: hostMatch("*.tracker.example"), identifier: "r2")
         ]))
         
         #expect(compiled.keywords == ["ads.example", "tracker.example"])
@@ -46,9 +34,9 @@ struct URLFilterKeywordsTests {
     
     @Test
     func `Keywords are sorted and unique across rules`() {
-        let compiled = URLFilterKeywords.compile(policy([
-            .fixture(.deny, match: hosts("zeta.example", "alpha.example"), identifier: "r1"),
-            .fixture(.deny, match: hosts("*.alpha.example", "mid.example"), identifier: "r2")
+        let compiled = URLFilterKeywords.compile(testPolicy([
+            .fixture(.deny, match: hostMatch("zeta.example", "alpha.example"), identifier: "r1"),
+            .fixture(.deny, match: hostMatch("*.alpha.example", "mid.example"), identifier: "r2")
         ]))
         
         #expect(compiled.keywords == ["alpha.example", "mid.example", "zeta.example"])
@@ -56,30 +44,30 @@ struct URLFilterKeywordsTests {
     
     @Test
     func `The order of the rules does not change the keywords`() {
-        let first = PolicyRule.fixture(.deny, match: hosts("b.example"), identifier: "r1")
-        let second = PolicyRule.fixture(.deny, match: hosts("a.example"), identifier: "r2")
+        let first = PolicyRule.fixture(.deny, match: hostMatch("b.example"), identifier: "r1")
+        let second = PolicyRule.fixture(.deny, match: hostMatch("a.example"), identifier: "r2")
         
-        #expect(URLFilterKeywords.compile(policy([first, second])) == URLFilterKeywords.compile(policy([second, first])))
+        #expect(URLFilterKeywords.compile(testPolicy([first, second])) == URLFilterKeywords.compile(testPolicy([second, first])))
     }
     
     @Test
     func `An audit policy gives nothing, whatever its rules and default`() {
-        let compiled = URLFilterKeywords.compile(policy(
+        let compiled = URLFilterKeywords.compile(testPolicy(
             mode: .audit,
             defaultAction: .deny,
-            [.fixture(.deny, match: hosts("ads.example")), .fixture(.deny, match: PolicyMatch(transport: .tcp), identifier: "r2")]
+            [.fixture(.deny, match: hostMatch("ads.example")), .fixture(.deny, match: PolicyMatch(transport: .tcp), identifier: "r2")]
         ))
         
         #expect(compiled == URLFilterKeywords(keywords: [], skippedRuleCount: 0, defaultDenyNotExpressible: false))
     }
     
     @Test(arguments: [
-        PolicyRule.fixture(.deny, match: hosts("ads.example"), enabled: false),
-        PolicyRule.fixture(.deny, match: hosts("ads.example"), audit: true),
-        PolicyRule.fixture(.allow, match: hosts("ads.example"))
+        PolicyRule.fixture(.deny, match: hostMatch("ads.example"), enabled: false),
+        PolicyRule.fixture(.deny, match: hostMatch("ads.example"), audit: true),
+        PolicyRule.fixture(.allow, match: hostMatch("ads.example"))
     ])
     func `A disabled, audit or allow rule gives no keyword and is not counted as skipped`(_ rule: PolicyRule) {
-        let compiled = URLFilterKeywords.compile(policy([rule]))
+        let compiled = URLFilterKeywords.compile(testPolicy([rule]))
         
         #expect(compiled.keywords.isEmpty)
         #expect(compiled.skippedRuleCount == 0)
@@ -87,10 +75,10 @@ struct URLFilterKeywordsTests {
     
     @Test
     func `A deny rule without hosts is counted as skipped`() {
-        let compiled = URLFilterKeywords.compile(policy([
+        let compiled = URLFilterKeywords.compile(testPolicy([
             .fixture(.deny, match: PolicyMatch(transport: .tcp), identifier: "r1"),
             .fixture(.deny, match: PolicyMatch(destinationNetworks: ["198.51.100.0/24"]), identifier: "r2"),
-            .fixture(.deny, match: hosts("ads.example"), identifier: "r3")
+            .fixture(.deny, match: hostMatch("ads.example"), identifier: "r3")
         ]))
         
         #expect(compiled.keywords == ["ads.example"])
@@ -107,14 +95,14 @@ struct URLFilterKeywordsTests {
             destinationPorts: [PortRange(first: 53, last: 53)]
         )
         
-        #expect(URLFilterKeywords.compile(policy([.fixture(.deny, match: match)])).keywords == ["ads.example"])
+        #expect(URLFilterKeywords.compile(testPolicy([.fixture(.deny, match: match)])).keywords == ["ads.example"])
     }
     
     @Test
     func `A deny above an allow of a subdomain still blocks the whole domain`() {
-        let compiled = URLFilterKeywords.compile(policy([
-            .fixture(.deny, match: hosts("*.example.org"), identifier: "r1"),
-            .fixture(.allow, match: hosts("docs.example.org"), identifier: "r2", priority: 900)
+        let compiled = URLFilterKeywords.compile(testPolicy([
+            .fixture(.deny, match: hostMatch("*.example.org"), identifier: "r1"),
+            .fixture(.allow, match: hostMatch("docs.example.org"), identifier: "r2", priority: 900)
         ]))
         
         #expect(compiled.keywords == ["example.org"])
@@ -122,7 +110,7 @@ struct URLFilterKeywordsTests {
     
     @Test
     func `A default deny sets the flag and adds no keyword`() {
-        let compiled = URLFilterKeywords.compile(policy(defaultAction: .deny, [.fixture(.allow, match: hosts("ok.example"))]))
+        let compiled = URLFilterKeywords.compile(testPolicy(defaultAction: .deny, [.fixture(.allow, match: hostMatch("ok.example"))]))
         
         #expect(compiled.keywords.isEmpty)
         #expect(compiled.defaultDenyNotExpressible)
@@ -130,9 +118,9 @@ struct URLFilterKeywordsTests {
     
     @Test
     func `An entry that bypassed validation never becomes a keyword`() {
-        let compiled = URLFilterKeywords.compile(policy([
-            .fixture(.deny, match: hosts("ads.example", "Bad Host", "https://evil.example/path", "*.com", "")),
-            .fixture(.deny, match: hosts("not a host"), identifier: "r2")
+        let compiled = URLFilterKeywords.compile(testPolicy([
+            .fixture(.deny, match: hostMatch("ads.example", "Bad Host", "https://evil.example/path", "*.com", "")),
+            .fixture(.deny, match: hostMatch("not a host"), identifier: "r2")
         ]))
         
         #expect(compiled.keywords == ["ads.example"])
@@ -141,14 +129,7 @@ struct URLFilterKeywordsTests {
     
     @Test
     func `A policy at the rule and host limits gives the bounded keyword count`() throws {
-        let rules = (0..<PolicyLimits.maximumRuleCount).map { rule in
-            PolicyRule.fixture(
-                .deny,
-                match: PolicyMatch(destinationHosts: (0..<PolicyLimits.maximumHostsPerRule).map { "h\($0).r\(rule).example" }),
-                identifier: "r\(rule)"
-            )
-        }
-        let limit = policy(rules)
+        let limit = denying(hostCount: PolicyLimits.maximumRuleCount * PolicyLimits.maximumHostsPerRule)
         try limit.validate()
         
         let compiled = URLFilterKeywords.compile(limit)

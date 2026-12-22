@@ -130,6 +130,10 @@ jobs:
             (cd "Packages/$package" && swift test --force-resolved-versions)
           done
 
+      # Built-ins only, so no package is installed. The runner needs Node.js 22 or later.
+      - name: Test the Safari background script
+        run: node --test 'Tests/SafariExtension/*.test.mjs'
+
   linux:
     name: Portable packages (Linux)
     if: vars.CI_ENABLED == 'true'

@@ -12,7 +12,7 @@ Guidelines: 5.1.1 (data collection and consent), 5.1.2 (data use and sharing), 2
 |---|---|---|---|---|---|
 | Network flows, DNS queries, URLs | NetworkFilter, TransparentProxy, DNSProxy, URLFilter, PacketTunnel | In memory in the provider; the decision only. DNSProxy and PacketTunnel also keep the answers to allowed lookups in memory for at most 1 hour, never on disk, and clear them at stop ([ADR 0035](adr/0035-dns-answer-cache.md), [ADR 0040](adr/0040-packet-tunnel-dns-filter.md)) | No | No | Classification runs on the device. The roadmap requires that no synchronous decision depends on a remote service |
 | URLs that may match the URL filter's block list | URLFilter, through the system | Never in WardAxis code; the system sends each possible match to the PIR server encrypted with homomorphic encryption | Yes, encrypted | No | The server answers without decrypting, so neither Agnidia nor the server operator can read the URL. The server sees the device's IP address and the shared token only. This is the one exception to on-device classification: Apple's URL filter API requires it ([ADR 0038](adr/0038-url-filter.md)) |
-| Web page text that the user sends on a registered AI or policy site | SafariWebExtension | In memory in the extension | No | No | Only the sites that the user or the organization registers. The manifest requests no other host |
+| Web page text that the user sends on a registered AI or policy site | SafariWebExtension | In memory in the extension | No | No | Planned (Phase 4): only the sites that the user or the organization registers. Today the extension only gives Safari block rules: the manifest requests no host, so it reads no page and learns no URL ([ADR 0042](adr/0042-safari-blocking-rules.md) D2) |
 | Outgoing mail content | MailExtension | In memory in the extension | No | No | Checked before sending on the device |
 | Matched content (the text that a detector matched) | DLP engine (Phase 4) | Never stored and never logged | No | No | `LOGGING.md`: no log contains matched content, credentials or PII |
 | Events and decisions (category, action, time; no matched content) | Enforcement components | App Group container, bounded store (planned) | No | No | Local history for the user only |
@@ -60,7 +60,7 @@ Each bundle carries its own `PrivacyInfo.xcprivacy`. App Store validation reads 
 | DNSProxy | `Extensions/DNSProxy/PrivacyInfo.xcprivacy` | No | None | None |
 | URLFilter | `Extensions/URLFilter/PrivacyInfo.xcprivacy` | No | None | None |
 | PacketTunnel | `Extensions/PacketTunnel/PrivacyInfo.xcprivacy` | No | None | `FileTimestamp` C617.1 (the policy store's file checks) |
-| SafariWebExtension | `Extensions/SafariWebExtension/PrivacyInfo.xcprivacy` | No | None | None |
+| SafariWebExtension | `Extensions/SafariWebExtension/PrivacyInfo.xcprivacy` | No | None | `FileTimestamp` C617.1 (`BoundedFileReader`'s file checks of the policy document, [ADR 0042](adr/0042-safari-blocking-rules.md) D3) |
 | MailExtension | `Extensions/MailExtension/PrivacyInfo.xcprivacy` | No | None | None |
 | Agent | `Services/Agent/PrivacyInfo.xcprivacy` | No | None | None |
 
@@ -84,7 +84,7 @@ Gates:
 
 ## Consent copy
 
-Each protection shows its consent screen before the first system prompt (system extension approval, VPN or filter configuration, Safari or Mail enable, login item). The user can decline and still use the rest of the app. Consent can be withdrawn in Settings, which turns the component off and removes it ([ADR 0041](adr/0041-consent-activation.md) D5). The copy names what the component inspects and states what it never sends. This table stays the source. The shipped screens (content filter, DNS proxy, URL filter, packet tunnel) carry it in `Localizable.xcstrings` under `consent.*` (`L.Consent`). A change to a shipped text raises the component's `copyRevision`, which asks the user again. The other rows move there when their screen ships.
+Each protection shows its consent screen before the first system prompt (system extension approval, VPN or filter configuration, Mail enable, login item). The user can decline and still use the rest of the app. Consent can be withdrawn in Settings, which turns the component off and removes it ([ADR 0041](adr/0041-consent-activation.md) D5). The copy names what the component inspects and states what it never sends. This table stays the source. The shipped screens (content filter, DNS proxy, URL filter, packet tunnel) carry it in `Localizable.xcstrings` under `consent.*` (`L.Consent`). A change to a shipped text raises the component's `copyRevision`, which asks the user again. The other rows move there when their screen ships. The Safari row is for the planned prompt check. The block rules that the extension gives Safari today read no page and have no screen: the user turns the extension on in Safari ([ADR 0042](adr/0042-safari-blocking-rules.md)).
 
 ### Common footer
 

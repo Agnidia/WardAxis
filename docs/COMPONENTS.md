@@ -26,7 +26,7 @@ Terms:
 | TransparentProxy | System extension, `app-proxy` | macOS | Root | Shell: refuses to start |
 | URLFilter | ExtensionKit | macOS, iOS | System | Works: returns a Bloom prefilter compiled from the policy; the system asks the PIR server about each possible match ([ADR 0038](adr/0038-url-filter.md)) |
 | PacketTunnel | App extension | iOS, tvOS | System | DNS-only packet tunnel: decides each query against the policy ([ADR 0040](adr/0040-packet-tunnel-dns-filter.md)) |
-| SafariWebExtension | App extension | macOS, iOS | Safari | Shell: cancels every native message |
+| SafariWebExtension | App extension | macOS, iOS | Safari | Built, not yet checked in Safari: gives Safari block rules compiled from the policy when its background script starts ([ADR 0042](adr/0042-safari-blocking-rules.md)) |
 | MailExtension | App extension (MailKit) | macOS | Mail | Shell: declares no capability |
 | Agent | Login item | macOS | User | Shell: exits at once. Nothing registers it |
 
@@ -35,7 +35,7 @@ Packages that the extensions share with the app:
 | Package | Used by | Provides |
 |---|---|---|
 | `WardAxisCore` | All | Schemas, `SchemaCodec`, `BoundedJSON`, field rules |
-| `WardAxisPolicy` | App, NetworkFilter, DNSProxy | Policy model, matching, snapshots, `ProviderPolicyDocument`, `ProviderPolicyLoader` |
+| `WardAxisPolicy` | App, NetworkFilter, DNSProxy, URLFilter, PacketTunnel, SafariWebExtension | Policy model, matching, snapshots, `ProviderPolicyDocument`, `ProviderPolicyLoader` |
 | `WardAxisFilter` | App, NetworkFilter, DNSProxy | `FilterLifecycle`, `AuditTokenIdentityResolver`, the XPC diagnostics channel |
 | `WardAxisDNS` | DNSProxy, PacketTunnel | DNS parsing, limits, TCP framing, exchange check, NXDOMAIN answer |
 | `WardAxisDNSPolicy` | DNSProxy | `DNSQueryDecider`, `DNSPolicyLifecycle` |
@@ -289,14 +289,17 @@ The recorder has its own lock, not the decision lock. A diagnostics read never d
 
 The Network Filter → Diagnostics screen reads three sources concurrently: the install state, the filter configuration and the provider record. A failed source shows **Unavailable** in its own rows only. Nothing is cached between reads.
 
-### 2.5 Shells
+### 2.5 SafariWebExtension (Safari block rules)
+
+Manifest V3 with `declarativeNetRequest` and `nativeMessaging`, no host permission and no content script. The handler answers one exact request with block rules and cancels every other message ([ADR 0042](adr/0042-safari-blocking-rules.md)).
+
+### 2.6 Shells
 
 Every shell refuses to work: without a policy, a provider would decide on no basis ([ADR 0005](adr/0005-extension-shells.md) D2).
 
 | Shell | Behavior |
 |---|---|
 | TransparentProxy | `startProxy` completes with `featureUnsupported`. The system routes no flow to it. The app does not activate it |
-| SafariWebExtension | Manifest V3 with empty `permissions` and `host_permissions`. The handler cancels every native message without reading it |
 | MailExtension | Declares no `MEExtensionCapabilities`, returns no handler |
 | Agent | `exit(EXIT_SUCCESS)` at once. `SMAppService` does not register it |
 

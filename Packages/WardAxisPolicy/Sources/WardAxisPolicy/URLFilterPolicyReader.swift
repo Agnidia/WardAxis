@@ -23,6 +23,32 @@ public enum URLFilterPolicyLocation {
             .appendingPathComponent(directoryName, isDirectory: true)
             .appendingPathComponent(fileName, isDirectory: false)
     }
+    
+    /// The App Group that `bundle` names under ``appGroupInfoKey``, or `nil` when it names none or the
+    /// build left the setting unexpanded.
+    public static func appGroupIdentifier(in bundle: Bundle) -> String? {
+        appGroupIdentifier(fromInfoValue: bundle.object(forInfoDictionaryKey: appGroupInfoKey))
+    }
+    
+    static func appGroupIdentifier(fromInfoValue value: Any?) -> String? {
+        guard let identifier = value as? String,
+              !identifier.isEmpty,
+              !identifier.isUnexpandedBuildSetting
+        else {
+            return nil
+        }
+        return identifier
+    }
+
+#if canImport(Darwin)
+    /// `nil` when `bundle` names no group, and on iOS when the entitlement does not grant it. macOS
+    /// returns a URL for a group that is not granted, and a read or write there then fails.
+    public static func appGroupContainer(in bundle: Bundle) -> URL? {
+        appGroupIdentifier(in: bundle).flatMap {
+            FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0)
+        }
+    }
+#endif
 }
 
 /// Reads the policy document the URL filter extension runs on and decides what the system gets
@@ -42,6 +68,8 @@ public enum URLFilterPolicyLocation {
 public enum URLFilterPolicyReader {
     /// Holds schema paths and fixed names only, so it is safe to log with `privacy: .public`.
     public enum Refusal: Error, Sendable, Equatable {
+        /// The bundle names no App Group, or the system grants it no container.
+        case noContainer
         /// Not a regular file, a link, not readable, or removed during the read.
         case unreadable
         /// Over ``SchemaLimits/maximumDocumentSize``, by its attributes or by the bytes read.
@@ -68,6 +96,7 @@ public enum URLFilterPolicyReader {
         
         public var logDescription: String {
             switch self {
+            case .noContainer: "no App Group container"
             case .unreadable: "policy file unreadable"
             case .tooLarge: "policy file too large"
             case .invalid(let error): "policy refused: \(Self.describe(error))"
@@ -138,7 +167,18 @@ public enum URLFilterPolicyReader {
         /// ever accepted.
         public let reason: Refusal?
     }
-    
+
+#if canImport(Darwin)
+    /// The document in the App Group `bundle` names. A bundle that names none is a refusal, not an
+    /// absent file, so a caller never takes a wrong build for "no policy".
+    public static func readAppGroup(of bundle: Bundle) -> Outcome {
+        guard let container = URLFilterPolicyLocation.appGroupContainer(in: bundle) else {
+            return .refused(.noContainer)
+        }
+        return read(at: URLFilterPolicyLocation.fileURL(inContainer: container))
+    }
+#endif
+
     /// Never throws and never returns the bytes it read.
     public static func read(at url: URL) -> Outcome {
         let maximum = SchemaLimits.maximumDocumentSize

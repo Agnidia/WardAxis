@@ -11,35 +11,6 @@ import WardAxisCore
 import WardAxisPolicyTestSupport
 @testable import WardAxisPolicy
 
-/// A private directory per test, removed with the value.
-private struct Workspace {
-    private let temporary: TemporaryDirectory
-    var directory: URL { temporary.url }
-    
-    init() throws {
-        temporary = try TemporaryDirectory(prefix: "url-filter-reader")
-    }
-    
-    @discardableResult
-    func write(_ data: Data, as name: String = "policy.json") throws -> URL {
-        let url = directory.appendingPathComponent(name)
-        try data.write(to: url)
-        return url
-    }
-    
-    var missing: URL {
-        directory.appendingPathComponent("absent.json")
-    }
-}
-
-private let denyAds = SecurityPolicy(
-    identifier: "url-filter-test",
-    revision: 2,
-    mode: .enforce,
-    defaultAction: .allow,
-    rules: [.fixture(.deny, match: PolicyMatch(destinationHosts: ["ads.example", "*.tracker.example"]))]
-)
-
 private func isInvalid(_ outcome: URLFilterPolicyReader.Outcome) -> Bool {
     if case .refused(.invalid) = outcome {
         true
@@ -59,6 +30,28 @@ struct URLFilterPolicyReaderTests {
         #expect(URLFilterPolicyLocation.fileURL(inContainer: container).path == "/containers/group/URLFilter/policy.json")
     }
     
+    @Test
+    func `The App Group identifier is the Info.plist value`() {
+        #expect(URLFilterPolicyLocation.appGroupIdentifier(fromInfoValue: "group.com.example.host") == "group.com.example.host")
+    }
+    
+    @Test
+    func `No value, an empty, an unexpanded and a non-string one name no App Group`() {
+        let unusable: [Any?] = [nil, "", "$(APP_GROUP_ID)", 7, ["group.com.example.host"]]
+        
+        for value in unusable {
+            #expect(URLFilterPolicyLocation.appGroupIdentifier(fromInfoValue: value) == nil, "\(String(describing: value))")
+        }
+    }
+
+#if canImport(Darwin)
+    @Test
+    func `A bundle with no App Group is refused, not read as an absent file`() {
+        // The test runner's bundle names no App Group.
+        #expect(URLFilterPolicyReader.readAppGroup(of: .main) == .refused(.noContainer))
+    }
+#endif
+
     // MARK: - Reading
     
     @Test
@@ -431,14 +424,7 @@ struct URLFilterPolicyReaderTests {
     }
     
     private var tooManyKeywords: SecurityPolicy {
-        let rules = (0...PolicyLimits.maximumRuleCount).map { rule in
-            PolicyRule.fixture(
-                .deny,
-                match: PolicyMatch(destinationHosts: (0..<PolicyLimits.maximumHostsPerRule).map { "h\($0).r\(rule).example" }),
-                identifier: "r\(rule)"
-            )
-        }
-        return SecurityPolicy(identifier: "too-big", revision: 9, mode: .enforce, defaultAction: .allow, rules: rules)
+        testPolicy(revision: 9, denying(hostCount: URLFilterPrefilter.maximumKeywordCount + 1).rules)
     }
     
     @Test

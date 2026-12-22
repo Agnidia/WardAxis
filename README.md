@@ -15,7 +15,7 @@ Plan: [roadmap](roadmap/README.md). How the components work alone and together: 
 | TransparentProxy | macOS (system extension) | Shell: refuses to start | TLS lab proxy (Phase 2) |
 | URLFilter | macOS, iOS | Shell: refuses to start | Policy domains as a URL filter, without supervision on iOS |
 | PacketTunnel | iOS, tvOS | DNS-only tunnel; blocks denied lookups | DNS filter on iOS and tvOS |
-| SafariWebExtension | macOS, iOS | Shell: no permissions, cancels every native message | Content blocking, then prompt DLP |
+| SafariWebExtension | macOS, iOS | Blocks the policy's domains in Safari with rules compiled from the policy; no host permission ([ADR 0042](docs/adr/0042-safari-blocking-rules.md)); not yet checked in Safari | Live rule updates, then prompt DLP |
 | MailExtension | macOS | Shell: no capabilities | Compose DLP |
 | Agent | macOS (login item) | Shell: exits at launch | Sandboxed agent, XPC, policy distribution |
 | Linux and Windows agents | Linux, Windows | Placeholders in `Agents/`: link the shared packages and exit with a failure ([ADR 0034](docs/adr/0034-cross-platform-readiness.md)) | Native agents after v1.0.0 ([roadmap phase 7](roadmap/07-linux-windows.md)) |
@@ -67,7 +67,8 @@ Status on 2026-12-06, from the GitHub milestones. "In progress" is work on a bra
 | Packet tunnel (iOS, tvOS) | NET-025 DNS filter | Built |
 | App | NET-026 consent and activation flow | Built |
 | App | Network UI screens | Planned |
-| Safari | NET-027 rule compilation · NET-028 rule updates · NET-029 rule-count limits | Planned |
+| Safari | NET-027 rule compilation | Built, device check open |
+| Safari | NET-028 rule updates · NET-029 rule-count limits | Planned |
 | Testing | Network integration test matrix | Planned |
 | Portability | Shared packages portable to Linux and Windows, agent placeholders, Linux and Windows CI jobs | Done |
 
@@ -81,7 +82,8 @@ Status on 2026-12-06, from the GitHub milestones. "In progress" is work on a bra
 | DNSProxy | Bounded pass-through, domain policy with NXDOMAIN | Cache, resolver configuration, answer checks for CNAME chains |
 | Policy engine | Every NET-007 to NET-015 task | Public-suffix wildcard check; signed policies (Phase 5) |
 | Management server | Configuration feed with mutual TLS, health check, OpenAPI contract | Management API v1, enrollment, signed policies, dashboard |
-| TransparentProxy, Safari, Mail, Agent | Fail-closed shells with entitlements and privacy manifests | Phases 1 to 5 |
+| SafariWebExtension | Block rules from the policy, loaded when the extension starts | Live updates, overflow report, prompt DLP |
+| TransparentProxy, Mail, Agent | Fail-closed shells with entitlements and privacy manifests | Phases 1 to 5 |
 | Linux and Windows agents | Fail-closed placeholders; shared packages tested on Linux | Native agents after v1.0.0 |
 | Security documentation | Threat model, 34 ADRs, privacy, recovery, test devices | STRIDE model and security tests (Phase 6) |
 

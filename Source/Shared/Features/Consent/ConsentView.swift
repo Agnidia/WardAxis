@@ -25,7 +25,7 @@ struct ConsentView: View {
             .accessibilityIdentifier(AccessibilityID.Screen.consent)
             .logAppearance("ConsentView")
     }
-    
+
 #if os(tvOS)
     /// The Siri Remote moves only between focusable items, and a focused bare text shows no highlight. List
     /// rows do, so each paragraph is a row the user can see focused and step through, down to the buttons.
@@ -122,7 +122,7 @@ struct ConsentView: View {
         }
     }
 #endif
-    
+
     private var notNowButton: some View {
         Button(L.Consent.notNow) {
             gate.decline()

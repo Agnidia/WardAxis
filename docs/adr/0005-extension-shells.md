@@ -10,6 +10,8 @@ Amended on 2026-12-06 (NET-016, #29): the DNSProxy shell is replaced by a pass-t
 
 Amended on 2026-12-10 (NET-025, #37): the PacketTunnel shell is replaced by a DNS-only packet tunnel on iOS and tvOS and no longer refuses `startTunnel`. See [ADR 0040](0040-packet-tunnel-dns-filter.md) and [D2](#d2-shells-fail-closed-t1).
 
+Amended on 2026-12-22 (NET-027, #39): the Safari Web Extension shell is replaced by policy block rules. Its manifest requests two permissions, and its handler answers one request. See [ADR 0042](0042-safari-blocking-rules.md) and [D2](#d2-shells-fail-closed-t1).
+
 ## Context
 
 PRE-005 adds the eight embedded components of [ADR 0002](0002-app-store-signing-identifiers.md) D1 as empty targets. They carry no product logic yet, but they get signed, embedded and shipped in every build. Their identifiers, groups and NE entitlements are fixed in ADR 0002 and [ADR 0004](0004-network-extension-entitlements.md). This ADR fixes the rest: how each one is packaged, what an empty shell may do, and how the Lab build leaves them out.
@@ -51,10 +53,10 @@ A shell can start only by an explicit system action: the user approves a system 
 |---|---|
 | NE providers | `startFilter`, `startProxy` and `startTunnel` complete with an error. The system routes no flow, query or packet to them. NetworkFilter is no longer a shell: it starts on a validated policy or the audit baseline ([ADR 0027](0027-content-filter-provider.md) D2). DNSProxy is no longer a shell: it starts as a pass-through that drops every message it cannot parse ([ADR 0032](0032-dns-proxy-lifecycle.md) D5) |
 | URL filter | `start()` throws; `fetchPrefilter` returns `nil` |
-| Safari handler | Cancels every native message without reading it |
+| Safari handler | Cancels every native message without reading it. No longer a shell: it answers one exact request with the block rules of the policy and cancels the rest ([ADR 0042](0042-safari-blocking-rules.md) D3) |
 | Mail extension | Declares no `MEExtensionCapabilities`; returns no handler |
 | Agent | Exits at launch. Nothing registers it with `SMAppService` |
-| Safari manifest | Manifest V3 with empty `permissions` and `host_permissions` |
+| Safari manifest | Manifest V3 with empty `permissions` and `host_permissions`. Now `declarativeNetRequest` and `nativeMessaging`, still with no host permission ([ADR 0042](0042-safari-blocking-rules.md) D2) |
 
 A DEBUG build can activate the NetworkFilter shell to test approval on a test Mac. It saves no filter configuration, so the shell still receives no flow ([ADR 0006](0006-debug-system-extension-activation.md)).
 
