@@ -60,6 +60,7 @@ The Xcode scheme does not run the package suites. Run each one:
 (cd Packages/WardAxisManagement && swift test)
 (cd Packages/WardAxisManagementAPI && swift test)
 (cd Server && swift test)
+node --test 'Tests/SafariExtension/*.test.mjs'   # Safari background script
 ```
 
 | Package | Suites |

@@ -7,7 +7,7 @@
 
 import Foundation
 
-extension String {
+public extension String {
     /// `true` when an Info.plist value still holds a `$(…)` reference. The build fills these from an
     /// xcconfig; a value left unexpanded names a missing setting, and a caller refuses it rather than
     /// use the literal text as an address, a token or a group.

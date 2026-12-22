@@ -150,7 +150,7 @@ struct DNSStreamFramerTests {
     }
     
     @Test
-    func `After the first error every later chunk throws streamFailed`() throws {
+    func `After the first error every later chunk throws streamFailed`() {
         var framer = DNSStreamFramer()
         #expect(throws: DNSFramingError.zeroLength) {
             try framer.push([0x00, 0x00])

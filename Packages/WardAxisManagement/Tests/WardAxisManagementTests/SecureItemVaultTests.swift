@@ -31,7 +31,7 @@ struct SecureItemVaultTests {
     }
     
     @Test
-    func `A failed erase leaves the marker set, and a later try does not set it again`() async throws {
+    func `A failed erase leaves the marker set, and a later try does not set it again`() async {
         let store = InMemorySecureItemStore<TestSecret>(value: TestSecret.credential("stored"), deleteError: Self.deleteFailure)
         let marker = MockErasePendingMarker()
         let vault = SecureItemVault<TestSecret>(store: store, marker: marker)
@@ -122,7 +122,7 @@ struct SecureItemVaultTests {
     }
     
     @Test
-    func `A failed resume rethrows and keeps the marker set`() async throws {
+    func `A failed resume rethrows and keeps the marker set`() async {
         let store = InMemorySecureItemStore<TestSecret>(value: TestSecret.credential("ended"), deleteError: Self.deleteFailure)
         let marker = MockErasePendingMarker(isSet: true)
         let vault = SecureItemVault<TestSecret>(store: store, marker: marker)

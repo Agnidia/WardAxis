@@ -7,6 +7,8 @@
 
 import Foundation
 import Testing
+import WardAxisPolicy
+@testable import WardAxis
 
 /// Checks the code the host app carries in its embed folders (ADR 0005). Every bundle
 /// there runs with the app's trust: an extra one is unreviewed code, and a missing
@@ -127,11 +129,59 @@ struct EmbeddedBundlesTests {
         try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: empty) }
         
-        #expect(throws: PrivacyManifestError.missing) {
+        #expect(throws: ResourceError.missing) {
             try Self.privacyManifest(in: empty)
         }
     }
+
+#if os(macOS) || os(iOS)
+    @Test
+    func `The Safari extension can block requests and ask the app for rules, and nothing else`() throws {
+        let bundle = try Self.safariExtension()
+        
+        let manifest = try JSONDecoder().decode(WebExtensionManifest.self, from: Self.resource("manifest.json", in: bundle.url))
+        
+        #expect(manifest.permissions.sorted() == ["declarativeNetRequest", "nativeMessaging"])
+        #expect(manifest.hostPermissions?.isEmpty ?? true)
+        #expect(manifest.optionalPermissions == nil)
+        #expect(manifest.optionalHostPermissions == nil)
+        #expect(manifest.contentScripts == nil)
+        #expect(manifest.webAccessibleResources == nil)
+        #expect(manifest.externallyConnectable == nil)
+        #expect(manifest.background.scripts == ["background.js"])
+        for script in manifest.background.scripts {
+            #expect(try !Self.resource(script, in: bundle.url).isEmpty, "\(script)")
+        }
+    }
     
+    @Test
+    func `The Safari extension reads the policy from the App Group of the app`() throws {
+        let bundle = try Self.safariExtension()
+        
+        let group = try #require(bundle.info[URLFilterPolicyLocation.appGroupInfoKey] as? String)
+        
+        #expect(!group.isEmpty)
+        #expect(!group.isUnexpandedBuildSetting)
+        #expect(group == URLFilterPolicyLocation.appGroupIdentifier(in: .main))
+    }
+    
+    @Test
+    func `A manifest key that opens the extension to pages is seen whatever its value`() throws {
+        let declaring = Data("""
+        {"permissions": [], "background": {"scripts": []}, "optional_permissions": [], "optional_host_permissions": [],
+         "content_scripts": [{}], "web_accessible_resources": [], "externally_connectable": {}}
+        """.utf8)
+        
+        let manifest = try JSONDecoder().decode(WebExtensionManifest.self, from: declaring)
+        
+        #expect(manifest.optionalPermissions != nil)
+        #expect(manifest.optionalHostPermissions != nil)
+        #expect(manifest.contentScripts != nil)
+        #expect(manifest.webAccessibleResources != nil)
+        #expect(manifest.externallyConnectable != nil)
+    }
+#endif
+
     @Test
     func `A privacy manifest without its required keys fails to decode`() {
         let incomplete = Data("""
@@ -179,31 +229,74 @@ struct EmbeddedBundlesTests {
             case accessedAPITypes = "NSPrivacyAccessedAPITypes"
         }
     }
-    
-    enum PrivacyManifestError: Error, Equatable {
-        case missing
-        case oversize
+
+#if os(macOS) || os(iOS)
+    /// The `manifest.json` keys that decide what the extension may reach (ADR 0042 D2).
+    struct WebExtensionManifest: Decodable {
+        /// Present, whatever its value holds.
+        struct Declared: Decodable {
+            init(from _: any Decoder) {}
+        }
+        
+        struct Background: Decodable {
+            let scripts: [String]
+        }
+        
+        let permissions: [String]
+        let hostPermissions: [String]?
+        let background: Background
+        let optionalPermissions: Declared?
+        let optionalHostPermissions: Declared?
+        let contentScripts: Declared?
+        let webAccessibleResources: Declared?
+        let externallyConnectable: Declared?
+        
+        enum CodingKeys: String, CodingKey {
+            case permissions
+            case hostPermissions = "host_permissions"
+            case background
+            case optionalPermissions = "optional_permissions"
+            case optionalHostPermissions = "optional_host_permissions"
+            case contentScripts = "content_scripts"
+            case webAccessibleResources = "web_accessible_resources"
+            case externallyConnectable = "externally_connectable"
+        }
     }
     
-    /// A real manifest is a few hundred bytes; the bound keeps the decoder off an
-    /// unbounded input.
-    static let privacyManifestMaxBytes = 64 * 1024
+    private static func safariExtension() throws -> Embedded {
+        let root = try #require(Bundle.main.bundleIdentifier)
+        let found = try embedded().first { $0.bundleID == root + ".safari" }
+        return try #require(found)
+    }
+#endif
+
+    enum ResourceError: Error, Equatable {
+        case missing
+        case oversize
+        case unreadable
+    }
     
-    private static func privacyManifest(in bundleURL: URL) throws -> PrivacyManifest {
+    /// Real resources are a few kilobytes; the bound keeps the decoders off an
+    /// unbounded input.
+    static let resourceMaxBytes = 64 * 1024
+    
+    private static func resource(_ name: String, in bundleURL: URL) throws -> Data {
 #if os(macOS)
         let resources = bundleURL.appending(path: "Contents/Resources", directoryHint: .isDirectory)
 #else
         let resources = bundleURL
 #endif
-        let url = resources.appending(path: "PrivacyInfo.xcprivacy", directoryHint: .notDirectory)
-        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
-            throw PrivacyManifestError.missing
+        let url = resources.appending(path: name, directoryHint: .notDirectory)
+        switch BoundedFileReader.read(at: url, maximum: resourceMaxBytes) {
+        case .data(let data): return data
+        case .absent: throw ResourceError.missing
+        case .tooLarge: throw ResourceError.oversize
+        case .unreadable, .transient: throw ResourceError.unreadable
         }
-        let data = try Data(contentsOf: url)
-        guard data.count <= privacyManifestMaxBytes else {
-            throw PrivacyManifestError.oversize
-        }
-        return try PropertyListDecoder().decode(PrivacyManifest.self, from: data)
+    }
+    
+    private static func privacyManifest(in bundleURL: URL) throws -> PrivacyManifest {
+        try PropertyListDecoder().decode(PrivacyManifest.self, from: resource("PrivacyInfo.xcprivacy", in: bundleURL))
     }
     
     private static func embeddedURLs() throws -> [URL] {

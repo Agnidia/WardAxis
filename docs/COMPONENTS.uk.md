@@ -26,7 +26,7 @@
 | TransparentProxy | Системне розширення, `app-proxy` | macOS | Root | Оболонка: відмовляє на старті |
 | URLFilter | ExtensionKit | macOS, iOS | Система | Працює: повертає префільтр Блума, скомпільований з політики; про кожен можливий збіг система запитує сервер PIR ([ADR 0038](adr/0038-url-filter.md)) |
 | PacketTunnel | App extension | iOS, tvOS | Система | Оболонка: відмовляє на старті |
-| SafariWebExtension | App extension | macOS, iOS | Safari | Оболонка: скасовує кожне native-повідомлення |
+| SafariWebExtension | App extension | macOS, iOS | Safari | Побудовано, ще не перевірено в Safari: передає Safari правила блокування, скомпільовані з політики, під час запуску фонового скрипта ([ADR 0042](adr/0042-safari-blocking-rules.md)) |
 | MailExtension | App extension (MailKit) | macOS | Mail | Оболонка: не оголошує можливостей |
 | Agent | Login item | macOS | Користувач | Оболонка: одразу завершується. Ніщо його не реєструє |
 
@@ -35,7 +35,7 @@
 | Пакет | Хто використовує | Що дає |
 |---|---|---|
 | `WardAxisCore` | Усі | Схеми, `SchemaCodec`, `BoundedJSON`, правила полів |
-| `WardAxisPolicy` | Застосунок, NetworkFilter, DNSProxy | Модель політики, зіставлення, знімки, `ProviderPolicyDocument`, `ProviderPolicyLoader` |
+| `WardAxisPolicy` | Застосунок, NetworkFilter, DNSProxy, URLFilter, PacketTunnel, SafariWebExtension | Модель політики, зіставлення, знімки, `ProviderPolicyDocument`, `ProviderPolicyLoader` |
 | `WardAxisFilter` | Застосунок, NetworkFilter, DNSProxy | `FilterLifecycle`, `AuditTokenIdentityResolver`, канал діагностики XPC |
 | `WardAxisDNS` | DNSProxy (далі й PacketTunnel на tvOS) | Розбір DNS, обмеження, кадрування TCP, перевірка обміну, відповідь NXDOMAIN |
 | `WardAxisDNSPolicy` | DNSProxy | `DNSQueryDecider`, `DNSPolicyLifecycle` |
@@ -289,7 +289,11 @@ flowchart TD
 
 Екран Network Filter → Diagnostics читає три джерела паралельно: стан встановлення, конфігурацію фільтра і запис провайдера. Збій одного джерела показує **Unavailable** тільки в його рядках. Нічого не кешується між читаннями.
 
-### 2.5 Оболонки
+### 2.5 SafariWebExtension (правила блокування Safari)
+
+Маніфест V3 з `declarativeNetRequest` і `nativeMessaging`, без дозволів на хости та без content script. Обробник відповідає правилами блокування на один точний запит і скасовує всі інші повідомлення ([ADR 0042](adr/0042-safari-blocking-rules.md)).
+
+### 2.6 Оболонки
 
 Кожна оболонка відмовляє працювати, бо без політики провайдер вирішував би без підстав ([ADR 0005](adr/0005-extension-shells.md) D2).
 
@@ -297,7 +301,6 @@ flowchart TD
 |---|---|
 | TransparentProxy | `startProxy` завершується помилкою `featureUnsupported`. Система не направляє в нього жодного потоку. Застосунок його не активує |
 | PacketTunnel | `startTunnel` завершується помилкою. Конфігурації VPN немає |
-| SafariWebExtension | Маніфест V3 з порожніми `permissions` і `host_permissions`. Обробник скасовує кожне native-повідомлення, не читаючи його |
 | MailExtension | Не оголошує `MEExtensionCapabilities`, обробників не повертає |
 | Agent | `exit(EXIT_SUCCESS)` одразу. `SMAppService` його не реєструє |
 

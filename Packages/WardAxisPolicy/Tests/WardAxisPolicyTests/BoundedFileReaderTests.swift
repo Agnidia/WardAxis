@@ -7,55 +7,38 @@
 
 import Foundation
 import Testing
-import WardAxisPolicyTestSupport
 @testable import WardAxisPolicy
-
-/// A private directory per test, removed with the value.
-private struct Directory {
-    private let temporary: TemporaryDirectory
-    var url: URL { temporary.url }
-    
-    init() throws {
-        temporary = try TemporaryDirectory(prefix: "bounded-reader")
-    }
-    
-    func file(_ name: String, _ data: Data) throws -> URL {
-        let file = url.appendingPathComponent(name)
-        try data.write(to: file)
-        return file
-    }
-}
 
 /// TB2: the path sits where another process can swap it for a link, a FIFO or a growing file.
 @Suite("Bounded file reader")
 struct BoundedFileReaderTests {
     @Test
     func `A regular file is read whole`() throws {
-        let directory = try Directory()
-        let file = try directory.file("a", Data("hello".utf8))
+        let workspace = try Workspace()
+        let file = try workspace.write(Data("hello".utf8), as: "a")
         
         #expect(BoundedFileReader.read(at: file, maximum: 16) == .data(Data("hello".utf8)))
     }
     
     @Test
     func `A file of exactly the bound is read, and an empty one gives empty data`() throws {
-        let directory = try Directory()
+        let workspace = try Workspace()
         
-        #expect(try BoundedFileReader.read(at: directory.file("a", Data(repeating: 1, count: 16)), maximum: 16) == .data(Data(repeating: 1, count: 16)))
-        #expect(try BoundedFileReader.read(at: directory.file("b", Data()), maximum: 16) == .data(Data()))
+        #expect(try BoundedFileReader.read(at: workspace.write(Data(repeating: 1, count: 16), as: "a"), maximum: 16) == .data(Data(repeating: 1, count: 16)))
+        #expect(try BoundedFileReader.read(at: workspace.write(Data(), as: "b"), maximum: 16) == .data(Data()))
     }
     
     @Test
     func `A file one byte over the bound is too large, by its size`() throws {
-        let directory = try Directory()
+        let workspace = try Workspace()
         
-        #expect(try BoundedFileReader.read(at: directory.file("a", Data(repeating: 1, count: 17)), maximum: 16) == .tooLarge)
+        #expect(try BoundedFileReader.read(at: workspace.write(Data(repeating: 1, count: 17), as: "a"), maximum: 16) == .tooLarge)
     }
     
     @Test
     func `A file that grew after the size check is too large by the bytes read, and is never read whole`() throws {
-        let directory = try Directory()
-        let file = try directory.file("a", Data(repeating: 1, count: 4))
+        let workspace = try Workspace()
+        let file = try workspace.write(Data(repeating: 1, count: 4), as: "a")
         
         let result = BoundedFileReader.read(at: file, maximum: 16, afterStat: {
             let handle = try? FileHandle(forWritingTo: file)
@@ -69,29 +52,29 @@ struct BoundedFileReaderTests {
     
     @Test
     func `A missing file is absent`() throws {
-        let directory = try Directory()
+        let workspace = try Workspace()
         
-        #expect(BoundedFileReader.read(at: directory.url.appendingPathComponent("none"), maximum: 16) == .absent)
+        #expect(BoundedFileReader.read(at: workspace.directory.appendingPathComponent("none"), maximum: 16) == .absent)
     }
     
     @Test
     func `A directory, a link and a dangling link are unreadable`() throws {
-        let directory = try Directory()
-        let target = try directory.file("target", Data("x".utf8))
-        let link = directory.url.appendingPathComponent("link")
+        let workspace = try Workspace()
+        let target = try workspace.write(Data("x".utf8), as: "target")
+        let link = workspace.directory.appendingPathComponent("link")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
-        let dangling = directory.url.appendingPathComponent("dangling")
-        try FileManager.default.createSymbolicLink(at: dangling, withDestinationURL: directory.url.appendingPathComponent("none"))
+        let dangling = workspace.directory.appendingPathComponent("dangling")
+        try FileManager.default.createSymbolicLink(at: dangling, withDestinationURL: workspace.directory.appendingPathComponent("none"))
         
-        #expect(BoundedFileReader.read(at: directory.url, maximum: 16) == .unreadable)
+        #expect(BoundedFileReader.read(at: workspace.directory, maximum: 16) == .unreadable)
         #expect(BoundedFileReader.read(at: link, maximum: 16) == .unreadable)
         #expect(BoundedFileReader.read(at: dangling, maximum: 16) == .unreadable)
     }
     
     @Test
     func `A path below a file is unreadable, not absent`() throws {
-        let directory = try Directory()
-        let file = try directory.file("a", Data("x".utf8))
+        let workspace = try Workspace()
+        let file = try workspace.write(Data("x".utf8), as: "a")
         
         #expect(BoundedFileReader.read(at: file.appendingPathComponent("b"), maximum: 16) == .unreadable)
     }
@@ -99,8 +82,8 @@ struct BoundedFileReaderTests {
 #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
     @Test
     func `A FIFO is unreadable and the read does not wait for a writer`() throws {
-        let directory = try Directory()
-        let fifo = directory.url.appendingPathComponent("fifo")
+        let workspace = try Workspace()
+        let fifo = workspace.directory.appendingPathComponent("fifo")
         #expect(mkfifo(fifo.path, 0o600) == 0)
         
         #expect(BoundedFileReader.read(at: fifo, maximum: 16) == .unreadable)
@@ -110,8 +93,8 @@ struct BoundedFileReaderTests {
 #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
     @Test(.enabled(if: getuid() != 0))
     func `A file the system refuses to open is transient, not unreadable`() throws {
-        let directory = try Directory()
-        let file = try directory.file("a", Data("x".utf8))
+        let workspace = try Workspace()
+        let file = try workspace.write(Data("x".utf8), as: "a")
         #expect(chmod(file.path, 0) == 0)
         defer { _ = chmod(file.path, 0o600) }
         
@@ -121,8 +104,8 @@ struct BoundedFileReaderTests {
 
     @Test
     func `A negative bound reads nothing`() throws {
-        let directory = try Directory()
+        let workspace = try Workspace()
         
-        #expect(try BoundedFileReader.read(at: directory.file("a", Data("x".utf8)), maximum: -1) == .unreadable)
+        #expect(try BoundedFileReader.read(at: workspace.write(Data("x".utf8), as: "a"), maximum: -1) == .unreadable)
     }
 }

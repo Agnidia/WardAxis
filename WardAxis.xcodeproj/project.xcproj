@@ -505,6 +505,18 @@
         "frameworks",
         "resources",
       ],
+      "package-product-members": [
+        {
+          "product-name": "WardAxisCore",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "WardAxisPolicy",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "WardAxisTelemetry",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+      ],
       "build-settings": {
         "CODE_SIGN_IDENTITY[config=Lab]": "Apple Development",
         "CODE_SIGN_STYLE[config=Lab]": "Automatic",

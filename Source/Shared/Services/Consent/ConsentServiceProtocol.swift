@@ -10,7 +10,8 @@ import Foundation
 /// A protection that the app can turn on, each with its own consent (ADR 0013 D4, ADR 0041 D1).
 ///
 /// A component joins this list only when the app can activate it: the Agent login item, the
-/// transparent proxy, Safari and Mail stay fail-closed shells until their consent ships (ADR 0005 D2).
+/// transparent proxy and Mail stay fail-closed shells until their consent ships (ADR 0005 D2). The
+/// Safari extension joins before it reads page text; its block rules read none (ADR 0042).
 /// `CodingKeyRepresentable` makes the records a keyed JSON object, not an array of alternating keys and values.
 enum ConsentComponent: String, Codable, CodingKeyRepresentable, CaseIterable, Sendable {
     case networkFilter

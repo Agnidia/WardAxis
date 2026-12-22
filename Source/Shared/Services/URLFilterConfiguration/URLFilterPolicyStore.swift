@@ -75,13 +75,11 @@ struct URLFilterPolicyStore: URLFilterPolicyStoreProtocol {
     /// first write, not here: building the app container reaches no group directory. A missing or
     /// unreachable group fails closed.
     static func appGroup(in bundle: Bundle) -> URLFilterPolicyStore {
-        guard let identifier = bundle.object(forInfoDictionaryKey: appGroupInfoKey) as? String,
-              !identifier.isEmpty, !identifier.isUnexpandedBuildSetting
-        else {
+        guard URLFilterPolicyLocation.appGroupIdentifier(in: bundle) != nil else {
             return URLFilterPolicyStore(containerURL: nil)
         }
         return URLFilterPolicyStore {
-            FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier)
+            URLFilterPolicyLocation.appGroupContainer(in: bundle)
         }
     }
     

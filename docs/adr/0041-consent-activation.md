@@ -4,6 +4,8 @@
 
 Accepted on 2026-12-16 (NET-026, #38).
 
+Amended on 2026-12-22 (NET-027, #39): the Safari extension gives block rules without a consent component. See [ADR 0042](0042-safari-blocking-rules.md) and [D1](#d1-one-consent-per-component-that-the-app-can-activate-t1).
+
 ## Context
 
 App Review asks for consent before any monitoring, and for every network extension to be explained before the system prompt. [ADR 0013](0013-privacy-disclosures.md) D4 decided one consent screen per component. [ADR 0025](0025-system-extension-lifecycle.md), [ADR 0026](0026-filter-configuration.md) and [ADR 0040](0040-packet-tunnel-dns-filter.md) D7 used confirmation dialogs until NET-026. The URL filter switch and the DNS routing switch had none. The acceptance criterion of NET-026 is: *given a fresh install, when the app launches, then no provider starts before consent*. Its second requirement: *withdrawing consent turns protection off*.
@@ -30,7 +32,7 @@ Trust boundary: TB2 (the host app, its embedded components and their data). See 
 
 ### D1: One consent per component that the app can activate (T1)
 
-`ConsentComponent` has `networkFilter` and `dnsProxy` (macOS), `urlFilter` (macOS, iOS) and `packetTunnel` (iOS, tvOS). The Agent login item, the transparent proxy, Safari and Mail join the list only when the app can activate them; until then their shells stay fail-closed ([ADR 0005](0005-extension-shells.md) D2). Each component has a `copyRevision`. A record of a lower revision reads as no consent, so changed text asks again.
+`ConsentComponent` has `networkFilter` and `dnsProxy` (macOS), `urlFilter` (macOS, iOS) and `packetTunnel` (iOS, tvOS). The Agent login item, the transparent proxy, Safari and Mail join the list only when the app can activate them; until then their shells stay fail-closed ([ADR 0005](0005-extension-shells.md) D2). The Safari extension is the exception since NET-027: the user turns it on in Safari, and its block rules read no page. It joins the list before it reads page text. Each component has a `copyRevision`. A record of a lower revision reads as no consent, so changed text asks again.
 
 ### D2: A typed file in the app's container that fails closed (T2, T3)
 

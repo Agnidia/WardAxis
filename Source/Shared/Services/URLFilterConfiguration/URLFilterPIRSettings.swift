@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import WardAxisCore
 
 /// The PIR server address and token the system URL filter queries (ADR 0038 D4).
 ///
