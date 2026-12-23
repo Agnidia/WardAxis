@@ -6,6 +6,8 @@ Accepted on 2026-12-09 (follow-up of NET-024, #36).
 
 Amended on 2026-12-10 (NET-025, #37): a fourth mode, `dns-tunnel` (also in `all`), runs `DNSTunnelDeviceUITests` on iPhone, iPad and Apple TV. It may answer only the system prompt that names WardAxis and mentions VPN (Allow in the test, Don't Allow for one a failed run left open), and `device-check.sh` runs `testTurnTunnelOff` after a failed or interrupted run (D1, D4). The check reads a DEBUG lookup probe on the DNS Protection tab, because tvOS has no Safari. On iOS the passcode after the VPN prompt stays a person step (D5).
 
+Amended on 2026-12-23 (NET-028, #40): the runs select their checks from the uncommitted files (D6), the mode is a list of suites, and a `safari` suite and VM group check the Safari rules of [ADR 0043](0043-safari-rule-updates.md). The suite turns the URL filter on to store a policy, so it may answer that filter's prompt too (D1), and `testTurnFilterOff` also runs after a failed `safari` run (D4).
+
 ## Context
 
 Each device check ran by hand: a person turned switches on and off, accepted system prompts, opened Safari and read the result. The URL filter checks of [ADR 0038](0038-url-filter.md) took about 20 round trips per device, and a person had to describe each screen. A screen nobody looked at closely was a check nobody ran. The refusal loop of ADR 0038 D3 was found only by chance.
@@ -27,6 +29,7 @@ Trust boundary: the lab test runner. Code on the development Mac drives a paired
 | A3: A report leaks secrets | The report prints the PIR token, the policy document or the device UDID |
 | A4: A check passes on the wrong screen | A pixel-only comparison accepts Safari's "server not found" page as the block page, because both are mostly white |
 | A5: A run leaves the device filtered | A failed run leaves the URL filter on after the PIR server stops, so every site fails on that device |
+| A6: A partial run reads as a full one | A change in a new folder selects no check, and the run reports a pass |
 
 ## Decision
 
@@ -34,7 +37,7 @@ Trust boundary: the lab test runner. Code on the development Mac drives a paired
 
 The device checks run only from the shared scheme `WardAxisDeviceChecks`. Its test action uses Debug and the test plan `deviceChecks.xctestplan`, which holds only `UITests`. The `WardAxis` scheme and `testPlan.xctestplan` stay unchanged.
 
-The suites `AppTourUITests` and `URLFilterDeviceUITests` skip unless the environment variable `WARDAXIS_DEVICE_CHECKS` is `tour`, `url-filter` or `all`. A UI test taps a system prompt only when the mode includes `url-filter`. Only `scripts/device/device-check.sh` sets the mode. The normal gate never sets it, so on any other run the suites skip and no prompt is touched.
+Each suite skips unless the environment variable `WARDAXIS_DEVICE_CHECKS`, a comma-separated list, holds its name: `tour`, `url-filter`, `dns-tunnel` or `safari`. A list with an unknown name counts as empty. A UI test taps the URL filter prompt only when the list holds `url-filter` or `safari`, and the VPN prompt only with `dns-tunnel`. Only `scripts/device/device-check.sh` sets the mode. The normal gate never sets it, so on any other run the suites skip and no prompt is touched.
 
 ### D2: Text checks before pixel checks (A4)
 
@@ -59,8 +62,25 @@ Runs and baselines go to `.device-checks/`, which `.gitignore` excludes. Screens
 
 The first approval of a URL filter can ask for the passcode, and a system extension in the macOS VM needs System Settings. No test enters a passcode or a password on an iOS device. The script reports such a step as a person's step; the VM keeps the procedure of [AGENTS.md](../../AGENTS.md#test-on-the-vm), with `scripts/vm/run-recorded.sh` taking a screenshot of the UTM window at each checkpoint of `run-checks.sh`.
 
+### D6: A run checks what changed, and says what it left out (A6)
+
+A full VM run takes 22 steps with an operator. So both runners check by default only what the uncommitted files touch, and take `--suite all` for everything. `scripts/lib/changed-checks.sh` maps each path to VM groups and device suites with one fixed table.
+
+| Case | Result |
+|---|---|
+| A path the table does not know | Every check runs |
+| Shared policy code, build settings, entitlements | Every check runs |
+| Documents, unit tests, the scripts | No check |
+| Nothing selected | Exit 3 and the reason, never a pass |
+| A selected suite lacks its server settings | The others run, the report says "NOT RUN", exit 1 |
+
+A VM group sets up what it needs and removes it at its end, so any selection starts from a clean state. The report lists the selection and the file behind each entry. Commits are not compared: a committed change needs `--suite all` or the name of its check.
+
 ## Alternatives considered
 
+- **Compare with `develop`.** Covers the whole branch, commits included. Rejected by the owner on 2026-12-23: the runs should follow the work in hand, and `--suite all` covers the branch.
+- **Remember the last passed run per device.** The shortest runs. Rejected: a record per device and VM can go stale after a reinstall or a restored snapshot, and would then skip a needed check.
+- **Select single steps.** Fewer steps than a group. Rejected: the steps of a group depend on the state the earlier ones leave.
 - **Manual checks only.** No new code. Rejected: slow, and a screen nobody reads closely passes unchecked (A4).
 - **Baselines in the repository.** Every clone compares against the same images. Rejected: screenshots can show hosts and notifications (A2), and they differ per device and OS build, so they would churn in every PR.
 - **Pixel comparison only.** Simple and exact. Rejected: a blank error page and a blank block page look alike (A4).
@@ -81,5 +101,6 @@ The first approval of a URL filter can ask for the passcode, and a system extens
 | `compare-screens --self-test` | Script | Identical, changed, masked, new, text found, oversize expectations refused | D2 |
 | `scripts/device/device-check.sh --suite url-filter`, interrupted with Ctrl-C during a step | Script, manual | The script runs `testTurnFilterOff`, stops the PIR server, and reports a person step if the filter may still be on; exit 1 | D4 |
 | `scripts/device/device-check.sh --suite tour` with `WARDAXIS_DEVICE_CHECKS` not reaching the runner | Script | Every suite skips, no screenshot is exported, and the run fails instead of passing | D2 |
+| `scripts/lib/changed-checks.sh --self-test` | Script | Table rows, an unknown path, moved, deleted and new files, a clean tree | D6 |
 | `git check-ignore .device-checks/` | Script | Captured output stays local | D3 |
 | Review of `report.md` after a run | Manual | No token, document, page text or UDID | D3 |

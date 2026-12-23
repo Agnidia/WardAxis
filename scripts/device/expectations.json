@@ -171,6 +171,51 @@
         "Timed out"
       ],
       "pixelDiff": false
+    },
+    "sr-01-blocked": {
+      "mustContain": [
+        "content blocker"
+      ],
+      "mustNotContain": [
+        "documentation examples"
+      ],
+      "pixelDiff": false
+    },
+    "sr-02-older-policy-blocked": {
+      "mustContain": [
+        "content blocker"
+      ],
+      "mustNotContain": [
+        "documentation examples"
+      ],
+      "pixelDiff": false
+    },
+    "sr-03-withdrawn-loads": {
+      "mustContain": [
+        "documentation examples"
+      ],
+      "mustNotContain": [
+        "content blocker"
+      ],
+      "pixelDiff": false
+    },
+    "sr-04-blocked-again": {
+      "mustContain": [
+        "content blocker"
+      ],
+      "mustNotContain": [
+        "documentation examples"
+      ],
+      "pixelDiff": false
+    },
+    "sr-05-withdrawn-again-loads": {
+      "mustContain": [
+        "documentation examples"
+      ],
+      "mustNotContain": [
+        "content blocker"
+      ],
+      "pixelDiff": false
     }
   }
 }

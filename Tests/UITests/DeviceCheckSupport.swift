@@ -8,36 +8,41 @@
 import XCTest
 
 /// Which device checks the run may execute, from the `WARDAXIS_DEVICE_CHECKS` environment variable
-/// of the `WardAxisDeviceChecks` scheme. Unset, empty or unknown means none, so the normal gate
-/// never runs them.
+/// of the `WardAxisDeviceChecks` scheme: a comma-separated list of ``Suite`` names. Unset, empty, or a
+/// list with an unknown name means none, so the normal gate never runs them.
 ///
-/// Trust boundary: the host script to the lab device. Only `url-filter`, `dns-tunnel` and `all` allow
+/// Trust boundary: the host script to the lab device. Only `url-filter`, `safari` and `dns-tunnel` allow
 /// the run to answer a system prompt, so a prompt is never tapped in a normal test run or in the
 /// read-only tour.
-enum DeviceChecksMode: String {
-    case none
-    case tour
-    case urlFilter = "url-filter"
-    case dnsTunnel = "dns-tunnel"
-    case all
+struct DeviceChecksMode {
+    enum Suite: String {
+        case tour
+        case urlFilter = "url-filter"
+        case dnsTunnel = "dns-tunnel"
+        case safari
+    }
     
     static let environmentKey = "WARDAXIS_DEVICE_CHECKS"
     
     static var current: DeviceChecksMode {
-        let raw = ProcessInfo.processInfo.environment[environmentKey] ?? ""
-        return DeviceChecksMode(rawValue: raw.trimmingCharacters(in: .whitespaces).lowercased()) ?? .none
+        DeviceChecksMode(ProcessInfo.processInfo.environment[environmentKey] ?? "")
     }
     
-    var includesTour: Bool {
-        self == .tour || self == .all
+    private let suites: Set<Suite>
+    
+    init(_ list: String) {
+        let names = list.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        let known = names.compactMap(Suite.init(rawValue:))
+        suites = known.count == names.count ? Set(known) : []
     }
     
-    var includesURLFilter: Bool {
-        self == .urlFilter || self == .all
+    func includes(_ suite: Suite) -> Bool {
+        suites.contains(suite)
     }
     
-    var includesDNSTunnel: Bool {
-        self == .dnsTunnel || self == .all
+    /// The suites that turn the URL filter on, which shows its system prompt.
+    var mayAnswerURLFilterPrompt: Bool {
+        includes(.urlFilter) || includes(.safari)
     }
 }
 
@@ -221,6 +226,18 @@ extension XCTestCase {
     }
     
     @MainActor
+    func waitUntil(_ timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if condition() {
+                return true
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        } while Date() < deadline
+        return condition()
+    }
+    
+    @MainActor
     func deepLink(_ text: String) throws -> URL {
         try XCTUnwrap(URL(string: text), "Not a URL")
     }
@@ -254,8 +271,8 @@ extension XCTestCase {
     /// Refuses unless the run allows the tunnel checks, and answers only an alert that names
     /// WardAxis and mentions VPN.
     private func answerWardAxisVPNPrompt(with answer: String, timeout: TimeInterval) -> Bool {
-        guard DeviceChecksMode.current.includesDNSTunnel else {
-            XCTFail("A VPN prompt may be answered only when \(DeviceChecksMode.environmentKey) is dns-tunnel or all")
+        guard DeviceChecksMode.current.includes(.dnsTunnel) else {
+            XCTFail("A VPN prompt may be answered only when \(DeviceChecksMode.environmentKey) includes dns-tunnel")
             return false
         }
         // The system writes Don't with a typographic apostrophe; either form matches.
@@ -347,8 +364,8 @@ extension XCTestCase {
     /// and answers only an alert that names WardAxis and mentions a filter or URLs, so no other
     /// prompt gets an answer.
     func allowWardAxisSystemPrompt(timeout: TimeInterval) -> Bool {
-        guard DeviceChecksMode.current.includesURLFilter else {
-            XCTFail("A system prompt may be answered only when \(DeviceChecksMode.environmentKey) is url-filter or all")
+        guard DeviceChecksMode.current.mayAnswerURLFilterPrompt else {
+            XCTFail("A system prompt may be answered only when \(DeviceChecksMode.environmentKey) includes url-filter or safari")
             return false
         }
         let springboard = XCUIApplication(bundleIdentifier: springboardIdentifier)
@@ -374,18 +391,89 @@ extension XCTestCase {
         return all.contains("filter") || all.contains("url")
     }
     
+    // MARK: URL filter switch
+    
+    /// Launches the app on the URL Filter tab and waits for its switch.
+    func openURLFilterTab(arguments: [String]) -> XCUIApplication {
+        let app = launch(tab: .urlFilter, arguments: arguments)
+        XCTAssertTrue(element(DeviceCheckTab.urlFilter.screenIdentifier, in: app).waitForExistence(timeout: Self.deviceCheckTimeout))
+        XCTAssertTrue(urlFilterSwitch(in: app).waitForExistence(timeout: Self.deviceCheckTimeout), "The filter switch did not appear")
+        return app
+    }
+    
+    /// Sets the filter switch to `on` and waits for the screen to show it. The switch stays disabled
+    /// until the configuration was read, so wait for it to enable before the tap.
+    func setURLFilter(on: Bool, in app: XCUIApplication, answeringPrompt: Bool = false) {
+        let toggle = urlFilterSwitch(in: app)
+        if readsOn(toggle) == on {
+            return
+        }
+        XCTAssertTrue(waitUntil(Self.deviceCheckTimeout) { toggle.isEnabled }, "The filter switch stayed disabled")
+        // The switch element spans the row; only its trailing end is the control.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        let mayAskPasscode = on && answeringPrompt
+        if mayAskPasscode {
+            // The consent screen comes before the system prompt (ADR 0041 D3). It shows only while the
+            // app holds no consent, and a lab device keeps it across runs, so it may not show.
+            let allow = app.buttons["consent.allowButton"]
+            if allow.waitForExistence(timeout: 10) {
+                allow.tap()
+            }
+            // The prompt shows only while the system holds no allowed configuration, so it may not show.
+            _ = allowWardAxisSystemPrompt(timeout: 15)
+        }
+        // Two minutes for a passcode, which only a person types. "passcode" makes the host script
+        // report a person step.
+        let hint = mayAskPasscode ? "; the system may still wait for the passcode after its prompt" : ""
+        XCTAssertTrue(waitUntil(mayAskPasscode ? 120 : 30) { readsOn(toggle) == on }, "The filter switch did not turn \(on ? "on" : "off")\(hint)")
+    }
+    
+    /// Turns the filter off whatever state the run ended in, and fails unless the switch reads off.
+    /// `arguments` name a demo policy, because the tab load saves the policy.
+    func turnURLFilterOff(arguments: [String]) {
+        // Continue after a failed step, so this still reports its own outcome.
+        continueAfterFailure = true
+        let app = launch(tab: .urlFilter, arguments: arguments)
+        let toggle = urlFilterSwitch(in: app)
+        guard toggle.waitForExistence(timeout: Self.deviceCheckTimeout) else {
+            XCTFail("The filter may still be on: the switch did not appear")
+            return
+        }
+        if readsOn(toggle) {
+            setURLFilter(on: false, in: app)
+        }
+        XCTAssertFalse(readsOn(toggle), "The filter may still be on: the switch does not read off")
+    }
+    
+    private func urlFilterSwitch(in app: XCUIApplication) -> XCUIElement {
+        app.switches["urlFilter.toggle"]
+    }
+    
+    private func readsOn(_ toggle: XCUIElement) -> Bool {
+        (toggle.value as? String) == "1"
+    }
+    
+    // MARK: Safari
+    
     /// Opens `url` in a fresh Safari and returns which known page it settles on, or `.undecided`
     /// when none appears before `timeout`. Markers avoid apostrophes, which Safari types as U+2019,
     /// and Safari's no-break spaces are read as spaces.
     /// No page text is read out or logged; only the presence of a marker is queried.
-    func safariOutcome(opening url: URL, timeout: TimeInterval = 40) -> SafariOutcome {
+    ///
+    /// `keepingSafariOpen` leaves a running Safari alone, for a check of what reaches its extension
+    /// without a restart. Give each such call its own URL, so that no cached page answers.
+    func safariOutcome(opening url: URL, timeout: TimeInterval = 40, keepingSafariOpen: Bool = false) -> SafariOutcome {
         let safari = XCUIApplication(bundleIdentifier: safariIdentifier)
         // A restored tab of an earlier step would otherwise answer for the new page.
-        if safari.state != .notRunning {
+        if !keepingSafariOpen, safari.state != .notRunning {
             safari.terminate()
         }
         XCUIDevice.shared.system.open(url)
         _ = safari.wait(for: .runningForeground, timeout: 20)
+        if keepingSafariOpen {
+            // The page of the call before stays on screen until the new one replaces it.
+            Thread.sleep(forTimeInterval: 6)
+        }
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             Thread.sleep(forTimeInterval: 1)
@@ -405,22 +493,25 @@ extension XCTestCase {
     }
 }
 
-/// The pages a URL filter step can end on in Safari (iOS 27.2.1 wording).
+/// The pages a step can end on in Safari (iOS 27.2.1 and 27.3 wording).
 enum SafariOutcome: Equatable {
     /// "Safari can't open the page because it couldn't load any data": the request was denied. A
     /// filter that fails closed shows the same page; the report's PIR request counts tell them apart.
     case blocked
+    /// "The URL was blocked by a content blocker": the rules of the Safari extension, never the URL filter.
+    case contentBlocked
     /// The page of the unlisted site loaded.
     case allowed
     /// The name did not resolve, which is not proof of the filter.
     case nameNotFound
     case undecided
     
-    static let decided: [SafariOutcome] = [.blocked, .allowed, .nameNotFound]
+    static let decided: [SafariOutcome] = [.blocked, .contentBlocked, .allowed, .nameNotFound]
     
     var markers: [String] {
         switch self {
         case .blocked: ["load any data"]
+        case .contentBlocked: ["content blocker"]
         case .allowed: ["documentation examples"]
         case .nameNotFound: ["find the server", "be found"]
         case .undecided: []

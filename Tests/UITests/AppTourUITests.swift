@@ -9,14 +9,14 @@ import XCTest
 
 /// A read-only tour of every screen of the app on a real device, one named screenshot each. It
 /// changes no setting and answers no system prompt. It runs only when `WARDAXIS_DEVICE_CHECKS` is
-/// `tour` or `all` (see ``DeviceChecksMode``), so the normal gate skips it.
+/// `tour` (see ``DeviceChecksMode``), so the normal gate skips it.
 ///
 /// The tests are separate, so a screen that fails to appear does not hide the later ones. The
 /// checkpoint names are the contract with the host script.
 final class AppTourUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
-        try XCTSkipUnless(DeviceChecksMode.current.includesTour, "Device checks off: set \(DeviceChecksMode.environmentKey)=tour")
+        try XCTSkipUnless(DeviceChecksMode.current.includes(.tour), "Device checks off: set \(DeviceChecksMode.environmentKey)=tour")
     }
     
     // MARK: - Tabs

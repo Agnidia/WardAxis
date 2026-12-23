@@ -112,6 +112,7 @@
             "UITests/DeviceCheckSupport.swift",
             "UITests/DNSTunnelDeviceUITests.swift",
             "UITests/LaunchUITests.swift",
+            "UITests/SafariRulesDeviceUITests.swift",
             "UITests/URLFilterDeviceUITests.swift",
           ],
         },

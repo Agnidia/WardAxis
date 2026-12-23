@@ -7,16 +7,18 @@
 # and PIR_BIND in the environment.
 # Bash 3.2 compatible (macOS /bin/bash).
 #
-# Usage: device-check.sh --device UDID [--suite tour|url-filter|dns-tunnel|all] [--accept [--force-accept]] [--no-record]
+# Usage: device-check.sh --device UDID [--suite changed|all|NAME[,NAME...]] [--accept [--force-accept]] [--no-record]
 #   --device UDID    A paired physical device (xcrun devicectl list devices).
-#   --suite SUITE    tour, url-filter, dns-tunnel or all (default all). url-filter needs iOS or iPadOS.
+#   --suite SUITE    changed (default): the suites that the uncommitted files touch, from
+#                    scripts/lib/changed-checks.sh. all: every suite of the platform. Or names:
+#                    tour, url-filter, dns-tunnel, safari. url-filter and safari need iOS or iPadOS.
 #   --accept         Make this run's screenshots the new baseline. compare-screens refuses
 #                    while a checkpoint fails or is missing.
 #   --force-accept   With --accept, take the baseline anyway.
 #   --no-record      Skip the screen recording.
 #
-# Exit: 0 ok; 1 the tests, the gate or the comparison failed; 2 bad input or a missing
-# prerequisite.
+# Exit: 0 ok; 1 the tests, the gate or the comparison failed, or a selected suite could not
+# run; 2 bad input or a missing prerequisite; 3 changed selected nothing, which is no pass.
 #
 # Trust boundary: the UDID and the suite name come from argv and are matched against a
 # fixed pattern before any command sees them. The PIR token and bind address come from
@@ -28,7 +30,7 @@
 # deleted. PIR logs are counted by request path and never shown. The report names the model,
 # identifier, platform and OS version, never the device UDID (ADR 0039 D3).
 #
-# A failed or interrupted url-filter run can leave the system filter on, and a filter left on
+# A failed or interrupted url-filter or safari run can leave the system filter on, and a filter left on
 # sends the host of every URL to the PIR server. The script runs the turn-off test before it
 # stops the server; when that fails, turning the filter off is a person step. A dns-tunnel run
 # that ends the same way gets the tunnel's turn-off test, since a tunnel left on blocks example.net.
@@ -44,12 +46,12 @@ readonly ACCEPTED_SOURCE="Library/Application Support/URLFilter/accepted-policy.
 source "$ROOT/scripts/lib/host.sh"
 
 note() { printf 'note  %s\n' "$1"; }
-usage() { sed -n '10,19p' "$0" >&2; }
+usage() { sed -n '10,21p' "$0" >&2; }
 
 # --- arguments -------------------------------------------------------------------------
 
 device=""
-suite="all"
+suite="changed"
 accept=false
 force_accept=false
 record=true
@@ -99,10 +101,6 @@ done
     die "--device is required"
 }
 [[ "$device" =~ ^[0-9A-Fa-f-]{8,64}$ ]] || die "--device must be a UDID (hex digits and dashes only)"
-case "$suite" in
-    tour | url-filter | dns-tunnel | all) ;;
-    *) die "--suite must be tour, url-filter, dns-tunnel or all" ;;
-esac
 ! $force_accept || $accept || die "--force-accept needs --accept"
 
 pir_token="${PIR_AUTH_TOKEN:-}"
@@ -131,6 +129,7 @@ sig_status=0
 pir_started=false
 uses_url_filter=false
 uses_dns_tunnel=false
+uses_safari=false
 teardown_done=false
 teardown_failed=false
 
@@ -154,21 +153,22 @@ xc_command() {
         env -u PIR_AUTH_TOKEN -u PIR_BIND "TEST_RUNNER_WARDAXIS_DEVICE_CHECKS=$suite_name"
         xcodebuild -project "$ROOT/WardAxis.xcodeproj" -scheme WardAxisDeviceChecks -configuration Debug
         -destination "id=$device" -resultBundlePath "$result"
-        -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile "$@" "$action")
+        -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile
+        ${pir_build_settings[@]+"${pir_build_settings[@]}"} "$@" "$action")
 }
 
 # Turns the system filter and the tunnel off again after a run that failed or was interrupted,
 # while the PIR server still runs. Runs once.
 person_steps_extra=""
 ensure_filter_off() {
-    ($uses_url_filter || $uses_dns_tunnel) && $xc_started && ! $teardown_done || return 0
+    ($uses_url_filter || $uses_safari || $uses_dns_tunnel) && $xc_started && ! $teardown_done || return 0
     $interrupted || ((xc_rc != 0)) || return 0
     teardown_done=true
     if grep -q 'BUILD FAILED' "$RUN/xcodebuild.log" 2>/dev/null; then
         note "the build failed before any test ran; the filter and the tunnel were not touched"
         return 0
     fi
-    if $uses_url_filter; then
+    if $uses_url_filter || $uses_safari; then
         turn_off url-filter "URL filter" URLFilterDeviceUITests/testTurnFilterOff \
             "Turn the URL filter off on the device now (Settings, or the URL Filter tab); the turn-off test failed"
     fi
@@ -300,21 +300,53 @@ model_slug="$(slugify "$model")"
 platform_slug="$(slugify "$platform")"
 [[ -n "$model_slug" && -n "$platform_slug" ]] || die "device name has no usable characters"
 
-effective_suite="$suite"
 if [[ "$platform" == "tvOS" ]]; then
-    case "$suite" in
-        url-filter)
-            note "the url-filter suite needs iOS or iPadOS; nothing to run on $platform"
-            exit 0
-            ;;
-        all)
-            # The URL filter tests are not built for tvOS, so `all` runs the tour and the tunnel.
-            note "skipping the url-filter suite on $platform"
-            ;;
-    esac
+    resolve_suite "$suite" tvos "$TVOS_ALL"
+else
+    resolve_suite "$suite" ios "$DEVICE_ALL"
 fi
-case "$effective_suite" in url-filter | all) [[ "$platform" == "tvOS" ]] || uses_url_filter=true ;; esac
-case "$effective_suite" in dns-tunnel | all) uses_dns_tunnel=true ;; esac
+
+# pir_problem: prints why the url-filter suite cannot run, or nothing.
+pir_problem() {
+    if ! command -v docker >/dev/null; then
+        printf 'docker not found (the url-filter suite needs the PIR server)'
+    elif [[ ! -f "$ROOT/Configurations/local.xcconfig" ]]; then
+        printf 'Configurations/local.xcconfig is missing; see Configurations/local.xcconfig.example'
+    elif [[ -z "$pir_token" || -z "$pir_bind" ]]; then
+        printf 'set PIR_AUTH_TOKEN (throwaway token, 16+ characters) and PIR_BIND (the Mac LAN IP) in the shell; see docs/TEST-DEVICES.md, URL filter check, step 1'
+    elif [[ ! "$pir_token" =~ ^[A-Za-z0-9._~+/=-]{16,}$ ]]; then
+        printf 'PIR_AUTH_TOKEN must be at least 16 characters from A-Za-z0-9._~+/=-'
+    elif [[ ! "$pir_bind" =~ ^[0-9A-Fa-f:.]{2,45}$ ]]; then
+        printf 'PIR_BIND must be an IP address'
+    fi
+}
+
+# A suite the tester named must run or stop the script. One that `changed` or `all` selected leaves
+# the other suites to run, and the run then fails at the end.
+not_run=""
+suites=""
+for name in $GROUPS_RUN; do
+    case "$name" in
+        url-filter)
+            problem="$(pir_problem)"
+            if [[ -n "$problem" ]]; then
+                [[ "$suite" == changed || "$suite" == all ]] || die "$problem"
+                not_run="url-filter: $problem"
+                note "NOT RUN $not_run"
+                continue
+            fi
+            uses_url_filter=true
+            ;;
+        dns-tunnel) uses_dns_tunnel=true ;;
+        safari) uses_safari=true ;;
+    esac
+    suites="${suites:+$suites,}$name"
+done
+[[ -n "$suites" ]] || die "no selected suite can run"
+! $uses_safari || use_placeholder_pir
+if $uses_safari && $uses_url_filter; then
+    note "safari needs the WardAxis extension on in Safari's settings and url-filter needs it off, so one of them fails; run them one after the other for a full result"
+fi
 
 timestamp="$(date +%Y%m%d-%H%M%S)"
 RUN="$ROOT/.device-checks/runs/$timestamp-$model_slug-$os_version"
@@ -327,14 +359,6 @@ note "run folder ${RUN#"$ROOT"/}"
 # --- prerequisites for the url-filter suite --------------------------------------------
 
 if $uses_url_filter; then
-    command -v docker >/dev/null || die "docker not found (the url-filter suite needs the PIR server)"
-    [[ -f "$ROOT/Configurations/local.xcconfig" ]] \
-        || die "Configurations/local.xcconfig is missing; see Configurations/local.xcconfig.example"
-    [[ -n "$pir_token" && -n "$pir_bind" ]] \
-        || die "set PIR_AUTH_TOKEN (throwaway token, 16+ characters) and PIR_BIND (the Mac LAN IP) in the shell; see docs/TEST-DEVICES.md, URL filter check, step 1"
-    [[ "$pir_token" =~ ^[A-Za-z0-9._~+/=-]{16,}$ ]] \
-        || die "PIR_AUTH_TOKEN must be at least 16 characters from A-Za-z0-9._~+/=-"
-    [[ "$pir_bind" =~ ^[0-9A-Fa-f:.]{2,45}$ ]] || die "PIR_BIND must be an IP address"
     # Set before the start: a failed --wait can leave the container behind. Named service: the
     # profile alone would also start postgres and server, which have none.
     pir_started=true
@@ -363,8 +387,8 @@ fi
 
 # --- tests -----------------------------------------------------------------------------
 
-note "running suite $effective_suite on $model ($platform $os_version)"
-xc_command "$RUN/result.xcresult" "$effective_suite" test
+note "running $suites on $model ($platform $os_version)"
+xc_command "$RUN/result.xcresult" "$suites" test
 "${xc_cmd[@]}" >"$RUN/xcodebuild.log" 2>&1 &
 xc_pid=$!
 xc_started=true
@@ -448,7 +472,7 @@ for test in manifest if isinstance(manifest, list) else []:
         if ext.lower() not in (".png", ".jpg", ".jpeg", ".heic", ""):
             stem = stem + ext
         stem = re.sub(uuid, "", stem)
-        if not re.fullmatch(r"(tour|uf|dt)-[0-9]{2}-[A-Za-z0-9._-]{1,80}", stem):
+        if not re.fullmatch(r"(tour|uf|dt|sr)-[0-9]{2}-[A-Za-z0-9._-]{1,80}", stem):
             continue
         shutil.copyfile(source_file, os.path.join(screens, stem + (extension or ".png")))
         shots += 1
@@ -478,7 +502,7 @@ add_gate() { gate_failures="${gate_failures:+$gate_failures; }$1"; }
 
 tests_line="unavailable"
 person_steps="none detected"
-t_total="?" t_passed="?" t_failed="?" t_skipped="?" t_prompt=0 t_passcode=0 t_urlskips=0
+t_total="?" t_passed="?" t_failed="?" t_skipped="?" t_prompt=0 t_passcode=0 t_extension="" t_urlskips=0
 if [[ -d "$RUN/result.xcresult" ]] \
     && xcrun xcresulttool get test-results summary --path "$RUN/result.xcresult" --compact >"$scratch/summary.json" 2>/dev/null; then
     xcrun xcresulttool get test-results tests --path "$RUN/result.xcresult" --compact >"$scratch/tests.json" 2>/dev/null \
@@ -491,6 +515,7 @@ if [[ -d "$RUN/result.xcresult" ]] \
             skipped) t_skipped="$value" ;;
             prompt) t_prompt="$value" ;;
             passcode) t_passcode="$value" ;;
+            extension) t_extension="$value" ;;
             urlskips) t_urlskips="$value" ;;
         esac
     done < <(
@@ -505,14 +530,19 @@ for key, field in (("total", "totalTestCount"), ("passed", "passedTests"),
     print("%s=%s" % (key, value if isinstance(value, int) else "?"))
 # Only counts leave this script: the failure texts can hold app content.
 prompt = passcode = 0
+extension = ""
 for failure in summary.get("testFailures", []) or []:
     text = str(failure.get("failureText", "")).lower()
-    if re.search(r"passcode|\bunlock|device is locked", text, re.I):
+    switch = re.search(r"safari extension is (on|off)", text)
+    if switch:
+        extension = switch.group(1)
+    elif re.search(r"passcode|\bunlock|device is locked", text, re.I):
         passcode += 1
     elif re.search(r"system (alert|prompt|dialog)|springboard|allow|vpn|add configuration|permission", text):
         prompt += 1
 print("passcode=%d" % passcode)
 print("prompt=%d" % prompt)
+print("extension=" + extension)
 
 # A skip in the URL filter suite can mean a prompt the tests could not pass; the other suites
 # skip on platform grounds (a tab or feature the platform lacks), which is no person step.
@@ -546,6 +576,10 @@ PY
     elif [[ "$t_urlskips" =~ ^[0-9]+$ && "$t_urlskips" -gt 0 ]]; then
         person_steps="$t_urlskips URL filter test(s) skipped; a skip may mean a system prompt or passcode the tests could not pass"
     fi
+    case "$t_extension" in
+        on) person_steps="turn the WardAxis extension off in Safari's settings, then run --suite url-filter again" ;;
+        off) person_steps="turn the WardAxis extension on in Safari's settings, then run --suite safari again" ;;
+    esac
 fi
 if grep -qF 'because the device is locked' "$RUN/xcodebuild.log" 2>/dev/null; then
     person_steps="the device was locked; unlock it, keep it awake, then re-run"
@@ -677,9 +711,8 @@ fi
 {
     printf '# Device check %s\n\n' "$timestamp"
     printf -- '- Device: %s (%s), %s %s\n' "$model" "${product:-unknown identifier}" "$platform" "$os_version"
-    printf -- '- Suite: %s' "$suite"
-    [[ "$suite" == "$effective_suite" ]] || printf ' (ran %s)' "$effective_suite"
-    printf '\n'
+    printf -- '- Suite: %s (ran %s)\n' "$suite" "$suites"
+    [[ -z "$not_run" ]] || printf -- '- NOT RUN: %s\n' "$not_run"
     if ((xc_rc == 0)); then
         printf -- '- xcodebuild: PASS\n'
     else
@@ -699,6 +732,10 @@ fi
     ! $token_leak || printf -- '- Token: FAIL (token found in a log of the run)\n'
     printf -- '- Baseline: %s%s\n' "${BASELINE#"$ROOT"/}" "$($accept && printf ' (updated with --accept)')"
     printf -- '- Comparison exit: %d%s\n\n' "$compare_rc" "${compare_note:+ ($compare_note)}"
+    if [[ -n "$GROUPS_WHY" ]]; then
+        # shellcheck disable=SC2016 # The backticks are Markdown.
+        printf '## Selected by\n\n```\n%s\n```\n\n' "$GROUPS_WHY"
+    fi
     printf '## Comparison\n\n'
     if [[ -f "$RUN/compare.md" ]]; then
         cat -- "$RUN/compare.md"
@@ -714,7 +751,8 @@ for file in "$RUN/report.md" "$RUN/compare.md"; do
 done
 
 printf 'Report: %s\n' "${RUN#"$ROOT"/}/report.md"
+[[ -z "$not_run" ]] || printf 'NOT RUN: %s\n' "$not_run" >&2
 [[ -z "$gate_failures" ]] || printf 'FAIL: %s\n' "$gate_failures" >&2
-if ((xc_rc != 0)) || ((compare_rc != 0)) || [[ -n "$gate_failures" ]] || $token_leak; then
+if ((xc_rc != 0)) || ((compare_rc != 0)) || [[ -n "$gate_failures$not_run" ]] || $token_leak; then
     exit 1
 fi
