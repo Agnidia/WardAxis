@@ -15,8 +15,9 @@ import Glibc
 import Musl
 #endif
 
-/// The highest policy the URL filter extension accepted: its revision, the tag of the prefilter it
-/// gave the system, and the document that prefilter was built from (ADR 0038 D3).
+/// The highest policy an extension accepted: its revision, the tag of the prefilter it compiles to, and
+/// the document itself (ADR 0038 D3). The URL filter and the Safari extension each keep one of their
+/// own (ADR 0043 D2).
 ///
 /// Trust boundary: TB2. The policy file sits in the App Group container, where any member of the
 /// group can write, so the file alone cannot say whether a document is newer than the last one, and
@@ -77,17 +78,23 @@ public struct URLFilterAcceptedPolicy: Sendable, Equatable, Encodable {
         case unavailable
     }
     
-    /// The prefilter of the stored document, or `nil` when the document is over its bound, no longer
-    /// passes ``SchemaCodec``, is not this revision, or does not compile. The stored bytes are never
-    /// trusted to match the fields next to them, and the tag is the compiler's, not the file's.
-    func rebuilt() -> URLFilterPrefilter? {
+    /// The policy of the stored document, or `nil` when the document is over its bound, no longer passes
+    /// ``SchemaCodec`` or is not this revision. The stored bytes are never trusted to match the fields
+    /// next to them.
+    func policy() -> SecurityPolicy? {
         guard document.count <= SchemaLimits.maximumDocumentSize,
               let policy = try? SchemaCodec.decode(SecurityPolicy.self, from: document),
               policy.revision == revision
         else {
             return nil
         }
-        return URLFilterPrefilter(policy: policy)
+        return policy
+    }
+    
+    /// The prefilter of ``policy()``, or `nil` when there is none or it does not compile. The tag is the
+    /// compiler's, not the file's.
+    func rebuilt() -> URLFilterPrefilter? {
+        policy().flatMap { URLFilterPrefilter(policy: $0) }
     }
     
     /// What a decoded record is worth: the record with the tag the current build compiles its document
@@ -105,7 +112,20 @@ public struct URLFilterAcceptedPolicy: Sendable, Equatable, Encodable {
         let tag: String
         let document: Data?
     }
-    
+
+#if canImport(Darwin)
+    /// The record's place in the calling extension's own Application Support directory, never in the App
+    /// Group. `nil` when the system gives no such directory.
+    public static func privateRecordURL() -> URL? {
+        guard let support = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true) else {
+            return nil
+        }
+        return support
+            .appendingPathComponent(URLFilterPolicyLocation.directoryName, isDirectory: true)
+            .appendingPathComponent("accepted-policy.json", isDirectory: false)
+    }
+#endif
+
     /// Reads the record under the rules of ``BoundedFileReader``. A file that is not a well-formed
     /// record is ``Loaded/unreadable``, never ``Loaded/none``: a damaged record must not read as a
     /// fresh start. A system fault is ``Loaded/unavailable``, never a damaged record.

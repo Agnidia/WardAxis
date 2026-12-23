@@ -4,6 +4,8 @@
 
 Accepted on 2026-12-22 (NET-027, #39). The device check of the acceptance criterion is open; see [Validation](#validation).
 
+Amended on 2026-12-22 (NET-028, #40): rules follow a policy change, an older policy is refused, a withdrawal clears the rules, and the manifest has a third permission, `alarms`. See [ADR 0043](0043-safari-rule-updates.md), [D2](#d2-two-permissions-no-host-access-s1-s7) and [D3](#d3-the-native-handler-gives-rules-and-takes-nothing-s1-s2-s7).
+
 ## Context
 
 NET-027 must block the policy's domains in Safari on macOS and iOS. The Safari Web Extension of [ADR 0005](0005-extension-shells.md) is a shell with no permissions. The acceptance criterion is: *given a policy domain, when it is opened in Safari, then it is blocked*.
@@ -58,7 +60,7 @@ Every rule has the action `block`, priority 1, and names all 11 resource types t
 
 ### D2: Two permissions, no host access (S1, S7)
 
-The manifest requests `declarativeNetRequest` and `nativeMessaging`. `host_permissions` is empty and there is no content script. The extension cannot read a page, and a page has no script of ours to talk to.
+The manifest requests `declarativeNetRequest` and `nativeMessaging`. `host_permissions` is empty and there is no content script. The extension cannot read a page, and a page has no script of ours to talk to. [ADR 0043](0043-safari-rule-updates.md) D4 adds `alarms`, which gives no access to a page.
 
 ### D3: The native handler gives rules and takes nothing (S1, S2, S7)
 
@@ -70,11 +72,11 @@ The background script sends `{"request":"rules"}`. The handler cancels every oth
 | Absent, refused or over the limit, after rules were installed | `unchanged` | Stay |
 | Absent, refused or over the limit, before any were installed | `unchanged` | None: nothing is blocked, as with the empty prefilter of ADR 0038 D3 |
 
-Deleting or damaging the file is therefore not a way to lift a block. Writing another valid document is: see [Consequences](#consequences). The log holds fixed reasons and counts only.
+Deleting or damaging the file is therefore not a way to lift a block. Writing another valid document was, until [ADR 0043](0043-safari-rule-updates.md) D2 added the version check and served the accepted copy for a refused document. The log holds fixed reasons and counts only.
 
 ### D4: The script checks the reply and replaces the rules in one call (S2, S5)
 
-`background.js` accepts only block rules of the exact shape in D1: the pattern, all 11 resource types and priority 1. One bad rule refuses the whole reply. It removes the old rules and adds the new ones in one `updateDynamicRules` call, so no moment without rules exists. Any error leaves the installed rules in place. The script runs when Safari loads the background page, at install and at browser start.
+`background.js` accepts only block rules of the exact shape in D1: the pattern, all 11 resource types and priority 1. One bad rule refuses the whole reply. It removes the old rules and adds the new ones in one `updateDynamicRules` call, so no moment without rules exists. Any error leaves the installed rules in place. The script runs when Safari loads the background page, at install and at browser start, and since [ADR 0043](0043-safari-rule-updates.md) D1 also on an alarm and a push.
 
 ## Alternatives considered
 
@@ -88,10 +90,10 @@ Deleting or damaging the file is therefore not a way to lift a block. Writing an
 ## Consequences
 
 - Blocking covers Safari only. Other browsers rely on the network providers.
-- A policy change reaches Safari only when the background script starts again. #40 adds the update channel and the version check.
-- The handler accepts any valid document, whatever its revision. A process that can write to the App Group (on macOS, X2) can therefore lift every Safari block with an old policy or a new audit policy. #40 closes the replay; only a signed policy closes the forgery (roadmap ADR-011, Phase 5).
+- A policy change reaches Safari only when the background script starts again. Closed by [ADR 0043](0043-safari-rule-updates.md) D1.
+- The handler accepts any valid document, whatever its revision. A process that can write to the App Group (on macOS, X2) can therefore lift every Safari block with an old policy or a new audit policy. [ADR 0043](0043-safari-rule-updates.md) D2 closes the replay; only a signed policy closes the forgery (roadmap ADR-011, Phase 5).
 - The app writes the document only while the URL filter is configured. A user who turns on only the Safari extension gets no blocking.
-- The app deletes the document when the URL filter configuration is removed, also when its consent is withdrawn. The Safari rules then stay until a new policy arrives or the user turns the extension off (threat T4 of [ADR 0041](0041-consent-activation.md), open for Safari). #40 owns the signal that clears them.
+- The app deletes the document when the URL filter configuration is removed, also when its consent is withdrawn. The Safari rules then stay until a new policy arrives or the user turns the extension off (threat T4 of [ADR 0041](0041-consent-activation.md), open for Safari). Closed by the withdrawal marker of [ADR 0043](0043-safari-rule-updates.md) D3.
 - A document of at most 64 KiB holds fewer than 11,000 hosts and so as many rules: the limit is not reachable from a file today and guards a later, larger document bound. An overflow is logged but not shown in the app. #41 owns the report.
 - When Safari cannot load a new rule set, WebKit `main` restores the old one and still reports success (S6). The old rules keep blocking, but `background.js` cannot log it. #41 has to compare the installed rules after the update.
 - `defaultAction: deny` and deny rules without a host are not expressible, as in ADR 0038.
@@ -108,6 +110,6 @@ Deleting or damaging the file is therefore not a way to lift a block. Writing an
 | `SafariBlockingRulesTests` (`WardAxisPolicy`) | Test | Rule shape and golden JSON, URLs that must match (subdomain, port, trailing dot, user info) and must not (look-alikes, a host in a path or query), audit, disabled and allow rules, the rule limit, determinism | D1 |
 | `SafariRulesRequestTests`, `SafariRulesReplyTests` (`WardAxisPolicy`) | Test | Only the exact request is answered; absent, oversize, malformed, linked and accepted documents | D3 |
 | `Tests/SafariExtension/background.test.mjs` | Test (`node --test`) | One replacing call, a refused reply and a native error keep the rules, concurrent starts | D4 |
-| `EmbeddedBundlesTests` (`UnitTests`) | Test | The built manifest has exactly two permissions, no host access and no content script | D2 |
+| `EmbeddedBundlesTests` (`UnitTests`) | Test | The built manifest has exactly the reviewed permissions, no host access and no content script | D2 |
 | The extension's own resources in a `WKWebExtensionController`, run by hand on macOS 27.3 on 2026-12-22 | Manual | 8 URLs of a denied host blocked (subdomain, port, trailing dot, case, user info) and 5 look-alikes not blocked. It is WebKit, not Safari | D1, D2, D4 |
 | [Safari extension check](../TEST-DEVICES.md#safari-extension-check) | Manual | Acceptance criterion; subdomain, trailing dot, user info and look-alike URLs | D1–D4 |

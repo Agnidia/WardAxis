@@ -56,7 +56,7 @@ A shell can start only by an explicit system action: the user approves a system 
 | Safari handler | Cancels every native message without reading it. No longer a shell: it answers one exact request with the block rules of the policy and cancels the rest ([ADR 0042](0042-safari-blocking-rules.md) D3) |
 | Mail extension | Declares no `MEExtensionCapabilities`; returns no handler |
 | Agent | Exits at launch. Nothing registers it with `SMAppService` |
-| Safari manifest | Manifest V3 with empty `permissions` and `host_permissions`. Now `declarativeNetRequest` and `nativeMessaging`, still with no host permission ([ADR 0042](0042-safari-blocking-rules.md) D2) |
+| Safari manifest | Manifest V3 with empty `permissions` and `host_permissions`. Now `declarativeNetRequest`, `nativeMessaging` and `alarms`, still with no host permission ([ADR 0042](0042-safari-blocking-rules.md) D2, [ADR 0043](0043-safari-rule-updates.md) D4) |
 
 A DEBUG build can activate the NetworkFilter shell to test approval on a test Mac. It saves no filter configuration, so the shell still receives no flow ([ADR 0006](0006-debug-system-extension-activation.md)).
 

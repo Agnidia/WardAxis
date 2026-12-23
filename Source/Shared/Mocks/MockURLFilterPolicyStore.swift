@@ -23,10 +23,11 @@ final class MockURLFilterEventLog: Sendable {
     }
 }
 
-/// Keeps the stored document in memory; never touches the disk.
+/// Keeps the stored document and the withdrawal marker in memory; never touches the disk.
 final class MockURLFilterPolicyStore: URLFilterPolicyStoreProtocol, Sendable {
     private struct State {
         var stored: Data?
+        var isWithdrawn = false
         var writes: [Data] = []
         var removeCount = 0
         var error: URLFilterPolicyStoreError?
@@ -43,6 +44,11 @@ final class MockURLFilterPolicyStore: URLFilterPolicyStoreProtocol, Sendable {
     /// What the extension would read.
     var stored: Data? {
         state.withLock { $0.stored }
+    }
+    
+    /// `true` after a removal, until the next write.
+    var isWithdrawn: Bool {
+        state.withLock { $0.isWithdrawn }
     }
     
     /// Each document handed to ``write(_:)``, in order.
@@ -71,6 +77,7 @@ final class MockURLFilterPolicyStore: URLFilterPolicyStoreProtocol, Sendable {
             }
             let changed = state.stored != document
             state.stored = document
+            state.isWithdrawn = false
             return .success(changed)
         }
         return try result.get()
@@ -86,6 +93,7 @@ final class MockURLFilterPolicyStore: URLFilterPolicyStoreProtocol, Sendable {
             }
             let removed = state.stored != nil
             state.stored = nil
+            state.isWithdrawn = true
             return .success(removed)
         }
         return try result.get()

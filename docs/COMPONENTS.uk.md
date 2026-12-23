@@ -26,7 +26,7 @@
 | TransparentProxy | Системне розширення, `app-proxy` | macOS | Root | Оболонка: відмовляє на старті |
 | URLFilter | ExtensionKit | macOS, iOS | Система | Працює: повертає префільтр Блума, скомпільований з політики; про кожен можливий збіг система запитує сервер PIR ([ADR 0038](adr/0038-url-filter.md)) |
 | PacketTunnel | App extension | iOS, tvOS | Система | Оболонка: відмовляє на старті |
-| SafariWebExtension | App extension | macOS, iOS | Safari | Побудовано, ще не перевірено в Safari: передає Safari правила блокування, скомпільовані з політики, під час запуску фонового скрипта ([ADR 0042](adr/0042-safari-blocking-rules.md)) |
+| SafariWebExtension | App extension | macOS, iOS | Safari | Працює: передає Safari правила блокування, скомпільовані з політики, і щохвилини перевіряє зміни ([ADR 0042](adr/0042-safari-blocking-rules.md), [ADR 0043](adr/0043-safari-rule-updates.md)) |
 | MailExtension | App extension (MailKit) | macOS | Mail | Оболонка: не оголошує можливостей |
 | Agent | Login item | macOS | Користувач | Оболонка: одразу завершується. Ніщо його не реєструє |
 
@@ -291,7 +291,9 @@ flowchart TD
 
 ### 2.5 SafariWebExtension (правила блокування Safari)
 
-Маніфест V3 з `declarativeNetRequest` і `nativeMessaging`, без дозволів на хости та без content script. Обробник відповідає правилами блокування на один точний запит і скасовує всі інші повідомлення ([ADR 0042](adr/0042-safari-blocking-rules.md)).
+Маніфест V3 з `declarativeNetRequest`, `nativeMessaging` і `alarms`, без дозволів на хости та без content script. Обробник відповідає правилами блокування на один точний запит і скасовує всі інші повідомлення ([ADR 0042](adr/0042-safari-blocking-rules.md)).
+
+Фоновий скрипт запитує правила під час кожного запуску, щохвилини, а на macOS ще й тоді, коли застосунок надсилає сигнал перевірки. Сигнал не несе даних. Обробник зберігає найновішу прийняту політику у власному контейнері та відхиляє старішу. Порожній файл `withdrawn` за відсутності політики очищує правила ([ADR 0043](adr/0043-safari-rule-updates.md)).
 
 ### 2.6 Оболонки
 
@@ -360,7 +362,7 @@ flowchart LR
 - Розширення не пишуть у застосунок. Вердикти аудиту йдуть тільки в unified log. Вкладка Decisions показує демо-події в DEBUG і нічого в Release.
 - Розширення не з'єднуються з сервером керування. Сервер доступний тільки застосунку, і сьогодні він не з'єднується (немає ідентичності пристрою).
 - DNSProxy не має XPC-каналу діагностики.
-- Спільний контейнер App Group ще ніхто не використовує для політики.
+- Політику зі спільного контейнера App Group читають лише URL-фільтр і розширення Safari ([ADR 0038](adr/0038-url-filter.md) D3, [ADR 0043](adr/0043-safari-rule-updates.md)).
 
 ### 3.2 Одна політика — два споживачі
 

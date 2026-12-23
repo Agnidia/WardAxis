@@ -40,8 +40,6 @@ struct URLFilterControlProvider: NEURLFilterControlProvider {
         case prefilterNotWritten
     }
     
-    private static let privateDirectoryName = "URLFilter"
-    private static let acceptedRecordFileName = "accepted-policy.json"
     private static let prefilterDirectoryName = "URLFilterPrefilter"
     
     /// The system may hold the previous file while it reads the new one, so the newest of the earlier
@@ -73,7 +71,7 @@ struct URLFilterControlProvider: NEURLFilterControlProvider {
     }
     
     private static func fetch(existingPrefilterTag: String?, log: Log) throws -> NEURLFilterPrefilter? {
-        guard let recordURL = acceptedRecordURL() else {
+        guard let recordURL = URLFilterAcceptedPolicy.privateRecordURL() else {
             // Nothing can be read or stored, so nothing is adopted. A prefilter the system holds stays.
             log.error("URL filter prefilter kept: no private directory", privacy: .public)
             guard existingPrefilterTag != nil else {
@@ -83,11 +81,12 @@ struct URLFilterControlProvider: NEURLFilterControlProvider {
         }
         let accepted = URLFilterAcceptedPolicy.load(from: recordURL)
         let outcome = URLFilterPolicyReader.readAppGroup(of: .main)
-        var decision = try decide(outcome, accepted: accepted, existingTag: existingPrefilterTag, log: log)
-        // Stored before the prefilter is handed over: a record that is not stored is not adopted over
-        // a policy the extension already runs, and is adopted unrecorded when it runs none.
-        if let record = decision.record, !record.save(to: recordURL) {
-            decision = try decide(outcome, accepted: accepted, existingTag: existingPrefilterTag, recordStorable: false, log: log)
+        let decision: URLFilterPolicyReader.Decision
+        do throws(URLFilterPolicyReader.Refusal) {
+            decision = try URLFilterPolicyReader.adopt(outcome, accepted: accepted, recordURL: recordURL, existingTag: existingPrefilterTag)
+        } catch {
+            log.error("URL filter has no policy to serve: \(error.logDescription)", privacy: .public)
+            throw error
         }
         if let reason = decision.reason {
             log.error("URL filter serves the \(decision.source.logDescription): \(reason.logDescription)", privacy: .public)
@@ -115,31 +114,6 @@ struct URLFilterControlProvider: NEURLFilterControlProvider {
             log.error("URL filter prefilter bits passed inline: \(Log.safeName(of: error))", privacy: .public)
             return .smallFilter(Data(bits))
         }
-    }
-    
-    private static func decide(
-        _ outcome: URLFilterPolicyReader.Outcome,
-        accepted: URLFilterAcceptedPolicy.Loaded,
-        existingTag: String?,
-        recordStorable: Bool = true,
-        log: Log
-    ) throws -> URLFilterPolicyReader.Decision {
-        do throws(URLFilterPolicyReader.Refusal) {
-            return try URLFilterPolicyReader.decide(for: outcome, accepted: accepted, existingTag: existingTag, recordStorable: recordStorable)
-        } catch {
-            log.error("URL filter has no policy to serve: \(error.logDescription)", privacy: .public)
-            throw error
-        }
-    }
-    
-    /// The record sits in this extension's own Application Support directory, never in the App Group.
-    private static func acceptedRecordURL() -> URL? {
-        guard let support = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true) else {
-            return nil
-        }
-        return support
-            .appendingPathComponent(privateDirectoryName, isDirectory: true)
-            .appendingPathComponent(acceptedRecordFileName, isDirectory: false)
     }
     
     /// Passes the bits as a file, as Apple recommends for memory. The directory is private to the

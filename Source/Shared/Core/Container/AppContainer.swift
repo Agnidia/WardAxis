@@ -146,7 +146,8 @@ final class AppContainer {
                 bundle: .main,
                 policyDocument: policyDocument,
                 policyStore: URLFilterPolicyStore.appGroup(in: .main),
-                manager: SystemURLFilterManager()
+                manager: SystemURLFilterManager(),
+                safariNotifier: SafariRulesNotifier(bundle: .main)
             ),
             packetTunnelConfiguration: PacketTunnelConfigurationService(
                 bundle: .main,

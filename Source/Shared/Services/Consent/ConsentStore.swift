@@ -23,8 +23,6 @@ actor ConsentStore: ConsentServiceProtocol {
     static let schemaVersion = 1
     static let fileName = "consent.json"
     
-    private static let directoryMode = PrivateFileMode.directory
-    private static let fileMode = PrivateFileMode.file
     private static let logger = Log(category: .storage)
     
     private struct Record: Codable, Equatable {
@@ -162,29 +160,18 @@ actor ConsentStore: ConsentServiceProtocol {
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        let manager = FileManager.default
-        let temporaryURL = directoryURL.appending(path: "\(Self.fileName).\(UUID().uuidString).tmp", directoryHint: .notDirectory)
         do {
             let data = try encoder.encode(document)
             guard data.count <= Self.maximumFileSize else {
                 throw CocoaError(.fileWriteUnknown)
             }
-            try manager.createDirectory(at: directoryURL, withIntermediateDirectories: true, attributes: [.posixPermissions: Self.directoryMode])
-            // `createDirectory` leaves the mode of an existing directory as it was.
-            try manager.setAttributes([.posixPermissions: Self.directoryMode], ofItemAtPath: directoryURL.path(percentEncoded: false))
+            try PrivateFileWriter.prepareDirectory(directoryURL)
             var backup = URLResourceValues()
             backup.isExcludedFromBackup = true
             var excludedURL = directoryURL
             try excludedURL.setResourceValues(backup)
-            guard manager.createFile(atPath: temporaryURL.path(percentEncoded: false), contents: data, attributes: [.posixPermissions: Self.fileMode]) else {
-                throw CocoaError(.fileWriteUnknown)
-            }
-            // `rename(2)` replaces a link at the target instead of writing through it.
-            guard rename(temporaryURL.path(percentEncoded: false), fileURL.path(percentEncoded: false)) == 0 else {
-                throw CocoaError(.fileWriteUnknown)
-            }
+            try PrivateFileWriter.replace(fileURL, with: data)
         } catch {
-            try? manager.removeItem(at: temporaryURL)
             Self.logger.error("Consent write failed", privacy: .public)
             throw .writeFailed
         }
@@ -195,10 +182,7 @@ actor ConsentStore: ConsentServiceProtocol {
             throw .storageUnavailable
         }
         do {
-            // Removes a link itself and never follows it.
-            try FileManager.default.removeItem(at: fileURL)
-        } catch let error as CocoaError where error.code == .fileNoSuchFile {
-            return
+            try PrivateFileWriter.removeIfPresent(fileURL)
         } catch {
             Self.logger.error("Consent removal failed", privacy: .public)
             throw .removeFailed

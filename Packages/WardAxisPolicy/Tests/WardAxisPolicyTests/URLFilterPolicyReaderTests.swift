@@ -31,6 +31,52 @@ struct URLFilterPolicyReaderTests {
     }
     
     @Test
+    func `The withdrawal marker sits next to the policy file`() {
+        let container = URL(fileURLWithPath: "/containers/group", isDirectory: true)
+        
+        #expect(URLFilterPolicyLocation.withdrawalURL(inContainer: container).path == "/containers/group/URLFilter/withdrawn")
+    }
+    
+    /// What a group member can put at the marker's path.
+    enum Marker: CaseIterable, Sendable {
+        case emptyFile
+        case missing
+        case nonEmptyFile
+        case linkToEmptyFile
+        case danglingLink
+        case directory
+#if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+        case fifo
+#endif
+    }
+    
+    @Test(.timeLimit(.minutes(1)), arguments: Marker.allCases)
+    func `Only an empty regular file is a withdrawal`(_ marker: Marker) throws {
+        let workspace = try Workspace()
+        let url = workspace.directory.appendingPathComponent("withdrawn")
+        switch marker {
+        case .emptyFile:
+            try workspace.write(Data(), as: "withdrawn")
+        case .missing:
+            break
+        case .nonEmptyFile:
+            try workspace.write(Data([0]), as: "withdrawn")
+        case .linkToEmptyFile:
+            try FileManager.default.createSymbolicLink(at: url, withDestinationURL: workspace.write(Data(), as: "target"))
+        case .danglingLink:
+            try FileManager.default.createSymbolicLink(at: url, withDestinationURL: workspace.missing)
+        case .directory:
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+#if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+        case .fifo:
+            #expect(mkfifo(url.path, 0o600) == 0)
+#endif
+        }
+        
+        #expect(URLFilterPolicyLocation.isWithdrawn(at: url) == (marker == .emptyFile))
+    }
+    
+    @Test
     func `The App Group identifier is the Info.plist value`() {
         #expect(URLFilterPolicyLocation.appGroupIdentifier(fromInfoValue: "group.com.example.host") == "group.com.example.host")
     }
@@ -689,6 +735,51 @@ struct URLFilterPolicyReaderTests {
         #expect(try fallback.prefilter == prefilter(of: denyAds))
     }
     
+    // MARK: - Adopting with the record on disk
+    
+    private func adopt(_ policy: SecurityPolicy, recordAt url: URL) throws -> URLFilterPolicyReader.Decision {
+        try URLFilterPolicyReader.adopt(.accepted(policy), accepted: URLFilterAcceptedPolicy.load(from: url), recordURL: url, existingTag: nil)
+    }
+    
+    @Test
+    func `Adopting a policy stores its record before the caller serves it`() throws {
+        let workspace = try Workspace()
+        
+        let decision = try adopt(policy(revision: 6), recordAt: workspace.record)
+        
+        #expect(decision.source == .appGroup)
+        #expect(decision.reason == nil)
+        #expect(try URLFilterAcceptedPolicy.load(from: workspace.record) == accepted(policy(revision: 6)))
+    }
+    
+    @Test
+    func `Adopting with a record that cannot be saved keeps serving the earlier policy`() throws {
+        let workspace = try Workspace()
+        #expect(try record(of: denyAds).save(to: workspace.record))
+        try FileManager.default.moveItem(at: workspace.record, to: workspace.unstorableRecord)
+        
+        let decision = try adopt(policy(revision: 6, hosts: ["newer.example"]), recordAt: workspace.unstorableRecord)
+        
+        #expect(decision.source == .acceptedCopy)
+        #expect(decision.reason == .acceptedRecordNotStored)
+        #expect(try decision.prefilter == prefilter(of: denyAds))
+        #expect(try URLFilterAcceptedPolicy.load(from: workspace.unstorableRecord) == accepted(denyAds))
+    }
+    
+    @Test
+    func `Adopting with no earlier policy and a record that cannot be saved serves the document without one`() throws {
+        let workspace = try Workspace()
+        let newer = policy(revision: 6, hosts: ["newer.example"])
+        
+        let decision = try adopt(newer, recordAt: workspace.unstorableRecord)
+        
+        #expect(decision.source == .appGroup)
+        #expect(decision.record == nil)
+        #expect(decision.reason == .acceptedRecordNotStored)
+        #expect(try decision.prefilter == prefilter(of: newer))
+        #expect(URLFilterAcceptedPolicy.load(from: workspace.unstorableRecord) == .none)
+    }
+    
     // MARK: - Documents in the App Group that must not stop the filter
     
     enum Tamper: CaseIterable, CustomTestStringConvertible, Sendable {
@@ -716,7 +807,7 @@ struct URLFilterPolicyReaderTests {
             self == .staleRevision || self == .sameRevisionOtherContent
         }
         
-        fileprivate func apply(in workspace: Workspace) throws -> URL {
+        func apply(in workspace: Workspace) throws -> URL {
             let url = workspace.directory.appendingPathComponent("policy.json")
             switch self {
             case .staleRevision:

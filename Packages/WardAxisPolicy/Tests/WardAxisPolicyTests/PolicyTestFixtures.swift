@@ -62,4 +62,15 @@ struct Workspace {
     var missing: URL {
         directory.appendingPathComponent("absent.json")
     }
+    
+    /// Where a test keeps the record of the accepted policy, apart from the policy files.
+    var record: URL {
+        directory.appendingPathComponent("Private", isDirectory: true).appendingPathComponent("accepted.json")
+    }
+    
+    /// A record path that reads normally and never saves: the temporary name a save writes first is over
+    /// the file-name limit. It needs no permission change, so it holds for root too.
+    var unstorableRecord: URL {
+        directory.appendingPathComponent(String(repeating: "r", count: 240))
+    }
 }

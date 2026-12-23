@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Synchronization
 import Testing
 import WardAxisCore
 import WardAxisPolicy
@@ -58,6 +59,7 @@ struct URLFilterConfigurationServiceTests {
         let manager: MockURLFilterManager
         let store: MockURLFilterPolicyStore
         let log: MockURLFilterEventLog
+        let notifier: MockSafariRulesNotifier
         /// Private to the fixture, so no other test's notification reaches its service.
         let center: NotificationCenter
         let service: URLFilterConfigurationService
@@ -70,7 +72,8 @@ struct URLFilterConfigurationServiceTests {
         document: Data? = document,
         allowsInsecureHTTP: Bool = false,
         manager makeManager: (MockURLFilterEventLog) -> MockURLFilterManager = { MockURLFilterManager(log: $0) },
-        storedDocument: Data? = nil
+        storedDocument: Data? = nil,
+        safariNotifier: any SafariRulesNotifierProtocol? = nil
     ) throws -> Fixture {
         var info: [String: Any] = ["CFBundleIdentifier": Self.hostID]
         if let url {
@@ -87,15 +90,17 @@ struct URLFilterConfigurationServiceTests {
         let manager = makeManager(log)
         let store = MockURLFilterPolicyStore(log: log, stored: storedDocument)
         let center = NotificationCenter()
+        let notifier = MockSafariRulesNotifier()
         let service = URLFilterConfigurationService(
             bundle: host.bundle,
             policyDocument: document,
             policyStore: store,
             manager: manager,
+            safariNotifier: safariNotifier ?? notifier,
             allowsInsecureHTTP: allowsInsecureHTTP,
             notificationCenter: center
         )
-        return Fixture(host: host, manager: manager, store: store, log: log, center: center, service: service)
+        return Fixture(host: host, manager: manager, store: store, log: log, notifier: notifier, center: center, service: service)
     }
     
     private func ownManager(isEnabled: Bool) -> (MockURLFilterEventLog) -> MockURLFilterManager {
@@ -848,14 +853,17 @@ struct URLFilterConfigurationServiceTests {
     }
     
     @Test
-    func `Removing with nothing saved does nothing and touches no file`() async throws {
+    func `Removing with nothing saved removes no configuration and still withdraws the document`() async throws {
         let fixture = try makeFixture(storedDocument: Self.document)
         
         try await fixture.service.remove()
+        await fixture.service.pendingSafariRequest()
         
         #expect(fixture.manager.removeCount == 0)
         #expect(fixture.store.writes.isEmpty)
-        #expect(fixture.store.removeCount == 0)
+        #expect(fixture.store.removeCount == 1)
+        #expect(fixture.store.isWithdrawn)
+        #expect(fixture.notifier.requestCount == 1)
     }
     
     @Test
@@ -872,13 +880,213 @@ struct URLFilterConfigurationServiceTests {
     }
     
     @Test
-    func `A policy file that cannot be removed does not fail the removal`() async throws {
+    func `A policy file that cannot be withdrawn is reported after the configuration is removed`() async throws {
         let fixture = try makeFixture(manager: ownManager(isEnabled: true), storedDocument: Self.document)
         fixture.store.error = .removeFailed
         
-        try await fixture.service.remove()
+        await #expect(throws: URLFilterConfigurationError.policyNotWithdrawn) {
+            try await fixture.service.remove()
+        }
         
         #expect(fixture.manager.removeCount == 1)
+    }
+    
+    // MARK: - Safari rules check (ADR 0043 D1)
+    
+    /// The requests counted once the last one started has ended.
+    private func requestCount(_ fixture: Fixture) async -> Int {
+        await fixture.service.pendingSafariRequest()
+        return fixture.notifier.requestCount
+    }
+    
+    @Test
+    func `A changed document and a withdrawal each ask Safari to check once`() async throws {
+        let fixture = try makeFixture()
+        
+        _ = try await fixture.service.setEnabled(true)
+        #expect(await requestCount(fixture) == 1)
+        try await fixture.service.remove()
+        #expect(await requestCount(fixture) == 2)
+    }
+    
+    @Test
+    func `Saving a changed policy asks once, and saving it again asks nothing`() async throws {
+        let fixture = try makeFixture(manager: ownManager(isEnabled: true), storedDocument: Self.newerDocument)
+        
+        _ = try await fixture.service.savePolicy()
+        #expect(await requestCount(fixture) == 1)
+        _ = try await fixture.service.savePolicy()
+        #expect(await requestCount(fixture) == 1)
+    }
+    
+    @Test
+    func `A call that changes no document asks nothing`() async throws {
+        let unchanged = try makeFixture(manager: ownManager(isEnabled: false), storedDocument: Self.document)
+        _ = try await unchanged.service.setEnabled(true)
+        let turnedOff = try makeFixture(manager: ownManager(isEnabled: true), storedDocument: Self.document)
+        _ = try await turnedOff.service.setEnabled(false)
+        let disabled = try makeFixture(manager: ownManager(isEnabled: false), storedDocument: Self.newerDocument)
+        _ = try await disabled.service.savePolicy()
+        let withoutDocument = try makeFixture(document: nil)
+        _ = try await withoutDocument.service.setEnabled(true)
+        let loaded = try makeFixture(manager: ownManager(isEnabled: true), storedDocument: Self.document)
+        _ = try await loaded.service.load()
+        
+        for fixture in [unchanged, turnedOff, disabled, withoutDocument, loaded] {
+            #expect(await requestCount(fixture) == 0)
+        }
+    }
+    
+    @Test
+    func `A refused or failed write asks nothing`() async throws {
+        let refused = try makeFixture(document: Self.refusedDocument, manager: ownManager(isEnabled: true))
+        await #expect(throws: URLFilterConfigurationError.policyRefused) {
+            _ = try await refused.service.savePolicy()
+        }
+        let failed = try makeFixture(manager: ownManager(isEnabled: true))
+        failed.store.error = .writeFailed
+        await #expect(throws: URLFilterConfigurationError.policyNotWritten) {
+            _ = try await failed.service.savePolicy()
+        }
+        await #expect(throws: URLFilterConfigurationError.policyNotWritten) {
+            _ = try await failed.service.setEnabled(true)
+        }
+        
+        #expect(await requestCount(refused) == 0)
+        #expect(await requestCount(failed) == 0)
+    }
+    
+    @Test
+    func `A removal that the system refuses or cannot read withdraws nothing and asks nothing`() async throws {
+        let refused = try makeFixture(manager: ownManager(isEnabled: true), storedDocument: Self.document)
+        refused.manager.removeError = NEURLFilterManager.Error.configurationCannotBeRemoved
+        await #expect(throws: URLFilterConfigurationError.configurationCannotBeRemoved) {
+            try await refused.service.remove()
+        }
+        let unreadable = try makeFixture(storedDocument: Self.document)
+        unreadable.manager.loadError = NEURLFilterManager.Error.configurationInternalError
+        await #expect(throws: URLFilterConfigurationError.internalError) {
+            try await unreadable.service.remove()
+        }
+        
+        #expect(unreadable.store.removeCount == 0)
+        #expect(await requestCount(refused) == 0)
+        #expect(await requestCount(unreadable) == 0)
+    }
+    
+    @Test
+    func `A withdrawal the store cannot write asks nothing and is reported`() async throws {
+        let saved = try makeFixture(manager: ownManager(isEnabled: true), storedDocument: Self.document)
+        let nothingSaved = try makeFixture(storedDocument: Self.document)
+        
+        for fixture in [saved, nothingSaved] {
+            fixture.store.error = .removeFailed
+            await #expect(throws: URLFilterConfigurationError.policyNotWithdrawn) {
+                try await fixture.service.remove()
+            }
+            
+            #expect(await requestCount(fixture) == 0)
+            #expect(fixture.store.stored == Self.document)
+        }
+    }
+    
+    @Test
+    func `The check is asked for even when a later step of the save fails`() async throws {
+        let stage = try makeFixture()
+        stage.manager.stageError = NEURLFilterManager.Error.configurationInvalid
+        await #expect(throws: URLFilterConfigurationError.configurationInvalid) {
+            _ = try await stage.service.setEnabled(true)
+        }
+        let save = try makeFixture()
+        save.manager.saveError = NEURLFilterManager.Error.configurationPermissionDenied
+        await #expect(throws: URLFilterConfigurationError.permissionDenied) {
+            _ = try await save.service.setEnabled(true)
+        }
+        let reset = try makeFixture(manager: ownManager(isEnabled: true), storedDocument: Self.newerDocument)
+        reset.manager.resetError = NEURLFilterManager.Error.configurationNotLoaded
+        await #expect(throws: URLFilterConfigurationError.internalError) {
+            _ = try await reset.service.savePolicy()
+        }
+        
+        for fixture in [stage, save, reset] {
+            #expect(await requestCount(fixture) == 1)
+        }
+    }
+    
+    @Test
+    func `A first save that fails withdraws the document, and a later one keeps it`() async throws {
+        let first = try makeFixture()
+        let later = try makeFixture(manager: ownManager(isEnabled: false), storedDocument: Self.newerDocument)
+        
+        for fixture in [first, later] {
+            fixture.manager.saveError = NEURLFilterManager.Error.configurationPermissionDenied
+            await #expect(throws: URLFilterConfigurationError.permissionDenied) {
+                _ = try await fixture.service.setEnabled(true)
+            }
+        }
+        
+        #expect(first.store.stored == nil)
+        #expect(first.store.isWithdrawn)
+        #expect(later.store.stored == Self.document)
+        #expect(!later.store.isWithdrawn)
+    }
+    
+    /// Holds each request until ``release()``, as a Safari that does not answer does.
+    private final class HeldSafariNotifier: SafariRulesNotifierProtocol, Sendable {
+        private struct State {
+            var waiting: [CheckedContinuation<Void, Never>] = []
+            var isReleased = false
+            var endedCount = 0
+        }
+        
+        private let state = Mutex(State())
+        
+        var endedCount: Int {
+            state.withLock { $0.endedCount }
+        }
+        
+        func requestRulesCheck() async {
+            await withCheckedContinuation { continuation in
+                let isReleased = state.withLock { state in
+                    if !state.isReleased {
+                        state.waiting.append(continuation)
+                    }
+                    return state.isReleased
+                }
+                if isReleased {
+                    continuation.resume()
+                }
+            }
+            state.withLock { $0.endedCount += 1 }
+        }
+        
+        func release() {
+            let waiting = state.withLock { state in
+                state.isReleased = true
+                defer { state.waiting = [] }
+                return state.waiting
+            }
+            for continuation in waiting {
+                continuation.resume()
+            }
+        }
+    }
+    
+    /// A service that awaited the notifier would never return here, and the time limit would fail the test.
+    @Test(.timeLimit(.minutes(1)))
+    func `Neither a save nor the removal queued behind it waits for Safari`() async throws {
+        let held = HeldSafariNotifier()
+        let fixture = try makeFixture(safariNotifier: held)
+        
+        _ = try await fixture.service.setEnabled(true)
+        try await fixture.service.remove()
+        
+        #expect(held.endedCount == 0)
+        #expect(fixture.manager.removeCount == 1)
+        held.release()
+        while held.endedCount < 2 {
+            await Task.yield()
+        }
     }
     
     // MARK: - Error mapping
@@ -1022,7 +1230,8 @@ struct URLFilterConfigurationServiceTests {
             bundle: host.bundle,
             policyDocument: Self.document,
             policyStore: MockURLFilterPolicyStore(),
-            manager: MockURLFilterManager()
+            manager: MockURLFilterManager(),
+            safariNotifier: MockSafariRulesNotifier()
         )
         
         await #expect(throws: URLFilterConfigurationError.unsupportedPlatform) {
@@ -1062,6 +1271,7 @@ struct URLFilterConfigurationServiceTests {
         (.foreignConfiguration, "foreignConfiguration"),
         (.permissionDenied, "permissionDenied"),
         (.policyNotWritten, "policyNotWritten"),
+        (.policyNotWithdrawn, "policyNotWithdrawn"),
         (.policyRefused, "policyRefused"),
         (.configurationInvalid, "configurationInvalid"),
         (.configurationDisabled, "configurationDisabled"),
@@ -1137,7 +1347,8 @@ struct URLFilterConfigurationServiceTests {
             bundle: host.bundle,
             policyDocument: document,
             policyStore: MockURLFilterPolicyStore(),
-            manager: MockURLFilterManager()
+            manager: MockURLFilterManager(),
+            safariNotifier: MockSafariRulesNotifier()
         )
         
         #expect(service.policyCoverage == .compiled(keywordCount: 1, skippedRuleCount: 1, defaultDenyNotExpressible: false))

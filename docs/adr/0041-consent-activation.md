@@ -6,6 +6,8 @@ Accepted on 2026-12-16 (NET-026, #38).
 
 Amended on 2026-12-22 (NET-027, #39): the Safari extension gives block rules without a consent component. See [ADR 0042](0042-safari-blocking-rules.md) and [D1](#d1-one-consent-per-component-that-the-app-can-activate-t1).
 
+Amended on 2026-12-22 (NET-028, #40): withdrawing the URL filter consent also clears the Safari block rules, which come from the same policy document. See [ADR 0043](0043-safari-rule-updates.md) D3.
+
 ## Context
 
 App Review asks for consent before any monitoring, and for every network extension to be explained before the system prompt. [ADR 0013](0013-privacy-disclosures.md) D4 decided one consent screen per component. [ADR 0025](0025-system-extension-lifecycle.md), [ADR 0026](0026-filter-configuration.md) and [ADR 0040](0040-packet-tunnel-dns-filter.md) D7 used confirmation dialogs until NET-026. The URL filter switch and the DNS routing switch had none. The acceptance criterion of NET-026 is: *given a fresh install, when the app launches, then no provider starts before consent*. Its second requirement: *withdrawing consent turns protection off*.

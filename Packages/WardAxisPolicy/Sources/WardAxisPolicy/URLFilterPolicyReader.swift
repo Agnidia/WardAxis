@@ -16,12 +16,27 @@ public enum URLFilterPolicyLocation {
     public static let appGroupInfoKey = "WardAxisAppGroupIdentifier"
     public static let directoryName = "URLFilter"
     public static let fileName = "policy.json"
+    /// An empty file that says the app withdrew the policy (ADR 0043 D3).
+    public static let withdrawalFileName = "withdrawn"
     
     /// The document inside the App Group `container`.
     public static func fileURL(inContainer container: URL) -> URL {
         container
             .appendingPathComponent(directoryName, isDirectory: true)
             .appendingPathComponent(fileName, isDirectory: false)
+    }
+    
+    /// The withdrawal marker inside the App Group `container`.
+    public static func withdrawalURL(inContainer container: URL) -> URL {
+        container
+            .appendingPathComponent(directoryName, isDirectory: true)
+            .appendingPathComponent(withdrawalFileName, isDirectory: false)
+    }
+    
+    /// `true` only for an empty regular file at `url`. An accepted policy document wins over it, so a
+    /// leftover marker never lifts a block (``SafariRulesReply``).
+    public static func isWithdrawn(at url: URL) -> Bool {
+        BoundedFileReader.read(at: url, maximum: 0) == .data(Data())
     }
     
     /// The App Group that `bundle` names under ``appGroupInfoKey``, or `nil` when it names none or the
@@ -277,6 +292,23 @@ public enum URLFilterPolicyReader {
                 return adopt(policy, prefilter, earlier: accepted, reason: .acceptedRecordUnreadable, existingTag: existingTag, recordStorable: recordStorable)
             }
         }
+    }
+    
+    /// ``decide(for:accepted:existingTag:recordStorable:)`` with the record stored at `recordURL` before
+    /// the caller serves the policy. A record that cannot be stored is decided again without one.
+    /// `accepted` is what ``URLFilterAcceptedPolicy/load(from:)`` gave for the same URL; the caller
+    /// keeps the load and this call under one lock.
+    public static func adopt(
+        _ outcome: Outcome,
+        accepted: URLFilterAcceptedPolicy.Loaded,
+        recordURL: URL,
+        existingTag: String?
+    ) throws(Refusal) -> Decision {
+        let decision = try decide(for: outcome, accepted: accepted, existingTag: existingTag)
+        guard let record = decision.record, !record.save(to: recordURL) else {
+            return decision
+        }
+        return try decide(for: outcome, accepted: accepted, existingTag: existingTag, recordStorable: false)
     }
     
     // MARK: - Private

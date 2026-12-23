@@ -182,6 +182,9 @@ struct SafariBlockingRulesTests {
         let golden = try String(decoding: Fixture.data("safari-rules-reply"), as: UTF8.self)
         let expected = golden.trimmingCharacters(in: .whitespacesAndNewlines)
         
-        #expect(try SafariRulesReply(.accepted(denyAds)).jsonString() == expected)
+        let workspace = try Workspace()
+        let reply = SafariRulesReply(.accepted(denyAds), isWithdrawn: false, recordURL: workspace.record)
+        
+        #expect(try reply.jsonString() == expected)
     }
 }

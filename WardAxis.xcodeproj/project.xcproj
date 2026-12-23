@@ -78,6 +78,7 @@
             "UnitTests/Core/LocalizationCoverageTests.swift",
             "UnitTests/Core/PacketTunnelConfigurationServiceTests.swift",
             "UnitTests/Core/ProviderDiagnosticsServiceTests.swift",
+            "UnitTests/Core/SafariRulesNotifierTests.swift",
             "UnitTests/Core/SystemExtensionIdentifierTests.swift",
             "UnitTests/Core/SystemExtensionServiceTests.swift",
             "UnitTests/Core/TemporaryBundle.swift",

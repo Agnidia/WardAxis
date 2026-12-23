@@ -7,8 +7,9 @@
 
 // Trust boundary: the native reply is checked before it reaches declarativeNetRequest, so a faulty
 // reply can neither redirect, allow or rewrite a request, and a refused one leaves the installed
-// rules in place. An empty list is valid and clears them: an audit policy blocks nothing.
-// No host, rule or reply is ever logged: they disclose the user's policy.
+// rules in place. An empty list is valid and clears them: it comes from an audit policy or from a
+// withdrawn one. A push from the app only asks for a check: rules come from the reply alone.
+// No host, rule, reply or push is ever logged: they disclose the user's policy.
 
 "use strict";
 
@@ -40,7 +41,13 @@ const RESOURCE_TYPES = [
     "other",
 ];
 
+const ALARM_NAME = "refresh-rules";
+const REPLY_TIMEOUT_MS = 20 * 1000;
+
 let pendingRefresh = null;
+let refreshAgain = false;
+// Held for the life of the page, so the port is not collected while the app can still post to it.
+let pushPort = null;
 
 // An unknown key is refused, not dropped: it could change what the rule does.
 function isObjectWithOnly(value, keys) {
@@ -94,14 +101,48 @@ function replacementRules(reply) {
     return rules;
 }
 
+// Compares every field this script sets, so rules of an earlier build are replaced too.
+function isInstalled(installed, rules) {
+    if (installed.length !== rules.length) {
+        return false;
+    }
+    const byID = new Map(installed.map((rule) => [rule.id, rule]));
+    return rules.every((rule) => {
+        const current = byID.get(rule.id);
+        return current?.priority === rule.priority
+            && current.action?.type === rule.action.type
+            && current.condition?.regexFilter === rule.condition.regexFilter
+            && current.condition.resourceTypes?.length === rule.condition.resourceTypes.length
+            && rule.condition.resourceTypes.every((type) => current.condition.resourceTypes.includes(type));
+    });
+}
+
+// A handler that never answers would otherwise hold every later refresh. A late reply is dropped.
+async function nativeReply() {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("No reply")), REPLY_TIMEOUT_MS);
+    });
+    try {
+        // Safari ignores the application identifier and always reaches the containing app's handler.
+        const reply = browser.runtime.sendNativeMessage("application.id", { request: "rules" });
+        return await Promise.race([reply, timeout]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function applyNativeRules() {
-    // Safari ignores the application identifier and always reaches the containing app's handler.
-    const reply = await browser.runtime.sendNativeMessage("application.id", { request: "rules" });
+    const reply = await nativeReply();
     const addRules = replacementRules(reply);
     if (addRules === null) {
         return;
     }
     const installed = await browser.declarativeNetRequest.getDynamicRules();
+    // Safari compiles the whole set again on every update.
+    if (isInstalled(installed, addRules)) {
+        return;
+    }
     // One call, so there is no moment without rules and a rejected set leaves the old one in place.
     await browser.declarativeNetRequest.updateDynamicRules({
         removeRuleIds: installed.map((rule) => rule.id),
@@ -109,18 +150,58 @@ async function applyNativeRules() {
     });
 }
 
+async function runRefreshes() {
+    do {
+        refreshAgain = false;
+        // The error is not logged: a parse or rule error can quote the reply.
+        await applyNativeRules().catch(() => console.error("WardAxis could not refresh its blocking rules."));
+    } while (refreshAgain);
+    // Cleared in the same turn as the last check, so no push falls between the two.
+    pendingRefresh = null;
+}
+
 // Runs never overlap: two would each remove the IDs they read and then collide on the ones they add.
 function refresh() {
-    pendingRefresh ??= applyNativeRules()
-        // The error is not logged: a parse or rule error can quote the reply.
-        .catch(() => console.error("WardAxis could not refresh its blocking rules."))
-        .finally(() => {
-            pendingRefresh = null;
-        });
+    pendingRefresh ??= runRefreshes();
     return pendingRefresh;
+}
+
+// A running refresh may have read the older document, so one more run follows it.
+function refreshAfterPush() {
+    refreshAgain = pendingRefresh !== null;
+    return refresh();
+}
+
+// Safari keeps alarms in memory, so each load creates it again, and the same name replaces it. A
+// failure costs only the periodic check.
+async function startPeriodicRefresh() {
+    try {
+        browser.alarms.onAlarm.addListener(refresh);
+        await browser.alarms.create(ALARM_NAME, { periodInMinutes: 1 });
+    } catch {
+        console.error("WardAxis could not schedule its rule refresh.");
+    }
+}
+
+// Only macOS apps can push, and an open port keeps the page loaded for longer, so iOS opens none.
+// The message is untrusted and never read. A port that is missing, fails
+// or disconnects is not reopened here: the alarm still checks, and the next load connects again.
+async function listenForPush() {
+    try {
+        const { os } = await browser.runtime.getPlatformInfo();
+        if (os !== "mac") {
+            return;
+        }
+        pushPort = browser.runtime.connectNative?.("application.id") ?? null;
+        pushPort?.onMessage.addListener(() => refreshAfterPush());
+    } catch {
+        pushPort = null;
+    }
 }
 
 // Registered before any await, so the event that woke the background page is not lost.
 browser.runtime.onInstalled.addListener(refresh);
 browser.runtime.onStartup.addListener(refresh);
+startPeriodicRefresh();
 refresh();
+listenForPush();
