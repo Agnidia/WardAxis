@@ -136,12 +136,12 @@ struct EmbeddedBundlesTests {
 
 #if os(macOS) || os(iOS)
     @Test
-    func `The Safari extension can block requests and ask the app for rules, and nothing else`() throws {
+    func `The Safari extension can block requests, ask the app for rules and wake itself, and nothing else`() throws {
         let bundle = try Self.safariExtension()
         
         let manifest = try JSONDecoder().decode(WebExtensionManifest.self, from: Self.resource("manifest.json", in: bundle.url))
         
-        #expect(manifest.permissions.sorted() == ["declarativeNetRequest", "nativeMessaging"])
+        #expect(manifest.permissions.sorted() == ["alarms", "declarativeNetRequest", "nativeMessaging"])
         #expect(manifest.hostPermissions?.isEmpty ?? true)
         #expect(manifest.optionalPermissions == nil)
         #expect(manifest.optionalHostPermissions == nil)
@@ -152,6 +152,16 @@ struct EmbeddedBundlesTests {
         for script in manifest.background.scripts {
             #expect(try !Self.resource(script, in: bundle.url).isEmpty, "\(script)")
         }
+    }
+    
+    /// The app sends its check request to this identifier, so another one would leave every push unheard.
+    @Test
+    func `The app messages the Safari extension it embeds`() throws {
+        let bundle = try Self.safariExtension()
+        
+        let identifier = try SystemExtensionIdentifier.resolve(in: .main, infoKey: SafariRulesNotifier.extensionInfoKey)
+        
+        #expect(identifier == bundle.bundleID)
     }
     
     @Test

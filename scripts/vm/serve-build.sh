@@ -26,6 +26,8 @@ ROOT="$(cd "$DIR/../.." && pwd)"
 readonly DIR ROOT
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 source "$DIR/lib.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/host.sh
+source "$ROOT/scripts/lib/host.sh"
 readonly HOST="$UTM_HOST"
 readonly PORT="$SERVE_PORT"
 readonly SHIM_PORT="1080"
@@ -47,7 +49,9 @@ xcodebuild_debug() {
 if [[ "$build" == "1" ]]; then
     [[ -z "$APP" ]] || fail "pass either --build or APP, not both"
     printf 'Building WardAxis (Debug, macOS)...\n'
-    xcodebuild_debug build -quiet || fail "the build failed"
+    # The Safari steps of run-checks.sh turn the URL filter on to store its policy.
+    use_placeholder_pir
+    xcodebuild_debug ${pir_build_settings[@]+"${pir_build_settings[@]}"} build -quiet || fail "the build failed"
 fi
 if [[ -z "$APP" ]]; then
     products="$(xcodebuild_debug -showBuildSettings 2>/dev/null | awk -F' = ' '/ BUILT_PRODUCTS_DIR /{print $2; exit}')"
@@ -76,8 +80,9 @@ codesign -s - -f "$SERVE/vm/wardaxis-ax" 2>/dev/null || fail "wardaxis-ax could 
 
 TEAM="$(team_of "$APP")"
 [[ "$TEAM" =~ ^[A-Z0-9]{10}$ ]] || fail "$APP has no valid signing team"
-# The same two commands as printed below, for the typed one-liner.
-printf 'curl -fsSO http://%s:%s/vm-scripts.zip && ditto -x -k vm-scripts.zip .\nEXPECTED_TEAM=%s vm/install-build.sh && vm/run-checks.sh\n' \
+# The same two commands as printed below, for the typed one-liner. Its arguments go to
+# run-checks.sh (run-recorded.sh passes --only).
+printf 'curl -fsSO http://%s:%s/vm-scripts.zip && ditto -x -k vm-scripts.zip .\nEXPECTED_TEAM=%s vm/install-build.sh && vm/run-checks.sh "$@"\n' \
     "$HOST" "$PORT" "$TEAM" >"$SERVE/i"
 
 # The public half of the VM ssh key (vm-ssh.sh), for enable-ssh.sh. The private half

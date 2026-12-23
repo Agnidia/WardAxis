@@ -11,7 +11,7 @@ import XCTest
 /// The acceptance check of ADR 0040 on a lab iPhone, iPad or Apple TV: turns the DNS protection
 /// tunnel on with demo policy revision 7, answers the VPN prompt, and reads the app's lookup probe:
 /// the denied `example.net` is not found while `example.com` resolves, and with the tunnel off
-/// `example.net` resolves again. Runs only when `WARDAXIS_DEVICE_CHECKS` is `dns-tunnel` or `all`.
+/// `example.net` resolves again. Runs only when `WARDAXIS_DEVICE_CHECKS` includes `dns-tunnel`.
 ///
 /// Trust boundary: the host script to the lab device. The tear-down always turns the tunnel off,
 /// so the device does not keep blocking a real name after the run.
@@ -35,7 +35,7 @@ final class DNSTunnelDeviceUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         try XCTSkipUnless(
-            DeviceChecksMode.current.includesDNSTunnel,
+            DeviceChecksMode.current.includes(.dnsTunnel),
             "Device checks off: set \(DeviceChecksMode.environmentKey)=dns-tunnel"
         )
     }
@@ -141,18 +141,6 @@ final class DNSTunnelDeviceUITests: XCTestCase {
     @MainActor
     private func waitForText(_ identifier: String, in app: XCUIApplication, _ expected: String, timeout: TimeInterval) -> Bool {
         waitUntil(timeout) { self.text(of: identifier, in: app).contains(expected) }
-    }
-    
-    @MainActor
-    private func waitUntil(_ timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        repeat {
-            if condition() {
-                return true
-            }
-            Thread.sleep(forTimeInterval: 0.5)
-        } while Date() < deadline
-        return condition()
     }
     
     @MainActor

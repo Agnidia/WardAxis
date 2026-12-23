@@ -8,6 +8,7 @@
 import Foundation
 import WardAxisCore
 import WardAxisPolicy
+import WardAxisTelemetry
 
 /// Why the policy document could not be stored. Fixed names only, never a path or a document byte.
 enum URLFilterPolicyStoreError: Error, Equatable, Sendable {
@@ -31,18 +32,21 @@ enum URLFilterPolicyStoreError: Error, Equatable, Sendable {
 /// Hands the policy document to the URLFilter extension. The system URL filter has no provider
 /// configuration, so the App Group container is the only channel (ADR 0038 D3).
 protocol URLFilterPolicyStoreProtocol: Sendable {
-    /// Stores `document` for the extension. Returns `true` when the stored bytes changed, so the caller
-    /// resets the PIR cache only then.
+    /// Stores `document` for the extensions, then deletes the withdrawal marker. Returns `true` when the
+    /// stored bytes changed, so the caller resets the PIR cache only then. A marker that cannot be deleted
+    /// does not fail the write, because the document wins over it.
     @discardableResult
     func write(_ document: Data) throws(URLFilterPolicyStoreError) -> Bool
     
-    /// Deletes the stored document, which only a removed configuration does: the extension keeps the
-    /// policy it accepted when the file is gone, so a deletion never lifts a block. `true` when a file went.
+    /// Withdraws the stored document (ADR 0043 D3): puts the withdrawal marker in place, then deletes the
+    /// document. Only a removal does this. The URL filter keeps the policy it accepted when the file is
+    /// gone, and the Safari extension clears its rules on the marker. A marker that cannot be written fails
+    /// the call before the document is touched. `true` when a document file went.
     @discardableResult
     func remove() throws(URLFilterPolicyStoreError) -> Bool
 }
 
-/// Writes `URLFilter/policy.json` in the App Group container.
+/// Writes `URLFilter/policy.json` and the withdrawal marker in the App Group container.
 ///
 /// Trust boundary: TB2. The extension reads the file and refuses anything it does not accept, so this
 /// writer is the one place that decides who can change it: the directory is `0700` and the file `0600`,
@@ -55,8 +59,7 @@ struct URLFilterPolicyStore: URLFilterPolicyStoreProtocol {
     /// Info.plist key the build fills from `APP_GROUP_ID`.
     static let appGroupInfoKey = URLFilterPolicyLocation.appGroupInfoKey
     
-    private static let directoryMode = PrivateFileMode.directory
-    private static let fileMode = PrivateFileMode.file
+    private static let logger = Log(category: .filter)
     
     private let resolveContainer: @Sendable () -> URL?
     
@@ -85,34 +88,44 @@ struct URLFilterPolicyStore: URLFilterPolicyStoreProtocol {
     
     @discardableResult
     func write(_ document: Data) throws(URLFilterPolicyStoreError) -> Bool {
-        let fileURL = try fileURL()
+        let containerURL = try container()
+        let fileURL = URLFilterPolicyLocation.fileURL(inContainer: containerURL)
         guard document.count <= SchemaLimits.maximumDocumentSize else {
             throw .tooLarge
         }
-        let directoryURL = fileURL.deletingLastPathComponent()
+        let changed: Bool
         do {
-            try prepareDirectory(directoryURL)
-            if Self.currentBytes(at: fileURL) == document {
+            try PrivateFileWriter.prepareDirectory(fileURL.deletingLastPathComponent())
+            changed = Self.currentBytes(at: fileURL) != document
+            if changed {
+                try PrivateFileWriter.replace(fileURL, with: document)
+            } else {
                 // The bytes stay; the mode is made sure again in case an earlier write left another.
-                try FileManager.default.setAttributes([.posixPermissions: Self.fileMode], ofItemAtPath: fileURL.path(percentEncoded: false))
-                return false
+                try FileManager.default.setAttributes([.posixPermissions: PrivateFileMode.file], ofItemAtPath: fileURL.path(percentEncoded: false))
             }
-            try replace(fileURL, with: document, in: directoryURL)
-            return true
         } catch {
             throw .writeFailed
         }
+        // Only after the document is in place, so no step leaves the marker with no document.
+        removeWithdrawalMarker(at: URLFilterPolicyLocation.withdrawalURL(inContainer: containerURL))
+        return changed
     }
     
     @discardableResult
     func remove() throws(URLFilterPolicyStoreError) -> Bool {
-        let fileURL = try fileURL()
+        let containerURL = try container()
+        let fileURL = URLFilterPolicyLocation.fileURL(inContainer: containerURL)
+        let markerURL = URLFilterPolicyLocation.withdrawalURL(inContainer: containerURL)
         do {
-            // Removes a link or a FIFO itself and follows neither.
-            try FileManager.default.removeItem(at: fileURL)
-            return true
-        } catch let error as CocoaError where error.code == .fileNoSuchFile {
-            return false
+            try PrivateFileWriter.prepareDirectory(markerURL.deletingLastPathComponent())
+            // A directory planted at the path would stop the rename. The document is still in force here.
+            try PrivateFileWriter.removeIfPresent(markerURL)
+            try PrivateFileWriter.replace(markerURL, with: Data())
+        } catch {
+            throw .removeFailed
+        }
+        do {
+            return try PrivateFileWriter.removeIfPresent(fileURL)
         } catch {
             throw .removeFailed
         }
@@ -120,46 +133,18 @@ struct URLFilterPolicyStore: URLFilterPolicyStoreProtocol {
     
     // MARK: - Private
     
-    private func fileURL() throws(URLFilterPolicyStoreError) -> URL {
+    private func container() throws(URLFilterPolicyStoreError) -> URL {
         guard let containerURL = resolveContainer() else {
             throw .containerUnavailable
         }
-        return URLFilterPolicyLocation.fileURL(inContainer: containerURL)
+        return containerURL
     }
     
-    private func prepareDirectory(_ directoryURL: URL) throws {
-        let manager = FileManager.default
-        try manager.createDirectory(
-            at: directoryURL,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: Self.directoryMode]
-        )
-        // An existing directory keeps the mode it had, so set it again.
-        try manager.setAttributes([.posixPermissions: Self.directoryMode], ofItemAtPath: directoryURL.path(percentEncoded: false))
-    }
-    
-    /// Writes a temporary file created with the final mode, then swaps it in. The rename is atomic, so
-    /// the extension reads the old document or the new one, never a mix.
-    private func replace(_ fileURL: URL, with document: Data, in directoryURL: URL) throws {
-        let manager = FileManager.default
-        let temporaryURL = directoryURL.appending(path: "\(URLFilterPolicyLocation.fileName).\(UUID().uuidString).tmp", directoryHint: .notDirectory)
-        guard manager.createFile(
-            atPath: temporaryURL.path(percentEncoded: false),
-            contents: document,
-            attributes: [.posixPermissions: Self.fileMode]
-        ) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
+    private func removeWithdrawalMarker(at markerURL: URL) {
         do {
-            // `rename(2)` replaces the target in one step. `FileManager.replaceItemAt` can leave a moment
-            // with no file, which the extension would read as "no policy" and so block nothing.
-            guard rename(temporaryURL.path(percentEncoded: false), fileURL.path(percentEncoded: false)) == 0 else {
-                throw CocoaError(.fileWriteUnknown)
-            }
-            try manager.setAttributes([.posixPermissions: Self.fileMode], ofItemAtPath: fileURL.path(percentEncoded: false))
+            try PrivateFileWriter.removeIfPresent(markerURL)
         } catch {
-            try? manager.removeItem(at: temporaryURL)
-            throw error
+            Self.logger.warning("URL filter withdrawal marker not removed: \(Log.safeName(of: error))", privacy: .public)
         }
     }
     

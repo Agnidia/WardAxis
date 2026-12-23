@@ -12,7 +12,10 @@
 # the script reads a CHECKPOINT line, up to 2 s after the step outcome, so a prompt the
 # operator answers at once can already be gone from the picture.
 #
-# Usage: run-recorded.sh [--from N] [--accept [--force-accept]] [--allow-display-recording]
+# Usage: run-recorded.sh [--suite changed|all|GROUP[,GROUP...]] [--from N] [--accept [--force-accept]] [--allow-display-recording]
+#   --suite     changed (default): the groups of run-checks.sh that the uncommitted files
+#               touch, from scripts/lib/changed-checks.sh. all: every step. Or names:
+#               network-filter, dns, safari. The Logs step always runs.
 #   --from N    Resume run-checks.sh at step N (scripts already in the VM home folder).
 #   --accept    Make this run's screenshots the new baseline. compare-screens refuses while
 #               a checkpoint fails or is missing.
@@ -23,7 +26,8 @@
 #               default: the display can show other windows and notifications.
 #
 # Exit: 0 every check passed and the comparison passed; 1 a check or the comparison
-# failed, or the run gave no results; 2 bad input or a missing prerequisite.
+# failed, or the run gave no results; 2 bad input or a missing prerequisite; 3 changed
+# selected nothing, which is no pass.
 #
 # Trust boundary: the VM output is untrusted text. Only a line of the fixed form
 # `CHECKPOINT NN-slug pass|FAIL|skip` is acted on, and only NN-slug reaches a path, after a
@@ -42,9 +46,10 @@ readonly VMSSH="$ROOT/scripts/vm/vm-ssh.sh"
 readonly BIN="$ROOT/.device-checks/bin"
 readonly POLL_SECONDS=2
 
-usage() { sed -n '15,26p' "$0" >&2; }
+usage() { sed -n '15,29p' "$0" >&2; }
 
 from=""
+suite="changed"
 accept=false
 force_accept=false
 allow_display=false
@@ -56,6 +61,14 @@ while (($#)); do
                 die "--from needs a step number"
             }
             from="$2"
+            shift 2
+            ;;
+        --suite)
+            (($# >= 2)) || {
+                usage
+                die "--suite needs a value"
+            }
+            suite="$2"
             shift 2
             ;;
         --accept)
@@ -80,6 +93,9 @@ while (($#)); do
             ;;
     esac
 done
+
+resolve_suite "$suite" vm "$VM_ALL"
+printf 'groups %s\n' "$GROUPS_RUN"
 
 require_host
 for tool in swiftc codesign screencapture nc python3; do
@@ -164,10 +180,12 @@ fi
 # --- run -------------------------------------------------------------------------------
 
 "$VMSSH" stop >/dev/null 2>&1 || true
+# Fixed group names only: resolve_suite dropped or refused anything else.
+only="--only ${GROUPS_RUN// /,}"
 if [[ -n "$from" ]]; then
-    "$VMSSH" start zsh -c "curl -fsS http://$UTM_HOST:$SERVE_PORT/vm-scripts.zip -o v && ditto -x -k v . && vm/run-checks.sh --from $from"
+    "$VMSSH" start zsh -c "curl -fsS http://$UTM_HOST:$SERVE_PORT/vm-scripts.zip -o v && ditto -x -k v . && vm/run-checks.sh --from $from $only"
 else
-    "$VMSSH" start zsh -c "curl -fsS http://$UTM_HOST:$SERVE_PORT/i -o i && zsh i"
+    "$VMSSH" start zsh -c "curl -fsS http://$UTM_HOST:$SERVE_PORT/i -o i && zsh i $only"
 fi
 
 : >"$scratch/buf"
@@ -257,6 +275,7 @@ fi
 {
     printf '# VM check %s\n\n' "$timestamp"
     printf -- '- VM: macOS %s\n' "$macos"
+    printf -- '- Suite: %s (ran %s%s)\n' "$suite" "$GROUPS_RUN" "${from:+, from step $from}"
     if $have_results; then
         printf -- '- Checks: %s pass, %s FAIL, %s skip\n' "$n_pass" "$n_fail" "$n_skip"
     else
@@ -270,6 +289,10 @@ fi
         printf '## Results\n\n```\n'
         cat -- "$RUN/results.txt"
         printf '```\n\n'
+    fi
+    if [[ -n "$GROUPS_WHY" ]]; then
+        # shellcheck disable=SC2016 # The backticks are Markdown.
+        printf '## Selected by\n\n```\n%s\n```\n\n' "$GROUPS_WHY"
     fi
     printf '## Comparison\n\n'
     if [[ -f "$RUN/compare.md" ]]; then cat -- "$RUN/compare.md"; else printf 'No comparison report.\n'; fi

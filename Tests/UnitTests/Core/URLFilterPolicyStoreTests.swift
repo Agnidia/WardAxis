@@ -38,6 +38,19 @@ struct URLFilterPolicyStoreTests {
             URLFilterPolicyLocation.fileURL(inContainer: url)
         }
         
+        var marker: URL {
+            URLFilterPolicyLocation.withdrawalURL(inContainer: url)
+        }
+        
+        /// What the Safari extension makes of the marker.
+        var isWithdrawn: Bool {
+            URLFilterPolicyLocation.isWithdrawn(at: marker)
+        }
+        
+        func type(of url: URL) throws -> FileAttributeType? {
+            try FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))[.type] as? FileAttributeType
+        }
+        
         func mode(of url: URL) throws -> Int {
             let attributes = try FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))
             return try #require(attributes[.posixPermissions] as? Int)
@@ -314,12 +327,12 @@ struct URLFilterPolicyStoreTests {
     }
     
     @Test
-    func `Removing a file that is not there is no change and no error`() throws {
+    func `Removing a file that is not there is no change and no error, and leaves the withdrawal marker`() throws {
         let container = try Container()
         let store = URLFilterPolicyStore(containerURL: container.url)
         
         #expect(try !store.remove())
-        #expect(!FileManager.default.fileExists(atPath: container.directory.path(percentEncoded: false)))
+        #expect(container.directoryEntries == [URLFilterPolicyLocation.withdrawalFileName])
     }
     
     @Test
@@ -345,6 +358,166 @@ struct URLFilterPolicyStoreTests {
         #expect(try URLFilterPolicyStore(containerURL: container.url).remove())
         
         #expect(!FileManager.default.fileExists(atPath: container.file.path(percentEncoded: false)))
+    }
+    
+    // MARK: - Withdrawal marker
+    
+    @Test
+    func `A removal leaves an empty marker readable by its owner only`() throws {
+        let container = try Container()
+        let store = URLFilterPolicyStore(containerURL: container.url)
+        try store.write(Self.document)
+        
+        try store.remove()
+        
+        #expect(try Data(contentsOf: container.marker).isEmpty)
+        #expect(try container.mode(of: container.marker) == 0o600)
+        #expect(try container.mode(of: container.directory) == 0o700)
+        #expect(container.directoryEntries == [URLFilterPolicyLocation.withdrawalFileName])
+        #expect(container.isWithdrawn)
+    }
+    
+    @Test
+    func `The next write stores the document and takes the marker away`() throws {
+        let container = try Container()
+        let store = URLFilterPolicyStore(containerURL: container.url)
+        try store.remove()
+        
+        #expect(try store.write(Self.document))
+        
+        #expect(container.directoryEntries == [URLFilterPolicyLocation.fileName])
+    }
+    
+    @Test
+    func `Writing unchanged bytes takes a leftover marker away too`() throws {
+        let container = try Container()
+        let store = URLFilterPolicyStore(containerURL: container.url)
+        try store.write(Self.document)
+        try Data().write(to: container.marker)
+        
+        #expect(try !store.write(Self.document))
+        
+        #expect(container.directoryEntries == [URLFilterPolicyLocation.fileName])
+    }
+    
+    @Test
+    func `A refused or failed write leaves the withdrawal in place`() throws {
+        let container = try Container()
+        let store = URLFilterPolicyStore(containerURL: container.url)
+        try store.remove()
+        
+        #expect(throws: URLFilterPolicyStoreError.tooLarge) {
+            try store.write(Data(repeating: 0x20, count: SchemaLimits.maximumDocumentSize + 1))
+        }
+        #expect(container.isWithdrawn)
+        
+        // A directory where the document belongs cannot be renamed over.
+        try FileManager.default.createDirectory(at: container.file, withIntermediateDirectories: false)
+        #expect(throws: URLFilterPolicyStoreError.writeFailed) {
+            try store.write(Self.document)
+        }
+        #expect(container.isWithdrawn)
+    }
+    
+    @Test
+    func `A link at the marker path is replaced, and what it pointed to is never touched`() throws {
+        let container = try Container()
+        let store = URLFilterPolicyStore(containerURL: container.url)
+        try store.write(Self.document)
+        let victim = container.url.appending(path: "victim.txt")
+        try Self.document.write(to: victim)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: victim.path(percentEncoded: false))
+        try FileManager.default.createSymbolicLink(at: container.marker, withDestinationURL: victim)
+        
+        try store.remove()
+        
+        #expect(try container.type(of: container.marker) == .typeRegular)
+        #expect(container.isWithdrawn)
+        #expect(try Data(contentsOf: victim) == Self.document)
+        #expect(try container.mode(of: victim) == 0o644)
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func `A FIFO at the marker path neither hangs the removal nor survives it`() throws {
+        let container = try Container()
+        try FileManager.default.createDirectory(at: container.directory, withIntermediateDirectories: true)
+        #expect(mkfifo(container.marker.path(percentEncoded: false), 0o600) == 0)
+        
+        try URLFilterPolicyStore(containerURL: container.url).remove()
+        
+        #expect(try container.type(of: container.marker) == .typeRegular)
+        #expect(container.isWithdrawn)
+    }
+    
+    @Test
+    func `A directory planted at the marker path does not stop the withdrawal`() throws {
+        let container = try Container()
+        let store = URLFilterPolicyStore(containerURL: container.url)
+        try store.write(Self.document)
+        try FileManager.default.createDirectory(at: container.marker, withIntermediateDirectories: false)
+        try Data().write(to: container.marker.appending(path: "held"))
+        
+        #expect(try store.remove())
+        
+        #expect(container.directoryEntries == [URLFilterPolicyLocation.withdrawalFileName])
+        #expect(container.isWithdrawn)
+    }
+    
+    @Test(.enabled(if: getuid() != 0))
+    func `A marker that cannot be written keeps the document and fails the removal`() throws {
+        let container = try Container()
+        let store = URLFilterPolicyStore(containerURL: container.url)
+        try store.write(Self.document)
+        // A directory that is not empty and not writable: nothing in it can be unlinked.
+        try FileManager.default.createDirectory(at: container.marker, withIntermediateDirectories: false)
+        try Data().write(to: container.marker.appending(path: "held"))
+        let path = container.marker.path(percentEncoded: false)
+        #expect(chmod(path, 0o500) == 0)
+        defer { _ = chmod(path, 0o700) }
+        
+        #expect(throws: URLFilterPolicyStoreError.removeFailed) {
+            try store.remove()
+        }
+        
+        #expect(try Data(contentsOf: container.file) == Self.document)
+        #expect(!container.isWithdrawn)
+    }
+    
+    @Test(.enabled(if: getuid() != 0))
+    func `A marker that cannot be deleted does not fail the write`() throws {
+        let container = try Container()
+        // A directory that is not empty and not writable: nothing in it can be unlinked.
+        try FileManager.default.createDirectory(at: container.marker, withIntermediateDirectories: true)
+        try Data().write(to: container.marker.appending(path: "held"))
+        let path = container.marker.path(percentEncoded: false)
+        #expect(chmod(path, 0o500) == 0)
+        defer { _ = chmod(path, 0o700) }
+        
+        let changed = try URLFilterPolicyStore(containerURL: container.url).write(Self.document)
+        
+        #expect(changed)
+        #expect(try Data(contentsOf: container.file) == Self.document)
+        #expect(FileManager.default.fileExists(atPath: path))
+    }
+    
+    @Test
+    func `The Safari extension reads rules, then a withdrawal, then rules again from what the store leaves`() throws {
+        let container = try Container()
+        let store = URLFilterPolicyStore(containerURL: container.url)
+        let record = container.url.appending(path: "Private/accepted-policy.json", directoryHint: .notDirectory)
+        let policy = SecurityPolicy(identifier: "store-test", revision: 4, mode: .enforce, defaultAction: .allow, rules: [])
+        let document = try SchemaCodec.encode(policy)
+        func reply() -> SafariRulesReply {
+            SafariRulesReply(URLFilterPolicyReader.read(at: container.file), isWithdrawn: container.isWithdrawn, recordURL: record)
+        }
+        let compiled = try #require(SafariBlockingRules.compile(policy))
+        
+        try store.write(document)
+        #expect(reply() == .rules(compiled, .document(isNew: true, fault: nil)))
+        try store.remove()
+        #expect(reply() == .withdrawn)
+        try store.write(document)
+        #expect(reply() == .rules(compiled, .document(isNew: false, fault: nil)))
     }
     
     // MARK: - Container
@@ -435,5 +608,8 @@ struct URLFilterPolicyStoreTests {
         #expect(mock.writes == [Self.document, Self.document])
         #expect(mock.removeCount == 2)
         #expect(mock.stored == nil)
+        #expect(mock.isWithdrawn)
+        try mock.write(Self.document)
+        #expect(!mock.isWithdrawn)
     }
 }

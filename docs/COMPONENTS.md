@@ -26,7 +26,7 @@ Terms:
 | TransparentProxy | System extension, `app-proxy` | macOS | Root | Shell: refuses to start |
 | URLFilter | ExtensionKit | macOS, iOS | System | Works: returns a Bloom prefilter compiled from the policy; the system asks the PIR server about each possible match ([ADR 0038](adr/0038-url-filter.md)) |
 | PacketTunnel | App extension | iOS, tvOS | System | DNS-only packet tunnel: decides each query against the policy ([ADR 0040](adr/0040-packet-tunnel-dns-filter.md)) |
-| SafariWebExtension | App extension | macOS, iOS | Safari | Built, not yet checked in Safari: gives Safari block rules compiled from the policy when its background script starts ([ADR 0042](adr/0042-safari-blocking-rules.md)) |
+| SafariWebExtension | App extension | macOS, iOS | Safari | Works: gives Safari block rules compiled from the policy, and checks for a change every minute ([ADR 0042](adr/0042-safari-blocking-rules.md), [ADR 0043](adr/0043-safari-rule-updates.md)) |
 | MailExtension | App extension (MailKit) | macOS | Mail | Shell: declares no capability |
 | Agent | Login item | macOS | User | Shell: exits at once. Nothing registers it |
 
@@ -291,7 +291,9 @@ The Network Filter → Diagnostics screen reads three sources concurrently: the 
 
 ### 2.5 SafariWebExtension (Safari block rules)
 
-Manifest V3 with `declarativeNetRequest` and `nativeMessaging`, no host permission and no content script. The handler answers one exact request with block rules and cancels every other message ([ADR 0042](adr/0042-safari-blocking-rules.md)).
+Manifest V3 with `declarativeNetRequest`, `nativeMessaging` and `alarms`, no host permission and no content script. The handler answers one exact request with block rules and cancels every other message ([ADR 0042](adr/0042-safari-blocking-rules.md)).
+
+The background script asks for the rules at each start, every minute, and on macOS when the app pushes a check. The push carries no data. The handler keeps the highest accepted policy in its own container and refuses an older one. An empty `withdrawn` file next to a missing policy clears the rules ([ADR 0043](adr/0043-safari-rule-updates.md)).
 
 ### 2.6 Shells
 
@@ -359,7 +361,7 @@ What does not exist:
 - The extensions do not write to the app. Audit verdicts go to the unified log only. The Decisions tab shows demo events in DEBUG and nothing in Release.
 - The extensions do not connect to the management server. Only the app can reach the server, and today it does not connect (no device identity).
 - DNSProxy has no XPC diagnostics channel.
-- Nothing uses the shared App Group container for the policy yet.
+- Only the URL filter and the Safari extension read the policy from the shared App Group container ([ADR 0038](adr/0038-url-filter.md) D3, [ADR 0043](adr/0043-safari-rule-updates.md)).
 
 ### 3.2 One policy, two consumers
 

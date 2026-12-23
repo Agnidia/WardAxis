@@ -36,3 +36,56 @@ build_tool() {
             && codesign -s - -f "$2" >>"$3" 2>&1
     fi
 }
+
+# The check groups per platform, in the order they run. changed-checks.sh selects from them;
+# run-checks.sh in the VM keeps its own list, because this file is not copied there.
+# shellcheck disable=SC2034 # Constants for the scripts that source this file.
+{
+    readonly VM_ALL="network-filter dns safari"
+    readonly DEVICE_ALL="tour url-filter dns-tunnel safari"
+    readonly TVOS_ALL="tour dns-tunnel"
+}
+
+# resolve_suite SUITE PLATFORM ALL: sets GROUPS_RUN (space separated, in the order of ALL) and
+# GROUPS_WHY (one line per file) for `changed`, `all` or a comma-separated list of names of ALL.
+# With nothing to run, prints the reason and exits 3, which is not a pass.
+GROUPS_RUN=""
+GROUPS_WHY=""
+resolve_suite() {
+    local suite="$1" platform="$2" all="$3" wanted="" group lines=""
+    case "$suite" in
+        all) wanted="$all" ;;
+        changed)
+            lines="$("$ROOT/scripts/lib/changed-checks.sh" "$platform")" || die "the changed files could not be read"
+            wanted="$(awk -F'\t' '$1 == "run" { print $2 }' <<<"$lines" | sort -u | tr '\n' ' ')"
+            GROUPS_WHY="$(awk -F'\t' '$1 == "run" { print $2 ": " $3 } $1 == "none" { print "no check on this platform: " $2 }' <<<"$lines")"
+            ;;
+        *)
+            [[ "$suite" =~ ^[a-z-]+(,[a-z-]+)*$ ]] || die "--suite must be changed, all or names from: $all"
+            wanted="${suite//,/ }"
+            for group in $wanted; do
+                case " $all " in *" $group "*) ;; *) die "--suite: $group is not one of: $all" ;; esac
+            done
+            ;;
+    esac
+    for group in $all; do
+        case " $wanted " in *" $group "*) GROUPS_RUN="${GROUPS_RUN:+$GROUPS_RUN }$group" ;; esac
+    done
+    if [[ -z "$GROUPS_RUN" ]]; then
+        [[ -z "$GROUPS_WHY" ]] || printf '%s\n' "$GROUPS_WHY"
+        printf 'NOTHING TO TEST: no uncommitted file belongs to a check of this platform. Use --suite all for the full check.\n'
+        exit 3
+    fi
+}
+
+# Sets pir_build_settings for a build whose URL filter needs no PIR server, as for the Safari rules:
+# the app refuses to turn the filter on, and so stores no policy, while the address or token is empty
+# (ADR 0038 D4). Without local.xcconfig, a loopback address where nothing listens and a random token
+# stand in, so the filter can never reach a server. With local.xcconfig, its values stay.
+# shellcheck disable=SC2034 # Read by the scripts that source this file.
+pir_build_settings=()
+# shellcheck disable=SC2034
+use_placeholder_pir() {
+    [[ ! -f "$ROOT/Configurations/local.xcconfig" ]] || return 0
+    pir_build_settings=("URL_FILTER_PIR_SERVER_URL=http://127.0.0.1:9" "URL_FILTER_PIR_TOKEN=$(openssl rand -hex 24)")
+}

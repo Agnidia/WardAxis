@@ -439,6 +439,7 @@ struct URLFilterViewModelTests {
         (.internalError, .tryAgain),
         (.configurationCannotBeRemoved, .managedByProfile),
         (.policyNotWritten, .policyUnavailable),
+        (.policyNotWithdrawn, .policyUnavailable),
         (.policyRefused, .policyRefused),
         (.unknown(code: 7), .unknown(code: 7))
     ])

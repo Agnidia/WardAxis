@@ -35,6 +35,8 @@ final class URLFilterConfigurationService: URLFilterConfigurationServiceProtocol
     private let policyDocument: Data?
     private let policyStore: any URLFilterPolicyStoreProtocol
     private let manager: any URLFilterManagerProtocol
+    private let safariNotifier: any SafariRulesNotifierProtocol
+    private var safariRequest: Task<Void, Never>?
     private let notificationCenter: NotificationCenter
     private var ownChanges = OwnChangeWindow()
     /// `true` only while the manager's copy is what the system stored: after a load succeeded and until a
@@ -45,8 +47,8 @@ final class URLFilterConfigurationService: URLFilterConfigurationServiceProtocol
     
     /// `policyDocument` is what the extension builds its prefilter from; `nil` stores nothing, and an
     /// extension that accepted no policy then runs on an empty prefilter, so nothing is blocked (ADR 0038
-    /// D3). `policyStore` hands it to the extension and
-    /// `manager` is the system's stored configuration, both handed in so no unit test reaches them.
+    /// D3). `policyStore` hands it to the extensions, `safariNotifier` tells the Safari extension to read it
+    /// again, and `manager` is the system's stored configuration, all handed in so no unit test reaches them.
     /// `allowsInsecureHTTP` is the Debug-only `http` rule for the PIR server address (ADR 0038 D4).
     /// `notificationCenter` is where the system posts its change notifications.
     init(
@@ -54,6 +56,7 @@ final class URLFilterConfigurationService: URLFilterConfigurationServiceProtocol
         policyDocument: Data? = nil,
         policyStore: any URLFilterPolicyStoreProtocol,
         manager: any URLFilterManagerProtocol,
+        safariNotifier: any SafariRulesNotifierProtocol,
         allowsInsecureHTTP: Bool = URLFilterPIRSettings.defaultAllowsInsecureHTTP,
         notificationCenter: NotificationCenter = .default
     ) {
@@ -61,6 +64,7 @@ final class URLFilterConfigurationService: URLFilterConfigurationServiceProtocol
         self.policyDocument = policyDocument
         self.policyStore = policyStore
         self.manager = manager
+        self.safariNotifier = safariNotifier
         policyCoverage = URLFilterPolicyCoverage(document: policyDocument)
         do throws(SystemExtensionError) {
             providerIdentifier = try .success(SystemExtensionIdentifier.resolve(in: bundle, infoKey: Self.providerInfoKey))
@@ -86,6 +90,13 @@ final class URLFilterConfigurationService: URLFilterConfigurationServiceProtocol
     /// Who owns a configuration read from the system, by its control provider and the validated
     /// URLFilter ID.
     typealias Ownership = ConfigurationOwnership
+
+#if DEBUG
+    /// Returns when every Safari check request has ended. For tests: nothing else waits for one.
+    func pendingSafariRequest() async {
+        await safariRequest?.value
+    }
+#endif
 
 #if os(macOS) || os(iOS)
     private static let logger = Log(category: .filter)
@@ -132,8 +143,23 @@ final class URLFilterConfigurationService: URLFilterConfigurationServiceProtocol
         if isEnabled {
             policyChanged = try storePolicy()
         }
-        try stage(settings: settings, ownProviderIdentifier: ownID, isEnabled: isEnabled)
-        try await save()
+        do throws(URLFilterConfigurationError) {
+            try stage(settings: settings, ownProviderIdentifier: ownID, isEnabled: isEnabled)
+            try await save()
+        } catch {
+            // Without a configuration the document has no owner, and Safari would block on it alone. The
+            // save's error is the one to report.
+            if before == .notConfigured {
+                try? withdrawPolicy()
+            } else if policyChanged {
+                requestSafariCheck()
+            }
+            throw error
+        }
+        // After the save, so Safari does not block while the system still asks the user.
+        if policyChanged {
+            requestSafariCheck()
+        }
         Self.logger.info("URL filter configuration saved, enabled: \(isEnabled)", privacy: .public)
         // An earlier configuration may hold answers for a rule that is gone since. After the save, so the
         // reset never touches a configuration that is not stored; its failure does not undo the save.
@@ -154,6 +180,7 @@ final class URLFilterConfigurationService: URLFilterConfigurationServiceProtocol
         }
         // Only a changed document costs the system its cached answers.
         if try storePolicy() {
+            requestSafariCheck()
             do {
                 try await ownCall { try await manager.resetPIRCache() }
             } catch {
@@ -169,25 +196,25 @@ final class URLFilterConfigurationService: URLFilterConfigurationServiceProtocol
         defer { calls.leave() }
         _ = try providerIdentifier.get()
         try await loadPreferences()
-        guard let provider = manager.controlProviderBundleIdentifier, !provider.isEmpty else { return }
+        guard let provider = manager.controlProviderBundleIdentifier, !provider.isEmpty else {
+            // The configuration can be removed in System Settings, and the document outlives it there.
+            try withdrawPolicy()
+            return
+        }
         do {
             try await ownCall { try await manager.remove() }
         } catch {
             throw logged(URLFilterConfigurationError.map(error), "remove")
         }
-        // The only place the document is deleted, and after the removal, so a configuration that stays
-        // (an MDM profile owns it) keeps its document. A deletion never lifts a block: the extension keeps
-        // the policy it accepted when the file is gone.
-        do throws(URLFilterPolicyStoreError) {
-            try policyStore.remove()
-        } catch {
-            Self.logger.warning("URL filter policy not removed: \(error.logName)", privacy: .public)
-        }
+        // After the removal, so a configuration that stays (an MDM profile owns it) keeps its document.
+        let withdrawal = Result { () throws(URLFilterConfigurationError) in try withdrawPolicy() }
         // The copy after a removal is the system's to say, so read it back. A failed read leaves the copy
         // unloaded and the removal done.
         try? await loadPreferences()
         OwnChangeWindow.announceWrite(by: self, center: notificationCenter)
         Self.logger.info("URL filter configuration removed", privacy: .public)
+        // Last, so that a document that stays never hides the removal from the listeners.
+        try withdrawal.get()
     }
     
     func configurationChanges() -> AsyncStream<Void> {
@@ -220,6 +247,26 @@ final class URLFilterConfigurationService: URLFilterConfigurationServiceProtocol
         } catch {
             Self.logger.error("URL filter policy not stored: \(error.logName)", privacy: .public)
             throw .policyNotWritten
+        }
+    }
+    
+    /// The only place the document is withdrawn (ADR 0043 D3). A failure leaves it in force, and Safari
+    /// keeps blocking.
+    private func withdrawPolicy() throws(URLFilterConfigurationError) {
+        do throws(URLFilterPolicyStoreError) {
+            try policyStore.remove()
+        } catch {
+            Self.logger.error("URL filter policy not withdrawn: \(error.logName)", privacy: .public)
+            throw .policyNotWithdrawn
+        }
+        requestSafariCheck()
+    }
+    
+    /// From its own task, so neither the caller nor the calls queued behind it wait for Safari.
+    private func requestSafariCheck() {
+        safariRequest = Task { [safariNotifier, safariRequest] in
+            await safariRequest?.value
+            await safariNotifier.requestRulesCheck()
         }
     }
     

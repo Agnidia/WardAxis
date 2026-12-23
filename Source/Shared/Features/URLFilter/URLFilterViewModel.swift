@@ -40,7 +40,7 @@ final class URLFilterViewModel {
             case .permissionDenied: .permissionDenied
             case .configurationDisabled, .configurationStale, .internalError: .tryAgain
             case .configurationCannotBeRemoved: .managedByProfile
-            case .policyNotWritten: .policyUnavailable
+            case .policyNotWritten, .policyNotWithdrawn: .policyUnavailable
             case .policyRefused: .policyRefused
             case .unknown(let code): .unknown(code: code)
             }

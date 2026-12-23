@@ -100,40 +100,108 @@ public enum SafariRulesRequest {
     }
 }
 
-/// What the native handler of the Safari Web Extension answers (ADR 0042 D3).
+/// What the native handler of the Safari Web Extension answers (ADR 0042 D3, ADR 0043 D2, D3).
 ///
-/// Only an accepted policy replaces the installed rules. No file, a refused document and a policy
-/// over the rule limit leave them, so deleting or damaging the document never lifts a block.
+/// Only an accepted policy replaces the installed rules, and only the app's withdrawal clears them. A
+/// deleted, damaged, replayed or older document lifts no block.
 public enum SafariRulesReply: Sendable, Equatable {
     /// Why the installed rules stay. Fixed text, safe to log.
     public enum Reason: Sendable, Equatable {
         case noPolicyFile
+        case noPrivateDirectory
         case refused(URLFilterPolicyReader.Refusal)
         case tooManyRules
         
         public var logDescription: String {
             switch self {
             case .noPolicyFile: "no policy file"
+            case .noPrivateDirectory: "no private directory"
             case .refused(let refusal): refusal.logDescription
             case .tooManyRules: "policy needs too many rules"
             }
         }
     }
     
-    case rules(SafariBlockingRules)
+    /// Which policy the rules come from.
+    public enum Source: Sendable, Equatable {
+        /// The document of the App Group. `isNew` when it replaced the record of the accepted policy;
+        /// `fault` names a problem of that record.
+        case document(isNew: Bool, fault: URLFilterPolicyReader.Refusal?)
+        /// The extension's own copy, because the document was refused.
+        case acceptedCopy(URLFilterPolicyReader.Refusal)
+    }
+    
+    case rules(SafariBlockingRules, Source)
+    /// The app withdrew the policy: the installed rules go.
+    case withdrawn
     case unchanged(Reason)
     
-    public init(_ outcome: URLFilterPolicyReader.Outcome) {
-        switch outcome {
-        case .absent:
-            self = .unchanged(.noPolicyFile)
-        case .refused(let refusal):
-            self = .unchanged(.refused(refusal))
-        case .accepted(let policy):
-            self = SafariBlockingRules.compile(policy).map(Self.rules) ?? .unchanged(.tooManyRules)
+    /// Weighs `outcome` against the record at `recordURL` and stores a newly accepted policy there.
+    /// The caller runs one call at a time, because the record is read and replaced here.
+    ///
+    /// The withdrawal holds unless the document is accepted: a damaged or older one must not bring the
+    /// rules back. A missing document never serves the accepted copy, so cleared rules stay cleared when
+    /// the marker goes too.
+    public init(_ outcome: URLFilterPolicyReader.Outcome, isWithdrawn: Bool, recordURL: URL?) {
+        let reply = Self.weighed(outcome, recordURL: recordURL)
+        if isWithdrawn {
+            guard case .rules(_, .document) = reply else {
+                self = .withdrawn
+                return
+            }
+        }
+        self = reply
+    }
+    
+    private static func weighed(_ outcome: URLFilterPolicyReader.Outcome, recordURL: URL?) -> SafariRulesReply {
+        if outcome == .absent {
+            return .unchanged(.noPolicyFile)
+        }
+        guard let recordURL else {
+            return .unchanged(.noPrivateDirectory)
+        }
+        let accepted = URLFilterAcceptedPolicy.load(from: recordURL)
+        do throws(URLFilterPolicyReader.Refusal) {
+            // No tag: the background script compares the rules itself, so the policy is always served.
+            let decision = try URLFilterPolicyReader.adopt(outcome, accepted: accepted, recordURL: recordURL, existingTag: nil)
+            return reply(to: decision, outcome: outcome, accepted: accepted)
+        } catch {
+            return .unchanged(.refused(error))
         }
     }
     
+    private static func reply(
+        to decision: URLFilterPolicyReader.Decision,
+        outcome: URLFilterPolicyReader.Outcome,
+        accepted: URLFilterAcceptedPolicy.Loaded
+    ) -> SafariRulesReply {
+        switch (decision.source, outcome, accepted) {
+        case (.appGroup, .accepted(let policy), _):
+            return rules(of: policy, .document(isNew: decision.record != nil, fault: decision.reason))
+        case (.acceptedCopy, _, .accepted(let record, _)):
+            let reason = decision.reason ?? .noUsablePolicy
+            return record.policy().map { rules(of: $0, .acceptedCopy(reason)) } ?? .unchanged(.refused(reason))
+        default:
+            // Nothing was ever accepted, so there is no policy to serve.
+            return .unchanged(.refused(decision.reason ?? .noUsablePolicy))
+        }
+    }
+    
+    private static func rules(of policy: SecurityPolicy, _ source: Source) -> SafariRulesReply {
+        SafariBlockingRules.compile(policy).map { .rules($0, source) } ?? .unchanged(.tooManyRules)
+    }
+
+#if canImport(Darwin)
+    /// The reply for the App Group that `bundle` names, with the record in the extension's own container.
+    public static func current(for bundle: Bundle) -> SafariRulesReply {
+        let outcome = URLFilterPolicyReader.readAppGroup(of: bundle)
+        let isWithdrawn = URLFilterPolicyLocation.appGroupContainer(in: bundle).map {
+            URLFilterPolicyLocation.isWithdrawn(at: URLFilterPolicyLocation.withdrawalURL(inContainer: $0))
+        } ?? false
+        return SafariRulesReply(outcome, isWithdrawn: isWithdrawn, recordURL: URLFilterAcceptedPolicy.privateRecordURL())
+    }
+#endif
+
     /// The JSON the background script reads, with sorted keys. It holds the rules or the status
     /// `unchanged`, and never the reason.
     public func jsonString() throws -> String {
@@ -157,9 +225,12 @@ extension SafariRulesReply: Encodable {
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
-        case .rules(let compiled):
+        case .rules(let compiled, _):
             try container.encode(Status.rules, forKey: .status)
             try container.encode(compiled.rules, forKey: .rules)
+        case .withdrawn:
+            try container.encode(Status.rules, forKey: .status)
+            try container.encode([SafariBlockingRules.Rule](), forKey: .rules)
         case .unchanged:
             try container.encode(Status.unchanged, forKey: .status)
         }

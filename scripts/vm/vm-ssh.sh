@@ -46,8 +46,11 @@ vm_address() {
 
 ssh_vm() {
     [[ -f "$KEY" ]] || fail "no VM key; run: vm-ssh.sh key, then serve-build.sh and the VM one-liner s"
+    # Resolved first: a failure inside the ssh arguments would leave the host empty, which is this Mac.
+    local address
+    address="$(vm_address)" || exit 1
     ssh -i "$KEY" -o IdentitiesOnly=yes -o UserKnownHostsFile="$KNOWN" -o StrictHostKeyChecking=accept-new \
-        -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=12 "${WARDAXIS_VM_USER:-test}@$(vm_address)" "$@"
+        -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=12 "${WARDAXIS_VM_USER:-test}@$address" "$@"
 }
 
 # Joins the arguments into one remote command line, each one quoted, so a space or a

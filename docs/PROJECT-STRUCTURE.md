@@ -196,6 +196,7 @@ Reference material. Update a doc in the same change as the behaviour it describe
 | `scripts/vm/install-build.sh` | Runs in the test VM: verifies the build, removes the previous version with its extension and data, installs into `/Applications` |
 | `scripts/vm/run-checks.sh` | Runs in the test VM: guides the extension and filter configuration steps and checks each one; prints a summary and a `CHECKPOINT` line per step |
 | `scripts/vm/run-recorded.sh` | Runs on the development Mac: starts the VM checks over ssh, records the UTM window, saves a screenshot per `CHECKPOINT` and compares them ([ADR 0039](adr/0039-device-check-automation.md)) |
+| `scripts/lib/changed-checks.sh` | Runs on the development Mac: names the VM groups and device suites that the uncommitted files touch; `--self-test` ([ADR 0039](adr/0039-device-check-automation.md) D6) |
 | `scripts/device/device-check.sh` | Runs on the development Mac: UI test suites on a paired iPhone, iPad or Apple TV with screen recording, screenshot export, comparison and a report in `.device-checks/` ([TEST-DEVICES.md](TEST-DEVICES.md#automated-device-checks)) |
 | `scripts/device/compare-screens.swift` | Compares named screenshots with the baseline: Vision text rules and a masked pixel diff from `expectations.json`; `--self-test` |
 | `scripts/vm/check-state.sh` | Runs in the test VM: reports, and with `--extension`/`--filter` checks, the extension row and the saved network configuration of NetworkFilter or, with `--component dns`, DNSProxy |

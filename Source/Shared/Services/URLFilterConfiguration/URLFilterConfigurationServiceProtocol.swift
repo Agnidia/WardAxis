@@ -54,6 +54,8 @@ enum URLFilterConfigurationError: Error, Equatable, Sendable {
     case permissionDenied
     /// The policy document could not be stored for the extension.
     case policyNotWritten
+    /// The configuration is gone, but the policy document could not be withdrawn, so Safari keeps its block rules.
+    case policyNotWithdrawn
     /// The policy document fails the checks the extension applies, so nothing is stored and the last
     /// policy the extension accepted stays in force.
     case policyRefused
@@ -83,6 +85,7 @@ enum URLFilterConfigurationError: Error, Equatable, Sendable {
         case .foreignConfiguration: "foreignConfiguration"
         case .permissionDenied: "permissionDenied"
         case .policyNotWritten: "policyNotWritten"
+        case .policyNotWithdrawn: "policyNotWithdrawn"
         case .policyRefused: "policyRefused"
         case .configurationInvalid: "configurationInvalid"
         case .configurationDisabled: "configurationDisabled"
@@ -133,7 +136,10 @@ protocol URLFilterConfigurationServiceProtocol: Sendable {
     /// own configuration is enabled. Never enables, and never changes a disabled or foreign configuration.
     func savePolicy() async throws(URLFilterConfigurationError) -> URLFilterConfigurationState
     
-    /// Removes the saved configuration, foreign or not, then the stored policy document (the only place it is deleted). Succeeds when none exists.
+    /// Removes the saved configuration, foreign or not, then withdraws the stored policy document (the only
+    /// place it is deleted). With no saved configuration it still withdraws the document, so the Safari block
+    /// rules do not outlive a removal made in System Settings. A removal the system refuses keeps the document.
+    /// Throws ``URLFilterConfigurationError/policyNotWithdrawn`` after the removal when the document stays.
     func remove() async throws(URLFilterConfigurationError)
     
     /// Yields when the saved configuration changed, for example in System Settings, and after each

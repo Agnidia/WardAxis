@@ -1,18 +1,22 @@
 #!/bin/bash
 # Guides the system extension and filter configuration checks in the macOS test VM
 # (docs/TEST-DEVICES.md, steps 4 to 10, with the curl and live update checks of step 8 and
-# the DNS checks, domain policy, upstream resolver and failover of step 10). Each step starts on
-# Return. With Accessibility (wardaxis-ax, enable-ssh.sh) the script takes the in-app
+# the DNS checks, domain policy, upstream resolver and failover of step 10), and the Safari rule
+# update check. Each step starts on Return.
+# With Accessibility (wardaxis-ax, enable-ssh.sh) the script takes the in-app
 # actions and reads the app's rows itself; without it, it asks the tester to. It always
 # asks the tester for System Settings, macOS prompts and passwords, checks what it can
 # read from the shell, and ends with a summary; exits 1 when any step failed.
 # Runs inside the VM after install-build.sh, from the folder that holds the other
 # scripts, in Terminal or over ssh from the Mac (vm-ssh.sh). It changes no setting
-# itself; it presses only WardAxis controls, as the tester would, and brings WardAxis,
+# itself, and deletes only the Safari extension's own data; it presses only WardAxis controls, as the tester would, and brings WardAxis,
 # Safari or a System Settings pane to the front.
 #
-# Usage: run-checks.sh [--from STEP]
-#   --from STEP   Start at step STEP (1 to 18), for example after a restart.
+# Usage: run-checks.sh [--from STEP] [--only GROUP[,GROUP...]]
+#   --from STEP   Start at step STEP (1 to 22), for example after a restart.
+#   --only GROUP  Run these groups only: network-filter (steps 1 to 13), dns (14 to 17),
+#                 safari (18 to 21). Each group sets up what it needs and removes it at its
+#                 end. Logs (22) always runs. The step numbers do not change.
 
 set -uo pipefail
 
@@ -20,13 +24,19 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 STARTED="$(date '+%Y-%m-%d %H:%M:%S')"
 readonly DIR STARTED
 
+usage() { sed -n '15,19p' "$0" >&2; exit 2; }
+
 from=1
-if [[ "${1:-}" == "--from" && "${2:-}" =~ ^[0-9]+$ ]]; then
-    from="$2"
-elif (($#)); then
-    sed -n '14,15p' "$0" >&2
-    exit 2
-fi
+only="network-filter,dns,safari"
+while (($#)); do
+    case "$1" in
+        --from) [[ "${2:-}" =~ ^[0-9]{1,3}$ ]] || usage; from="$2" ;;
+        --only) [[ "${2:-}" =~ ^(network-filter|dns|safari)(,(network-filter|dns|safari))*$ ]] || usage; only="$2" ;;
+        *) usage ;;
+    esac
+    shift 2
+done
+readonly from only
 
 for script in lib.sh check-state.sh watch-cpu.sh check-logs.sh; do
     [[ -f "$DIR/$script" ]] || { echo "FAIL: $DIR/$script is missing" >&2; exit 1; }
@@ -37,6 +47,8 @@ require_vm
 
 results=()
 step_number=0
+# The group of the steps that follow; `always` is not subject to --only.
+group="always"
 
 # show WHERE: brings the window the tester acts in to the front, so nobody has to find it.
 # WHERE is app (WardAxis), app:TAB (WardAxis on TAB, a raw value of AppCoordinator.Tab; only
@@ -54,11 +66,12 @@ show() {
     esac
 }
 
-# step "title" "what to do" [WHERE]; returns 1 when the step is skipped by --from.
+# step "title" "what to do" [WHERE]; returns 1 when --from or --only leaves the step out.
 # With WHERE, shows that window (see show) once the instructions are printed.
 step() {
     step_number=$((step_number + 1))
     ((step_number >= from)) || return 1
+    [[ "$group" == always || ",$only," == *",$group,"* ]] || return 1
     printf '\n\033[1m%s. %s\033[0m\n%s\n' "$step_number" "$1" "$2"
     [[ -n "${3:-}" ]] && show "$3"
     ask "Press Return to start (s to skip) " answer
@@ -389,6 +402,8 @@ expect() {
     if "$DIR/check-state.sh" "$@"; then record "pass" "$title"; else record "FAIL" "$title"; fi
 }
 
+group="network-filter"
+
 if step "Activate the extension" "Turn on the network filter and approve its extension." app:networkFilter; then
     act "WardAxis -> Network Filter: select Turn On Network Filter" press networkFilter.enableButton
     if $ax_ready && consent_shown; then
@@ -541,6 +556,8 @@ if step "Turn off the network filter" "Turn off the network filter; the configur
     act "Select Refresh" press networkFilterDiagnostics.refreshButton
     see "Do the Filter extension rows read Unavailable, never Running?" "stopped provider reads Unavailable" networkFilterDiagnostics.providerState "Unavailable"
 fi
+
+group="dns"
 
 if step "Turn on DNS protection" "Turn on DNS protection, approve its extension and allow DNS routing."; then
     reopen_app dnsProxy
@@ -763,6 +780,207 @@ if step "Turn off DNS protection" "Turn off DNS protection; the configuration go
         record "FAIL" "system DNS works after removal"
     fi
 fi
+
+# MARK: - Safari rules (ADR 0043)
+
+# The demo policies: revision 3 denies only blocked.wardaxis.test, revision 7 also example.net. So an
+# older policy that the extension wrongly accepts makes example.net load.
+readonly OLDER_POLICY=(-WardAxisDemoFilterPolicy)
+readonly NEWER_POLICY=(-WardAxisDemoFilterPolicy -WardAxisDemoLookupProbe)
+# The extension's handler writes one line per check: "Safari rules built" (info for a new policy, debug
+# for a known one), "Safari rules withdrawn" (debug) or the reason of a refusal. macOS stores no debug
+# line, so the steps read a live stream. A check comes at each alarm, once a minute, and at each push.
+readonly ALARM_LIMIT=90
+SAFARI_LOG="$CHECK_DIR/safari.log"
+readonly SAFARI_LOG
+safari_log_pid=""
+
+start_safari_log() {
+    [[ -z "$safari_log_pid" ]] || return 0
+    log stream --level debug --style compact --predicate \
+        "subsystem BEGINSWITH \"$(bundle_id_of "$WARDAXIS_DEST")\" AND category == \"filter\" AND eventMessage CONTAINS \"Safari rules\"" \
+        >"$SAFARI_LOG" 2>/dev/null &
+    safari_log_pid=$!
+    trap 'kill "$safari_log_pid" 2>/dev/null; rm -f "$SAFARI_LOG"' EXIT
+    sleep 2
+}
+
+# safari_log_mark: where the log ends now, for wait_for_safari_log.
+safari_log_mark() { wc -l <"$SAFARI_LOG" | tr -d ' '; }
+
+# wait_for_safari_log MARK TEXT SECONDS: waits for a line with TEXT after MARK.
+wait_for_safari_log() {
+    local deadline=$((SECONDS + $3))
+    while ((SECONDS <= deadline)); do
+        grep -qF "$2" <<<"$(tail -n "+$(($1 + 1))" "$SAFARI_LOG")" && return 0
+        sleep 1
+    done
+    return 1
+}
+
+# expect_safari_log MARK TEXT SECONDS "title"
+expect_safari_log() {
+    if wait_for_safari_log "$1" "$2" "$3"; then record "pass" "$4"; else record "FAIL" "$4"; fi
+}
+
+quit_safari() {
+    local _
+    pkill -x Safari 2>/dev/null || true
+    for _ in {1..20}; do
+        pgrep -x Safari >/dev/null || return 0
+        sleep 0.5
+    done
+    return 1
+}
+
+# open_in_safari HOST: the query makes each request a new one, so that no cached page answers.
+open_in_safari() {
+    show "https://$1/?t=$(date +%s)"
+    sleep 5
+}
+
+# The app stores its policy when the URL filter is turned on. The switch goes off again at once: the
+# filter has no server here, and the rules follow the stored policy, not the switch.
+# url_filter_on [first]: `first` when macOS holds no configuration of the filter yet, so it asks.
+url_filter_on() {
+    act "Turn on Block the domains of the policy on the URL Filter tab" set urlFilter.toggle on
+    if [[ "${1:-}" == first ]]; then
+        allow_consent
+        manual "Choose Allow in the macOS prompt (you type the password if it asks)"
+    fi
+    await_row urlFilter.state "On" "Wait until State reads On"
+}
+url_filter_off() {
+    act "Turn off Block the domains of the policy on the URL Filter tab" set urlFilter.toggle off
+    await_row urlFilter.state "Off" "Wait until State reads Off"
+}
+
+# open_settings: a press while the splash screen still fades out is lost, although Accessibility
+# reports it as delivered, so the sheet's own button decides.
+open_settings() {
+    local _ _wait
+    if $ax_ready; then
+        for _ in {1..3}; do
+            "$AX" press home.settings || break
+            for _wait in {1..6}; do
+                if "$AX" present consent.withdrawButton.urlFilter; then
+                    printf 'auto  Open Settings in WardAxis\n'
+                    return 0
+                fi
+                sleep 0.5
+            done
+        done
+        printf 'The script could not do this itself.\n'
+    fi
+    manual "Open Settings in WardAxis"
+}
+
+withdraw_url_filter() {
+    reopen_app home
+    open_settings
+    act "Under Protections, select Withdraw Consent for the URL filter" press consent.withdrawButton.urlFilter
+    sleep 1
+    # The dialog's button sits above the row's in the tree, and the first match is the shallowest one.
+    act "Confirm with Withdraw Consent" press-title "Withdraw Consent"
+}
+
+group="safari"
+
+if step "Turn on the Safari extension" "The script stores a policy that does not deny example.net; you turn the WardAxis extension on in Safari."; then
+    start_safari_log
+    # The extension keeps the highest revision it accepted, also after a withdrawal. Without this
+    # reset an earlier run's revision 7 makes it refuse the revision 3 this step starts from.
+    quit_safari || record "FAIL" "Safari quits before the reset"
+    safari_id="$(bundle_id_of "$WARDAXIS_DEST/Contents/PlugIns/SafariWebExtension.appex")"
+    # In a subshell, because lib.sh's fail would end the whole run.
+    if ! valid_bundle_id "$safari_id" || ! (remove_app_data "$safari_id"); then
+        manual "In Finder, move ~/Library/Containers/${safari_id:-the WardAxis Safari extension} to the Trash"
+    fi
+    relaunch_with_demo_policy urlFilter "${OLDER_POLICY[@]}"
+    url_filter_on first
+    url_filter_off
+    open_in_safari example.net
+    mark="$(safari_log_mark)"
+    manual "In Safari -> Settings -> Extensions turn on WardAxis. The whole settings window must be on screen with nothing over it: use a display of at least 1280 x 960 and hide the Dock"
+    expect_safari_log "$mark" "Safari rules built" "$ALARM_LIMIT" "extension reads the policy"
+    open_in_safari blocked.wardaxis.test
+    confirm "Does Safari say that a content blocker blocked the page?" "denied host is blocked in Safari"
+    open_in_safari example.net
+    confirm "Does https://example.net load?" "other host loads in Safari"
+fi
+
+if step "Safari rule update and older policy" "Leave Safari open. The script stores a newer policy that denies example.net, then the older one again."; then
+    start_safari_log
+    relaunch_with_demo_policy urlFilter "${NEWER_POLICY[@]}"
+    # Right after an alarm the next one is almost a minute away, so a check within seconds of the
+    # change is the app's push.
+    mark="$(safari_log_mark)"
+    if wait_for_safari_log "$mark" "Safari rules" "$ALARM_LIMIT"; then
+        alarm_at=$SECONDS
+        mark="$(safari_log_mark)"
+        url_filter_on
+        changed_at=$SECONDS
+        if wait_for_safari_log "$mark" "Safari rules built" 15 && ((SECONDS - alarm_at < 50)); then
+            record "pass" "push brings the new policy (at most $((SECONDS - changed_at)) s)"
+        else
+            record "FAIL" "push brings the new policy ($((SECONDS - alarm_at)) s after the last alarm)"
+        fi
+    else
+        record "FAIL" "push brings the new policy (no alarm seen before the change)"
+        url_filter_on
+        sleep "$ALARM_LIMIT"
+    fi
+    url_filter_off
+    open_in_safari example.net
+    confirm "Does Safari say that a content blocker blocked the page?" "newly denied host is blocked in Safari"
+
+    relaunch_with_demo_policy urlFilter "${OLDER_POLICY[@]}"
+    mark="$(safari_log_mark)"
+    url_filter_on
+    url_filter_off
+    expect_safari_log "$mark" "policy revision is older than the accepted one" "$ALARM_LIMIT" "older policy is refused"
+    open_in_safari example.net
+    confirm "Is the page still blocked by a content blocker?" "older policy lifts no block"
+fi
+
+if step "Safari rule withdrawal and idle checks" "Leave Safari open. The script withdraws the URL filter consent, then waits 5 minutes. Do not touch Safari meanwhile."; then
+    start_safari_log
+    mark="$(safari_log_mark)"
+    withdraw_url_filter
+    expect_safari_log "$mark" "Safari rules withdrawn" "$ALARM_LIMIT" "withdrawal reaches the extension"
+    open_in_safari example.net
+    confirm "Does https://example.net load?" "withdrawal clears the rules"
+    mark="$(safari_log_mark)"
+    sleep 300
+    checks=$(($(safari_log_mark) - mark))
+    # Five alarms, one more or less at the edges. Many more would be a loop.
+    if ((checks >= 4 && checks <= 7)); then
+        record "pass" "idle Safari still checks once a minute ($checks in 5 minutes)"
+    else
+        record "FAIL" "idle Safari still checks once a minute ($checks in 5 minutes)"
+    fi
+fi
+
+if step "Policy change while Safari is closed" "The script quits Safari, stores the newer policy and opens Safari again. At the end it withdraws the consent."; then
+    start_safari_log
+    quit_safari || record "FAIL" "Safari quits before the change"
+    relaunch_with_demo_policy urlFilter "${NEWER_POLICY[@]}"
+    url_filter_on first
+    url_filter_off
+    sleep 5
+    if pgrep -x Safari >/dev/null; then record "FAIL" "change does not launch Safari"; else record "pass" "change does not launch Safari"; fi
+    mark="$(safari_log_mark)"
+    show "https://example.com"
+    expect_safari_log "$mark" "Safari rules built" "$ALARM_LIMIT" "Safari takes the policy when it starts"
+    open_in_safari example.net
+    confirm "Does Safari say that a content blocker blocked the page?" "denied host is blocked after Safari starts"
+    mark="$(safari_log_mark)"
+    withdraw_url_filter
+    expect_safari_log "$mark" "Safari rules withdrawn" "$ALARM_LIMIT" "last withdrawal clears the rules"
+    manual "Turn WardAxis off again in Safari -> Settings -> Extensions"
+fi
+
+group="always"
 
 if step "Logs" "Nothing to do; the script reads the filter and DNS log of this run."; then
     minutes=$(( ($(date +%s) - $(date -j -f '%Y-%m-%d %H:%M:%S' "$STARTED" +%s)) / 60 + 1 ))
