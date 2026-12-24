@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted on 2026-12-09 (NET-024, #36). Roadmap ID: ADR-019 (URL filter versus content filter per platform), in part.
+Accepted on 2026-12-09 (NET-024, #36). Roadmap ID: ADR-019 (URL filter versus content filter per platform), in part. Amended on 2026-12-24 (#41): the PIR address moves to `NSPIRConfiguration` (D4), and the app sets the URL parsing rules on OS 27 (D1).
 
 ## Context
 
@@ -20,7 +20,7 @@ So a URL is denied only when the prefilter **and** the PIR database both hold it
 | `setConfiguration` requires `pirServerURL`, `pirAuthenticationToken` and `controlProviderBundleIdentifier`; the Privacy Pass issuer is optional | `NEURLFilterManager` (iOS 26 SDK) |
 | The prefilter is a Bloom filter built with 32-bit FNV-1a and 32-bit MurmurHash3, with double hashing | `NEURLFilterPrefilter` documentation; Apple sample "Filtering traffic by URL", `SwiftBloomFilter` |
 | The system enumerates sub-URLs without the scheme: every parent domain of the host, with and without port, path and query. Neither the prefilter nor PIR supports wildcards | `NEURLFilterManager` documentation |
-| `urlParsingConfiguration` (to turn off the hierarchy) exists only from iOS 27 and macOS 27; the deployment target is 26 | iOS 27 SDK; `Configurations/base.xcconfig` |
+| `urlParsingConfiguration` exists only from iOS 27 and macOS 27; the deployment target is 26. Its documentation has both hierarchies on by default, but a configuration that sets nothing has them off (system log, iPadOS 27.3.1) | iOS 27 SDK; `Configurations/base.xcconfig` |
 | The minimum prefilter fetch interval in Apple's sample is 45 minutes | Apple sample, `Configuration.minPrefetchFetchFrequency` |
 | The PIR server is Apple's open source `pir-service-example` with a database built by `PIRProcessDatabase` (`swift-homomorphic-encryption`) | Apple sample "Setting up a PIR server for URL filtering" |
 | An application-scoped deny rule denies on a provider with no identity, and an allow rule never applies | [ADR 0016](0016-application-identity-matching.md) |
@@ -68,6 +68,16 @@ The URL filter of OS 26 enumerates the host hierarchy and has no allow list. So 
 | Deny `*.example` with a higher-priority allow `docs.example` | `docs.example` too |
 
 Widening is the fail-closed direction. The alternative, a narrower filter, would let a denied name through.
+
+**OS 27 needs the parsing rules set.** With nothing set, iPadOS 27.3.1 logs the domain and the path hierarchy as off, and in a device probe the filter blocked `blocked.wardaxis.test` and let `sub.blocked.wardaxis.test` through: fail open. So on OS 27 every save sets `ParsingConfiguration.hostHierarchy`:
+
+| Option | Value | Why |
+|---|---|---|
+| `domain.enumerateHierarchy` | `true` | The table above holds again |
+| `path.enumerateHierarchy` | `true` | The keywords are bare hosts, so a URL with a path must also be looked up as its host |
+| `domain.stripWWW` | `false` (the system uses `true`) | With `www.` removed from the URL, the keyword `www.ads.example` can never match. The hierarchy still covers `www.` under a denied host |
+
+A configuration saved on OS 26 has no rules after an update to OS 27. `savePolicy()` therefore saves an enabled own configuration again when its rules are weaker. Until the user opens the URL Filter tab, that filter lets subdomains pass.
 
 ### D2: The prefilter (U1, U7)
 
@@ -126,11 +136,14 @@ The size is checked on the file's attributes before the read, and the read itsel
 | Setting | Value | Why |
 |---|---|---|
 | `controlProviderBundleIdentifier` | `URL_FILTER_BUNDLE_ID` from Info.plist | Own extension only |
-| `pirServerURL` | `URL_FILTER_PIR_SERVER_URL` from xcconfig through Info.plist; `https` only in Release | U6: no plain-text token on the network in a shipped build |
+| `pirServerURL` | `URL_FILTER_PIR_SERVER_URL` from xcconfig through `NSPIRConfiguration` → `PIRServerURL` in Info.plist; `https` only in Release; a host and an optional port, no path | U6: no plain-text token on the network in a shipped build |
 | `pirAuthenticationToken` | `URL_FILTER_PIR_TOKEN` from xcconfig through Info.plist | Empty is refused before any system call (`pirNotConfigured`) |
 | `pirPrivacyPassIssuerURL` | The same URL as `pirServerURL` | The pinned `PIRService` authenticates every PIR request with a Privacy Pass token and serves its own issuer; the bearer token only gates issuance (D5) |
 | `shouldFailClosed` | `true` | U3: a possible match is denied when the PIR server cannot answer |
 | `prefilterFetchInterval` | 2,700 s (45 min) | The lowest value Apple's sample offers |
+| `urlParsingConfiguration` (OS 27) | `ParsingConfiguration.hostHierarchy` | A deny covers subdomains and paths (D1) |
+
+From iOS and macOS 27.3 the system starts a URL filter only when the app's Info.plist declares the PIR addresses in `NSPIRConfiguration`, and it rejects a runtime value that differs ([Apple's PIR service guide](https://github.com/apple/pir-service-example/blob/main/Sources/PIRService/PIRService.docc/Onboarding.md)). Without the dictionary, `NEPIRChecker` fails with `NEMembershipCheckerErrorDomain` code 4 before any request, and the app sees `internalError` (10). `URLFilterPIRSettings` reads the address from that dictionary, so the declared and the runtime address have one source and cannot differ. Both keys take the same build setting. A path is refused, because the system allows only a host.
 
 The token is not a secret in the Keychain sense: it ships inside every app bundle and only lets a device ask the issuer for Privacy Pass tokens. The PIR server then sees an unlinkable token per request, not the bearer token. It is still kept out of the repository: `URL_FILTER_PIR_TOKEN` is empty in the committed xcconfig and set in the untracked `Configurations/local.xcconfig`, which `base.xcconfig` includes optionally (`#include?`). The app never logs it.
 
@@ -163,7 +176,7 @@ The PIR database changes only when the image is rebuilt from a new policy file. 
 
 - **Prefilter only, with a PIR server that answers "deny" to everything.** No database to keep in step. Rejected (U4): every Bloom false positive (0.1 %) would be blocked, and the PIR protocol answers per keyword, so a fixed answer still needs a database.
 - **PIR inside the management server.** One process. Rejected (TB4, ADR 0001): the system client has no client certificate, and the HE packages would join the approved dependency set of the mTLS server.
-- **Turn off the host hierarchy with `urlParsingConfiguration`, so exact rules stay exact.** Rejected for now: it needs OS 27, and the deployment target is 26. Revisit when the target moves.
+- **Turn off the host hierarchy with `urlParsingConfiguration`, so exact rules stay exact.** Rejected: `*.ads.example` compiles to the apex keyword, so without the hierarchy it would miss every subdomain (fail open).
 - **Toggle the filter on each policy change, to fetch the prefilter at once.** Rejected (U3): it opens a window with no filter and may prompt the user again.
 - **Hand-written PIR protocol.** Rejected: homomorphic encryption is not code to reimplement for a demo of a system API.
 
@@ -187,4 +200,7 @@ The PIR database changes only when the image is rebuilt from a new policy file. 
 | `URLFilterConfigurationServiceTests` (`UnitTests`) | Test | Empty token or bad URL refused before the system call; Release scheme rule; fail closed set; foreign provider only removable; policy write then cache reset | D4 |
 | `URLFilterDatabaseTests` (`Server`) | Test | Text proto escaping, one row per keyword, a refused document fails | D5 |
 | `scripts/portable-check.sh` | Script | `WardAxisPolicy` builds and passes its tests on Linux. Windows is not checked by a script | D1, D2 |
+| `URLFilterPIRSettingsTests` (`UnitTests`) | Test | Address and token rules; a path refused; the built Info.plist has `NSPIRConfiguration` with two equal addresses; a dictionary of another shape is not configured | D4 |
+| `URLFilterDeviceUITests` (`device-check.sh --suite url-filter`) | Test, device | A subdomain, a deeper subdomain with a path, a path and `www.` of the denied host are blocked; `notblocked.wardaxis.test` is not | D1 |
+| `URLFilterConfigurationServiceTests`, parsing rules | Test | Each weaker rule is noticed; an enabled own configuration is repaired once; a disabled or foreign one is not touched | D1, D4 |
 | Device check: an unsupervised iPhone opens `https://blocked.wardaxis.test` with the Debug demo policy and the LAN PIR server | Manual | Acceptance criterion | D1–D5 |

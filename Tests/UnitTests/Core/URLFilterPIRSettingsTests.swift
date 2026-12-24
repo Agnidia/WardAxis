@@ -44,7 +44,6 @@ struct URLFilterPIRSettingsTests {
     @Test(arguments: [
         "https://pir.example.com",
         "https://pir.example.com:8443",
-        "https://pir.example.com/pir",
         "HTTPS://pir.example.com",
         "https://192.0.2.10:8081",
         "https://[2001:db8::1]:8443"
@@ -66,6 +65,8 @@ struct URLFilterPIRSettingsTests {
         "//pir.example.com",
         "https://",
         "https:///path",
+        "https://pir.example.com/",
+        "https://pir.example.com/pir",
         "https://user@pir.example.com",
         "https://user:secret@pir.example.com",
         "https://pir.example.com?token=1",
@@ -96,6 +97,7 @@ struct URLFilterPIRSettingsTests {
         "ftp://pir.example.com",
         "http://",
         "http://user:secret@192.168.1.10",
+        "http://192.168.1.10/pir",
         "http://192.168.1.10?x=1",
         "http://192.168.1.10#x"
     ])
@@ -190,7 +192,7 @@ struct URLFilterPIRSettingsTests {
     
     @Test
     func `The Privacy Pass issuer is the PIR server itself`() throws {
-        let settings = try Self.resolve("https://pir.example.com/pir")
+        let settings = try Self.resolve("https://pir.example.com:8443")
         
         #expect(settings.privacyPassIssuerURL == settings.serverURL)
     }
@@ -212,7 +214,7 @@ struct URLFilterPIRSettingsTests {
     func `The settings are read from the Info.plist keys the build fills`() throws {
         let host = try TemporaryBundle(info: [
             "CFBundleIdentifier": "com.example.host",
-            URLFilterPIRSettings.serverURLInfoKey: "https://pir.example.com",
+            URLFilterPIRSettings.configurationInfoKey: [URLFilterPIRSettings.serverURLKey: "https://pir.example.com"],
             URLFilterPIRSettings.tokenInfoKey: Self.token
         ])
         
@@ -220,8 +222,26 @@ struct URLFilterPIRSettingsTests {
         
         #expect(settings.serverURL.absoluteString == "https://pir.example.com")
         #expect(settings.token == Self.token)
-        #expect(URLFilterPIRSettings.serverURLInfoKey == "WAURLFilterPIRServerURL")
+        // The system reads these names, so a rename stops the filter.
+        #expect(URLFilterPIRSettings.configurationInfoKey == "NSPIRConfiguration")
+        #expect(URLFilterPIRSettings.serverURLKey == "PIRServerURL")
+        #expect(URLFilterPIRSettings.privacyPassIssuerURLKey == "PrivacyPassIssuerURL")
         #expect(URLFilterPIRSettings.tokenInfoKey == "WAURLFilterPIRToken")
+    }
+    
+    @Test
+    func `A PIR dictionary of another shape is not configured`() throws {
+        let shapes: [Any] = ["https://pir.example.com", [URLFilterPIRSettings.serverURLKey: 1], [String: String]()]
+        for shape in shapes {
+            let host = try TemporaryBundle(info: [
+                "CFBundleIdentifier": "com.example.host",
+                URLFilterPIRSettings.configurationInfoKey: shape,
+                URLFilterPIRSettings.tokenInfoKey: Self.token
+            ])
+            #expect(throws: URLFilterConfigurationError.pirNotConfigured) {
+                _ = try URLFilterPIRSettings.resolve(in: host.bundle, allowsInsecureHTTP: false)
+            }
+        }
     }
     
     @Test
@@ -237,11 +257,14 @@ struct URLFilterPIRSettingsTests {
         let bundleID = try #require(Bundle.main.bundleIdentifier)
         
         #expect(info[URLFilterConfigurationService.providerInfoKey] as? String == bundleID + ".urlfilter")
-        for key in [URLFilterPIRSettings.serverURLInfoKey, URLFilterPIRSettings.tokenInfoKey] {
-            // Empty in the committed xcconfig; a developer's local.xcconfig may fill them. Never unexpanded.
-            let value = try #require(info[key] as? String, "\(key) is missing from Info.plist")
-            #expect(!value.contains("$("))
-        }
+        // Empty in the committed xcconfig; a developer's local.xcconfig may fill them. Never unexpanded.
+        let token = try #require(info[URLFilterPIRSettings.tokenInfoKey] as? String)
+        #expect(!token.contains("$("))
+        let pir = try #require(info[URLFilterPIRSettings.configurationInfoKey] as? [String: String])
+        let server = try #require(pir[URLFilterPIRSettings.serverURLKey])
+        #expect(!server.contains("$("))
+        #expect(pir[URLFilterPIRSettings.privacyPassIssuerURLKey] == server)
+        #expect(pir.count == 2)
         let group = try #require(info[URLFilterPolicyStore.appGroupInfoKey] as? String)
         #expect(!group.isEmpty)
         #expect(!group.contains("$("))
