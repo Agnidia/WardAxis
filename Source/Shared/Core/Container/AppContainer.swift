@@ -58,6 +58,9 @@ final class AppContainer {
     /// Saves and loads the macOS and iOS URL filter configuration.
     let urlFilterConfiguration: any URLFilterConfigurationServiceProtocol
     
+    /// What the Safari extension reports about its block rules.
+    let safariRulesStatus: any SafariRulesStatusServiceProtocol
+    
     /// Saves and loads the iOS and tvOS packet tunnel configuration, and starts and stops the tunnel.
     let packetTunnelConfiguration: any PacketTunnelConfigurationServiceProtocol
     
@@ -79,6 +82,7 @@ final class AppContainer {
         dnsProxyExtensionService: any SystemExtensionServiceProtocol,
         dnsProxyConfigurationService: any DNSProxyConfigurationServiceProtocol,
         urlFilterConfiguration: any URLFilterConfigurationServiceProtocol,
+        safariRulesStatus: any SafariRulesStatusServiceProtocol,
         packetTunnelConfiguration: any PacketTunnelConfigurationServiceProtocol,
         consent: any ConsentServiceProtocol
     ) {
@@ -94,6 +98,7 @@ final class AppContainer {
         self.dnsProxyExtensionService = dnsProxyExtensionService
         self.dnsProxyConfigurationService = dnsProxyConfigurationService
         self.urlFilterConfiguration = urlFilterConfiguration
+        self.safariRulesStatus = safariRulesStatus
         self.packetTunnelConfiguration = packetTunnelConfiguration
         self.consent = consent
     }
@@ -149,6 +154,7 @@ final class AppContainer {
                 manager: SystemURLFilterManager(),
                 safariNotifier: SafariRulesNotifier(bundle: .main)
             ),
+            safariRulesStatus: SafariRulesStatusService.appGroup(in: .main),
             packetTunnelConfiguration: PacketTunnelConfigurationService(
                 bundle: .main,
                 policyDocument: policyDocument,
@@ -211,6 +217,7 @@ final class AppContainer {
             dnsProxyExtensionService: MockSystemExtensionService(),
             dnsProxyConfigurationService: MockDNSProxyConfigurationService(),
             urlFilterConfiguration: MockURLFilterConfigurationService(),
+            safariRulesStatus: MockSafariRulesStatusService(),
             packetTunnelConfiguration: MockPacketTunnelConfigurationService(),
             consent: MockConsentService()
         )

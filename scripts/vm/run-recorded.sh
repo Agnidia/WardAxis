@@ -2,20 +2,23 @@
 # Runs the macOS VM checks (run-checks.sh) from the development Mac with the VM window
 # recorded and one screenshot per CHECKPOINT line, then compares the screenshots with the
 # accepted baseline and writes a report (docs/TEST-DEVICES.md, ADR 0039).
-# Runs on the Mac, never in the VM. serve-build.sh must already run (--build); vm-ssh.sh
-# must reach the VM. The Mac terminal needs the Screen Recording permission: without it
+# Runs on the Mac, never in the VM. Starts serve-build.sh --build unless one already runs;
+# vm-ssh.sh must reach the VM (scripts/preflight.sh vm). The Mac terminal needs the Screen Recording permission: without it
 # the window title is hidden and the recording stays empty.
 #
-# This script answers no prompt. It prints the VM output as it arrives; the operator
+# With --auto, vm-operator.sh takes the steps in System Settings, macOS prompts and Safari, and a
+# step it cannot take is a failed check. Leave the Mac alone meanwhile: the clicks bring the VM
+# window to the front. Without --auto this script answers no prompt. It prints the VM output as it arrives; the operator
 # answers with `vm-ssh.sh send [TEXT]` and takes System Settings, macOS prompts and the VM
 # test account password as Test on the VM in AGENTS.md says. A screenshot is taken when
 # the script reads a CHECKPOINT line, up to 2 s after the step outcome, so a prompt the
 # operator answers at once can already be gone from the picture.
 #
-# Usage: run-recorded.sh [--suite changed|all|GROUP[,GROUP...]] [--from N] [--accept [--force-accept]] [--allow-display-recording]
+# Usage: run-recorded.sh [--suite changed|all|GROUP[,GROUP...]] [--auto] [--from N] [--accept [--force-accept]] [--allow-display-recording]
 #   --suite     changed (default): the groups of run-checks.sh that the uncommitted files
 #               touch, from scripts/lib/changed-checks.sh. all: every step. Or names:
 #               network-filter, dns, safari. The Logs step always runs.
+#   --auto      Ask no person (see above).
 #   --from N    Resume run-checks.sh at step N (scripts already in the VM home folder).
 #   --accept    Make this run's screenshots the new baseline. compare-screens refuses while
 #               a checkpoint fails or is missing.
@@ -29,9 +32,10 @@
 # failed, or the run gave no results; 2 bad input or a missing prerequisite; 3 changed
 # selected nothing, which is no pass.
 #
-# Trust boundary: the VM output is untrusted text. Only a line of the fixed form
-# `CHECKPOINT NN-slug pass|FAIL|skip` is acted on, and only NN-slug reaches a path, after a
-# pattern check. The report holds the macOS version and the result lines, no address or
+# Trust boundary: the VM output is untrusted text. Only two fixed forms are acted on.
+# `CHECKPOINT NN-slug pass|FAIL|skip`: only NN-slug reaches a path, after a pattern check. With
+# --auto `OPERATOR NUMBER ACTION [HOST]`: vm-operator.sh accepts a closed list of actions, and all
+# of them stay inside the VM window. The report holds the macOS version and the result lines, no address or
 # identifier.
 
 set -euo pipefail
@@ -46,9 +50,10 @@ readonly VMSSH="$ROOT/scripts/vm/vm-ssh.sh"
 readonly BIN="$ROOT/.device-checks/bin"
 readonly POLL_SECONDS=2
 
-usage() { sed -n '15,29p' "$0" >&2; }
+usage() { sed -n '17,33p' "$0" >&2; }
 
 from=""
+auto=false
 suite="changed"
 accept=false
 force_accept=false
@@ -70,6 +75,10 @@ while (($#)); do
             }
             suite="$2"
             shift 2
+            ;;
+        --auto)
+            auto=true
+            shift
             ;;
         --accept)
             accept=true
@@ -102,21 +111,26 @@ for tool in swiftc codesign screencapture nc python3; do
     command -v "$tool" >/dev/null || die "$tool not found"
 done
 
-# serve-build.sh serves the scripts and the build the VM fetches; fail early with the fix.
-if ! nc -z "$UTM_HOST" "$SERVE_PORT" 2>/dev/null && ! nc -z 127.0.0.1 "$SERVE_PORT" 2>/dev/null; then
-    die "nothing listens on port $SERVE_PORT; start it first: scripts/vm/serve-build.sh --build"
-fi
+preflight=(vm)
+! $auto || preflight+=(--auto)
+"$ROOT/scripts/preflight.sh" "${preflight[@]}" || die "not ready; see the TODO lines"
 
 umask 077
 scratch="$(mktemp -d)"
 readonly scratch
 rec_pid=""
+serve_pid=""
 RUN=""
 interrupted=false
 
 cleanup() {
     local status=$?
     stop_recording
+    # Its child first: bash ends without a trap while it waits for xcodebuild, which would run on.
+    if [[ -n "$serve_pid" ]]; then
+        pkill -TERM -P "$serve_pid" 2>/dev/null || true
+        kill -TERM "$serve_pid" 2>/dev/null || true
+    fi
     rm -rf -- "$scratch"
     exit "$status"
 }
@@ -124,6 +138,25 @@ trap cleanup EXIT
 trap 'exit 143' TERM
 # The first Ctrl-C ends the polling and goes on to the report; the second one quits.
 trap 'if $interrupted; then exit 130; fi; interrupted=true' INT
+
+# serve-build.sh serves the scripts and the build that the VM fetches. One that already runs keeps
+# running after this script.
+build_line="served by a serve-build.sh that already ran; it can be an old build"
+if ! port_in_use "$SERVE_PORT"; then
+    build_line="built for this run"
+    printf 'Building and serving WardAxis...\n'
+    "$ROOT/scripts/vm/serve-build.sh" --build >"$scratch/serve.log" 2>&1 &
+    serve_pid=$!
+    until grep -q '^Or type' "$scratch/serve.log"; do
+        kill -0 "$serve_pid" 2>/dev/null || {
+            tail -n 20 "$scratch/serve.log" >&2
+            serve_pid=""
+            die "serve-build.sh ended"
+        }
+        ! $interrupted || exit 130
+        sleep 1
+    done
+fi
 
 mkdir -p -- "$BIN"
 chmod 700 "$ROOT/.device-checks" 2>/dev/null || true
@@ -182,6 +215,7 @@ fi
 "$VMSSH" stop >/dev/null 2>&1 || true
 # Fixed group names only: resolve_suite dropped or refused anything else.
 only="--only ${GROUPS_RUN// /,}"
+! $auto || only="$only --auto"
 if [[ -n "$from" ]]; then
     "$VMSSH" start zsh -c "curl -fsS http://$UTM_HOST:$SERVE_PORT/vm-scripts.zip -o v && ditto -x -k v . && vm/run-checks.sh --from $from $only"
 else
@@ -194,6 +228,7 @@ ended_polls=0
 failed_polls=0
 finished=false
 checkpoints=0
+operator_stopped=false
 while ! $interrupted && ! $finished; do
     if "$VMSSH" out >"$scratch/chunk" 2>/dev/null; then
         failed_polls=0
@@ -219,6 +254,22 @@ while ! $interrupted && ! $finished; do
             win_now="$(window_id)" || win_now="$win"
             screencapture -x -o "-l$win_now" "$RUN/screens/vm-$name.png" 2>/dev/null || true
             checkpoints=$((checkpoints + 1))
+        elif $auto && [[ "$line" =~ ^OPERATOR\ ([0-9]{1,4})\ ([a-z-]{3,24})(\ ([a-z0-9.-]{1,64}))?$ ]]; then
+            request="${BASH_REMATCH[1]}"
+            action="${BASH_REMATCH[2]}"
+            host="${BASH_REMATCH[4]:-}"
+            reply=no
+            if ! $operator_stopped; then
+                operator_rc=0
+                "$ROOT/scripts/vm/vm-operator.sh" "$action" ${host:+"$host"} || operator_rc=$?
+                case "$operator_rc" in
+                    0) reply=ok ;;
+                    # Each further try could lock the VM account.
+                    3) operator_stopped=true ;;
+                esac
+            fi
+            printf 'operator %s %s: %s\n' "$action" "$host" "$reply"
+            "$VMSSH" send "$request $reply" || printf 'note  the answer did not reach the VM\n'
         elif [[ "$line" == *"When you are done: vm/collect-report.sh"* ]]; then
             finished=true
         fi
@@ -276,6 +327,7 @@ fi
     printf '# VM check %s\n\n' "$timestamp"
     printf -- '- VM: macOS %s\n' "$macos"
     printf -- '- Suite: %s (ran %s%s)\n' "$suite" "$GROUPS_RUN" "${from:+, from step $from}"
+    printf -- '- Build: %s\n' "$build_line"
     if $have_results; then
         printf -- '- Checks: %s pass, %s FAIL, %s skip\n' "$n_pass" "$n_fail" "$n_skip"
     else

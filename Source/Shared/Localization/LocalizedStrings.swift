@@ -7,6 +7,7 @@
 
 import SwiftUI
 import WardAxisFilter
+import WardAxisPolicy
 
 /// Type-safe localized strings, grouped by feature. `L` is the shorthand namespace.
 @MainActor
@@ -589,6 +590,69 @@ enum L {
             case .keywords(let count): "urlFilter.coverage.keywords \(count)"
             case .skippedRules(let count): "urlFilter.coverage.skipped \(count)"
             case .defaultDeny: "urlFilter.coverage.defaultDeny"
+            }
+        }
+        
+        static var safariSection: LocalizedStringKey {
+            "urlFilter.safari.section"
+        }
+        
+        static var safariFooter: LocalizedStringKey {
+            "urlFilter.safari.footer"
+        }
+        
+        static var safariExtensionOff: LocalizedStringKey {
+            "urlFilter.safari.extensionOff"
+        }
+        
+        static var safariStateTitle: LocalizedStringKey {
+            "urlFilter.safari.state.title"
+        }
+        
+        static var safariRevisionTitle: LocalizedStringKey {
+            "urlFilter.safari.revision.title"
+        }
+        
+        static var safariRulesTitle: LocalizedStringKey {
+            "urlFilter.safari.rules.title"
+        }
+        
+        static var safariInstallationTitle: LocalizedStringKey {
+            "urlFilter.safari.installation.title"
+        }
+        
+        static var safariSinceTitle: LocalizedStringKey {
+            "urlFilter.safari.since.title"
+        }
+        
+        static var safariLastCheckTitle: LocalizedStringKey {
+            "urlFilter.safari.checkedAt.title"
+        }
+        
+        static func safariState(_ state: SafariRulesStatusModel.DisplayState) -> LocalizedStringKey {
+            switch state {
+            case .serving: "urlFilter.safari.state.serving"
+            case .withdrawn: "urlFilter.safari.state.withdrawn"
+            case .noPolicy: "urlFilter.safari.state.noPolicy"
+            case .kept: "urlFilter.safari.state.kept"
+            case .notReported: "urlFilter.safari.state.notReported"
+            case .unreadable: "urlFilter.safari.state.unreadable"
+            }
+        }
+        
+        static func safariInstallation(_ installation: SafariRulesStatus.Installation, isWithdrawn: Bool) -> LocalizedStringKey {
+            switch installation {
+            case .pending: "urlFilter.safari.installation.pending"
+            case .installed: isWithdrawn ? "urlFilter.safari.installation.cleared" : "urlFilter.safari.installation.installed"
+            case .failed: isWithdrawn ? "urlFilter.safari.installation.notCleared" : "urlFilter.safari.installation.failed"
+            }
+        }
+        
+        static func safariIssue(_ issue: SafariRulesStatus.Issue) -> LocalizedStringKey {
+            switch issue {
+            case .overflow: "urlFilter.safari.issue.overflow"
+            case .policyRefused: "urlFilter.safari.issue.policyRefused"
+            case .recordFault: "urlFilter.safari.issue.recordFault"
             }
         }
         

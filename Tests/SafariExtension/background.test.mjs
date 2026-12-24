@@ -5,7 +5,7 @@
 //  Copyright © 2026 Agnidia. All rights reserved.
 //
 
-// Contract: ADR 0042 D2 to D4 and ADR 0043 D1 and D4. The script runs in its own realm against a fake `browser`, so
+// Contract: ADR 0042 D2 to D4, ADR 0043 D1 and D4 and ADR 0044 D3. The script runs in its own realm against a fake `browser`, so
 // every value it hands back is copied into this realm before it is compared.
 
 import assert from "node:assert/strict";
@@ -17,8 +17,10 @@ const RESOURCES = new URL("../../Extensions/SafariWebExtension/Resources/", impo
 const SOURCE = readFileSync(new URL("background.js", RESOURCES), "utf8");
 const FAILURE_MESSAGE = "WardAxis could not refresh its blocking rules.";
 const SCHEDULE_FAILURE_MESSAGE = "WardAxis could not schedule its rule refresh.";
+const REPORT_FAILURE_MESSAGE = "WardAxis could not report its rule status.";
+const POLICY = "7";
 // The reply of a withdrawn policy, exactly as the Swift suite asserts the handler writes it.
-const WITHDRAWN_REPLY = '{"rules":[],"status":"rules"}';
+const WITHDRAWN_REPLY = '{"policy":"withdrawn","rules":[],"status":"rules"}';
 const MAXIMUM_REPLY_LENGTH = 16 * 1024 * 1024;
 const MAXIMUM_RULE_COUNT = 30000;
 const RESOURCE_TYPES = [
@@ -53,17 +55,30 @@ function blockRule(id, host = `host${id}.example`) {
 
 const blockRules = (count, host) => Array.from({ length: count }, (_, index) => blockRule(index + 1, host));
 
-const rulesReply = (rules) => JSON.stringify({ status: "rules", rules });
+const rulesReply = (rules, policy = POLICY) => JSON.stringify({ status: "rules", rules, policy });
+
+const report = (result, policy = POLICY) => ({ report: result, policy });
+
+const reportsSent = (calls) => calls.reports.map(([, message]) => plain(message));
 
 // An override of `null` for `connect` or `create` removes that API, as on a platform without it.
-function load(overrides = {}) {
-    const calls = { sent: [], gets: 0, updates: [], logs: [], alarms: [], connects: [] };
+// `installed` seeds the rule store and `get` receives a copy of it. `commit` gives what the store
+// holds after an update that succeeds, so a test can model WebKit restoring the old set.
+// Rule requests are counted in `sent`, install reports in `reports`.
+function load({ installed = [], ...overrides } = {}) {
+    const calls = { reports: [], sent: [], gets: 0, updates: [], logs: [], alarms: [], connects: [] };
     const listeners = { installed: [], startup: [], alarm: [], push: [], disconnect: [] };
     const event = (name) => ({ addListener: (listener) => listeners[name].push(listener) });
+    const store = { rules: plain(installed) };
     const fake = {
         send: async () => rulesReply([blockRule(1)]),
-        get: async () => [],
+        report: async () => '{"status":"received"}',
+        get: async (rules) => rules,
         update: async () => {},
+        commit: (rules, { removeRuleIds, addRules }) => {
+            const removed = new Set(removeRuleIds);
+            return [...rules.filter((rule) => !removed.has(rule.id)), ...addRules];
+        },
         create: async () => {},
         platform: async () => ({ os: "mac" }),
         // Unreferenced, so a reply that never comes does not keep the test process alive.
@@ -75,6 +90,10 @@ function load(overrides = {}) {
     const browser = {
         runtime: {
             sendNativeMessage: (...args) => {
+                if (Object.hasOwn(args[1], "report")) {
+                    calls.reports.push(args);
+                    return fake.report();
+                }
                 calls.sent.push(args);
                 return fake.send();
             },
@@ -85,11 +104,13 @@ function load(overrides = {}) {
         declarativeNetRequest: {
             getDynamicRules: () => {
                 calls.gets += 1;
-                return fake.get();
+                return fake.get(plain(store.rules));
             },
-            updateDynamicRules: (options) => {
-                calls.updates.push(plain(options));
-                return fake.update(options);
+            updateDynamicRules: async (options) => {
+                const update = plain(options);
+                calls.updates.push(update);
+                await fake.update(update);
+                store.rules = fake.commit(store.rules, update);
             },
         },
     };
@@ -120,7 +141,7 @@ function load(overrides = {}) {
         setTimeout: fake.setTimeout,
         clearTimeout: fake.clearTimeout,
     });
-    return { calls, listeners, fake };
+    return { calls, listeners, fake, store };
 }
 
 // Every native request stays pending until the test settles it, in the order it was made.
@@ -135,6 +156,17 @@ function loadWithPendingReplies(overrides = {}) {
         ...overrides,
     });
     return { ...loaded, replies };
+}
+
+// No timer fires until the test calls it.
+function loadWithHeldTimers(overrides = {}) {
+    const timers = [];
+    const loaded = load({
+        setTimeout: (callback, delay) => timers.push({ callback, delay }),
+        clearTimeout: () => {},
+        ...overrides,
+    });
+    return { ...loaded, timers };
 }
 
 function collectUnhandledRejections(context) {
@@ -158,6 +190,7 @@ function assertOneFixedError(calls) {
 function assertRulesUntouched(calls) {
     assert.equal(calls.gets, 0, "getDynamicRules was called");
     assert.equal(calls.updates.length, 0, "updateDynamicRules was called");
+    assert.equal(calls.reports.length, 0, "a report was sent");
 }
 
 async function assertRefused(reply) {
@@ -200,9 +233,9 @@ describe("accepted replies", () => {
         const rules = [blockRule(1, "ads.example"), blockRule(2, "tracker.example")];
         const { calls } = await loadAndSettle({
             send: async () => rulesReply(rules),
-            get: async () => [blockRule(7), blockRule(2), blockRule(90)],
+            installed: [blockRule(7), blockRule(2), blockRule(90)],
         });
-        assert.equal(calls.gets, 1);
+        assert.equal(calls.gets, 2, "one read before the update and one after it");
         assert.deepEqual(calls.updates, [{ removeRuleIds: [7, 2, 90], addRules: rules }]);
         assert.deepEqual(calls.logs, []);
     });
@@ -213,17 +246,18 @@ describe("accepted replies", () => {
             new URL("../../Packages/WardAxisPolicy/Tests/WardAxisPolicyTests/Fixtures/safari-rules-reply.json", import.meta.url),
             "utf8",
         ).trimEnd();
-        const { calls } = await loadAndSettle({ send: async () => golden, get: async () => [blockRule(7)] });
-        const { rules } = JSON.parse(golden);
+        const { calls } = await loadAndSettle({ send: async () => golden, installed: [blockRule(7)] });
+        const { rules, policy } = JSON.parse(golden);
         assert.equal(rules.length, 2);
         assert.deepEqual(calls.updates, [{ removeRuleIds: [7], addRules: rules }]);
+        assert.deepEqual(reportsSent(calls), [report("installed", policy)]);
         assert.deepEqual(calls.logs, []);
     });
 
     test("an empty rule list clears the installed rules", async () => {
         const { calls } = await loadAndSettle({
             send: async () => rulesReply([]),
-            get: async () => [blockRule(7), blockRule(9)],
+            installed: [blockRule(7), blockRule(9)],
         });
         assert.deepEqual(calls.updates, [{ removeRuleIds: [7, 9], addRules: [] }]);
         assert.deepEqual(calls.logs, []);
@@ -265,7 +299,7 @@ describe("refused replies keep the installed rules", () => {
         ["no reply", undefined],
         ["a null value", null],
         ["a number", 1],
-        ["an already parsed object", { status: "rules", rules: [] }],
+        ["an already parsed object", { status: "rules", rules: [], policy: POLICY }],
         ["an array that would stringify to a valid reply", [valid]],
         ["an empty string", ""],
         ["invalid JSON naming a host", '{"status":"rules","rules":[blocked.example'],
@@ -273,12 +307,12 @@ describe("refused replies keep the installed rules", () => {
         ["the JSON value null", "null"],
         ["a JSON array", "[]"],
         ["a JSON string", '"unchanged"'],
-        ["a missing status", JSON.stringify({ rules: [] })],
-        ["an unknown status", JSON.stringify({ status: "replace", rules: [] })],
-        ["missing rules", JSON.stringify({ status: "rules" })],
-        ["null rules", JSON.stringify({ status: "rules", rules: null })],
-        ["rules that are an object", JSON.stringify({ status: "rules", rules: {} })],
-        ["rules that are a string", JSON.stringify({ status: "rules", rules: "" })],
+        ["a missing status", JSON.stringify({ rules: [], policy: POLICY })],
+        ["an unknown status", JSON.stringify({ status: "replace", rules: [], policy: POLICY })],
+        ["missing rules", JSON.stringify({ status: "rules", policy: POLICY })],
+        ["null rules", JSON.stringify({ status: "rules", rules: null, policy: POLICY })],
+        ["rules that are an object", JSON.stringify({ status: "rules", rules: {}, policy: POLICY })],
+        ["rules that are a string", JSON.stringify({ status: "rules", rules: "", policy: POLICY })],
     ];
     for (const [name, reply] of envelopes) {
         test(`${name} is refused`, () => assertRefused(reply));
@@ -294,6 +328,28 @@ describe("refused replies keep the installed rules", () => {
         assert.ok(reply.length <= MAXIMUM_REPLY_LENGTH, "the count must be the only reason to refuse");
         await assertRefused(reply);
     });
+
+    const policies = [
+        ["a missing policy", undefined],
+        ["a null policy", null],
+        ["a policy that is a number", 7],
+        ["a policy that would stringify to a valid one", ["7"]],
+        ["an empty policy", ""],
+        ["a zero policy", "0"],
+        ["a policy with a leading zero", "07"],
+        ["a signed policy", "+7"],
+        ["a fractional policy", "7.0"],
+        ["a policy of 20 digits", "1".repeat(20)],
+        ["a policy with a trailing line feed", "7\n"],
+        ["a withdrawal in another case", "Withdrawn"],
+    ];
+    for (const [name, policy] of policies) {
+        test(`${name} is refused`, () =>
+            assertRefused(JSON.stringify({ status: "rules", rules: [blockRule(1)], policy })));
+    }
+
+    test("a withdrawal that carries a rule is refused", () =>
+        assertRefused(rulesReply([blockRule(1)], "withdrawn")));
 
     test("two rules with the same id are refused", () =>
         assertRefused(rulesReply([blockRule(1, "a.example"), blockRule(1, "b.example")])));
@@ -366,9 +422,9 @@ describe("browser API failures", () => {
     const failure = () => Promise.reject(new Error("blocked.example could not be handled"));
 
     for (const [name, override, expected] of [
-        ["sendNativeMessage", "send", { gets: 0, updates: 0 }],
-        ["getDynamicRules", "get", { gets: 1, updates: 0 }],
-        ["updateDynamicRules", "update", { gets: 1, updates: 1 }],
+        ["sendNativeMessage", "send", { gets: 0, updates: 0, reports: [] }],
+        ["getDynamicRules", "get", { gets: 1, updates: 0, reports: [report("failed")] }],
+        ["updateDynamicRules", "update", { gets: 1, updates: 1, reports: [report("failed")] }],
     ]) {
         test(`a rejected ${name} logs one fixed message with no host and is handled`, async (context) => {
             const unhandled = [];
@@ -383,6 +439,7 @@ describe("browser API failures", () => {
             assertOneFixedError(calls);
             assert.equal(calls.gets, expected.gets);
             assert.equal(calls.updates.length, expected.updates);
+            assert.deepEqual(reportsSent(calls), expected.reports);
         });
     }
 });
@@ -399,8 +456,9 @@ describe("concurrent and repeated triggers", () => {
         await Promise.all(joined);
 
         assert.equal(calls.sent.length, 1);
-        assert.equal(calls.gets, 1);
+        assert.equal(calls.gets, 2);
         assert.equal(calls.updates.length, 1);
+        assert.equal(calls.reports.length, 1);
     });
 
     test("a trigger while the rules are being replaced joins the running refresh", async () => {
@@ -420,7 +478,8 @@ describe("concurrent and repeated triggers", () => {
     });
 
     test("a trigger after a successful run asks again", async () => {
-        const { calls, listeners } = await loadAndSettle();
+        const { calls, listeners, fake } = await loadAndSettle();
+        fake.send = async () => rulesReply([blockRule(2)]);
         await listeners.startup[0]();
         assert.equal(calls.sent.length, 2);
         assert.equal(calls.updates.length, 2);
@@ -449,7 +508,7 @@ describe("periodic and pushed checks", () => {
         await listeners.alarm[0]({ name: "refresh-rules" });
 
         assert.equal(calls.sent.length, 2);
-        assert.deepEqual(calls.updates.at(-1), { removeRuleIds: [], addRules: [blockRule(2)] });
+        assert.deepEqual(calls.updates.at(-1), { removeRuleIds: [1], addRules: [blockRule(2)] });
     });
 
     test("a push asks again without reading or logging the message", async () => {
@@ -609,10 +668,13 @@ describe("a channel that fails leaves the refresh working", () => {
     }
 
     test("a native request without an answer is dropped, and its late reply installs nothing", async () => {
-        const timers = [];
-        const { calls, listeners, replies } = loadWithPendingReplies({
-            setTimeout: (callback, delay) => timers.push({ callback, delay }),
-            clearTimeout: () => {},
+        const replies = [];
+        const { calls, listeners, timers } = loadWithHeldTimers({
+            send: () => {
+                const reply = Promise.withResolvers();
+                replies.push(reply);
+                return reply.promise;
+            },
         });
         assert.equal(timers[0].delay, 20_000);
 
@@ -651,7 +713,9 @@ describe("a channel that fails leaves the refresh working", () => {
         test(`${name} logs one fixed message and the refresh and the push still work`, async (context) => {
             const unhandled = collectUnhandledRejections(context);
 
-            const { calls, listeners } = await loadAndSettle({ create });
+            let asked = 0;
+            const send = async () => rulesReply([blockRule((asked += 1))]);
+            const { calls, listeners } = await loadAndSettle({ create, send });
             listeners.push[0]({});
             await settle();
 
@@ -665,7 +729,7 @@ describe("a channel that fails leaves the refresh working", () => {
 
 describe("rules that are already installed", () => {
     const next = [blockRule(1, "ads.example"), blockRule(2, "tracker.example")];
-    const applyOver = (installed) => loadAndSettle({ send: async () => rulesReply(next), get: async () => installed });
+    const applyOver = (installed) => loadAndSettle({ send: async () => rulesReply(next), installed });
 
     for (const [name, installed] of [
         ["in the same order", next],
@@ -682,6 +746,7 @@ describe("rules that are already installed", () => {
             const { calls } = await applyOver(installed);
             assert.equal(calls.gets, 1);
             assert.equal(calls.updates.length, 0);
+            assert.deepEqual(reportsSent(calls), [report("installed")]);
             assert.deepEqual(calls.logs, []);
         });
     }
@@ -713,43 +778,270 @@ describe("rules that are already installed", () => {
     }
 
     test("a later check with the same reply updates nothing", async () => {
-        let installed = [];
-        const { calls, listeners } = await loadAndSettle({
-            get: async () => installed,
-            update: async (options) => (installed = plain(options.addRules)),
-        });
+        const { calls, listeners } = await loadAndSettle();
 
         await listeners.alarm[0]();
 
-        assert.equal(calls.gets, 2);
+        assert.equal(calls.gets, 3);
         assert.equal(calls.updates.length, 1);
     });
 });
 
 describe("withdrawal", () => {
     test("the reply of a withdrawn policy clears the installed rules at the next check", async () => {
-        let installed = [];
-        const { calls, listeners, fake } = await loadAndSettle({
-            get: async () => installed,
-            update: async (options) => (installed = plain(options.addRules)),
-        });
-        assert.equal(installed.length, 1);
+        const { calls, listeners, fake, store } = await loadAndSettle();
+        assert.equal(store.rules.length, 1);
         fake.send = async () => WITHDRAWN_REPLY;
 
         await listeners.alarm[0]();
         await listeners.alarm[0]();
 
-        assert.deepEqual(installed, []);
+        assert.deepEqual(store.rules, []);
         assert.equal(calls.updates.length, 2);
         assert.deepEqual(calls.updates[1], { removeRuleIds: [1], addRules: [] });
+        assert.deepEqual(reportsSent(calls), [
+            report("installed"),
+            report("installed", "withdrawn"),
+            report("installed", "withdrawn"),
+        ]);
         assert.deepEqual(calls.logs, []);
     });
 
     test("with nothing installed the reply of a withdrawn policy updates nothing", async () => {
         const { calls } = await loadAndSettle({ send: async () => WITHDRAWN_REPLY });
         assert.equal(calls.updates.length, 0);
+        assert.deepEqual(reportsSent(calls), [report("installed", "withdrawn")]);
         assert.deepEqual(calls.logs, []);
     });
+});
+
+describe("install reports", () => {
+    const next = [blockRule(1, "ads.example"), blockRule(2, "tracker.example")];
+    const old = [blockRule(1, "old.example")];
+    const send = async () => rulesReply(next);
+
+    test("installed is reported only after the read-back of an update answers", async () => {
+        const readBack = Promise.withResolvers();
+        let reads = 0;
+        const { calls } = await loadAndSettle({
+            send,
+            get: async (rules) => {
+                reads += 1;
+                if (reads === 2) {
+                    await readBack.promise;
+                }
+                return rules;
+            },
+        });
+        assert.equal(calls.updates.length, 1);
+        assert.deepEqual(calls.reports, []);
+
+        readBack.resolve();
+        await settle();
+
+        assert.deepEqual(reportsSent(calls), [report("installed")]);
+        assert.deepEqual(calls.logs, []);
+    });
+
+    for (const policy of ["1", "9223372036854775807"]) {
+        test(`the message is two strings and echoes the policy ${policy} as text`, async () => {
+            const { calls } = await loadAndSettle({ send: async () => rulesReply(next, policy) });
+
+            assert.equal(calls.reports.length, 1);
+            const [application, message, ...rest] = calls.reports[0];
+            assert.equal(application, "application.id");
+            assert.equal(rest.length, 0);
+            assert.deepEqual(Object.keys(message).sort(), ["policy", "report"]);
+            assert.equal(message.report, "installed");
+            assert.equal(message.policy, policy);
+        });
+    }
+
+    const unheld = [
+        ["the old rules", { commit: (rules) => rules }],
+        ["only a part of the new rules", { commit: (rules, { addRules }) => addRules.slice(0, 1) }],
+        ["the old rules next to the new ones", { commit: (rules, { addRules }) => [...rules, ...addRules] }],
+        [
+            "nothing, because it rejects",
+            {
+                get: async (rules) => {
+                    if (rules[0]?.condition.regexFilter !== old[0].condition.regexFilter) {
+                        throw new Error("blocked.example could not be read");
+                    }
+                    return rules;
+                },
+            },
+        ],
+    ];
+    for (const [name, overrides] of unheld) {
+        test(`failed is reported when the read-back shows ${name}`, async (context) => {
+            const unhandled = collectUnhandledRejections(context);
+
+            const { calls } = await loadAndSettle({ send, installed: old, ...overrides });
+
+            assert.equal(calls.gets, 2);
+            assert.equal(calls.updates.length, 1);
+            assert.deepEqual(reportsSent(calls), [report("failed")]);
+            assertOneFixedError(calls);
+            assert.deepEqual(unhandled, []);
+        });
+    }
+
+    test("a withdrawal that Safari does not take is reported as failed", async () => {
+        const { calls } = await loadAndSettle({
+            send: async () => WITHDRAWN_REPLY,
+            installed: old,
+            commit: (rules) => rules,
+        });
+
+        assert.deepEqual(reportsSent(calls), [report("failed", "withdrawn")]);
+        assertOneFixedError(calls);
+    });
+
+    test("the next check after a failed install tries again and reports installed", async () => {
+        const { calls, listeners, fake, store } = await loadAndSettle({ send, commit: (rules) => rules });
+        fake.commit = (rules, { addRules }) => addRules;
+
+        await listeners.alarm[0]();
+
+        assert.deepEqual(store.rules, next);
+        assert.deepEqual(reportsSent(calls), [report("failed"), report("installed")]);
+        assertOneFixedError(calls);
+    });
+});
+
+describe("a report that fails changes nothing else", () => {
+    const failures = [
+        ["rejects", () => Promise.reject(new Error("blocked.example could not be handled"))],
+        [
+            "throws",
+            () => {
+                throw new Error("blocked.example could not be handled");
+            },
+        ],
+    ];
+    for (const [name, failing] of failures) {
+        test(`a report that ${name} logs one fixed message, keeps the rules and the next check works`, async (context) => {
+            const unhandled = collectUnhandledRejections(context);
+            const { calls, listeners, fake, store } = await loadAndSettle({ report: failing });
+
+            assert.deepEqual(store.rules, [blockRule(1)]);
+            assert.equal(calls.updates.length, 1);
+            assert.deepEqual(calls.logs, [{ level: "error", args: [REPORT_FAILURE_MESSAGE] }]);
+
+            fake.send = async () => rulesReply([blockRule(2)]);
+            fake.report = async () => '{"status":"received"}';
+            await listeners.alarm[0]();
+
+            assert.deepEqual(store.rules, [blockRule(2)]);
+            assert.equal(calls.reports.length, 2);
+            assert.equal(calls.logs.length, 1);
+            assert.deepEqual(unhandled, []);
+        });
+    }
+
+    test("a rejected report of a failed install logs both fixed messages", async () => {
+        const { calls } = await loadAndSettle({
+            commit: (rules) => rules,
+            report: () => Promise.reject(new Error("unavailable")),
+        });
+
+        assert.deepEqual(calls.logs, [
+            { level: "error", args: [REPORT_FAILURE_MESSAGE] },
+            { level: "error", args: [FAILURE_MESSAGE] },
+        ]);
+    });
+
+    for (const [name, settleLate] of [
+        ["answers", (reply) => reply.resolve('{"status":"received"}')],
+        ["rejects", (reply) => reply.reject(new Error("blocked.example could not be handled"))],
+    ]) {
+        test(`a report that hangs is dropped after 20 s, and it ${name} late without effect`, async (context) => {
+            const unhandled = collectUnhandledRejections(context);
+            const late = Promise.withResolvers();
+            const { calls, listeners, fake, store, timers } = loadWithHeldTimers({ report: () => late.promise });
+            await settle();
+            assert.equal(timers.at(-1).delay, 20_000);
+            assert.deepEqual(calls.logs, []);
+
+            timers.at(-1).callback();
+            await settle();
+            settleLate(late);
+            await settle();
+
+            assert.deepEqual(store.rules, [blockRule(1)]);
+            assert.deepEqual(calls.logs, [{ level: "error", args: [REPORT_FAILURE_MESSAGE] }]);
+            assert.deepEqual(unhandled, []);
+
+            fake.report = async () => '{"status":"received"}';
+            await listeners.alarm[0]();
+            assert.equal(calls.sent.length, 2);
+            assert.equal(calls.reports.length, 2);
+        });
+    }
+
+    test("pushes during a hung report give exactly one more run, after the report is dropped", async () => {
+        const { calls, listeners, fake, timers } = loadWithHeldTimers({ report: () => new Promise(() => {}) });
+        await settle();
+        assert.equal(calls.reports.length, 1);
+        const hungTimer = timers.at(-1);
+
+        listeners.push[0]({});
+        listeners.push[0]({});
+        await settle();
+        assert.equal(calls.sent.length, 1);
+
+        fake.report = async () => '{"status":"received"}';
+        hungTimer.callback();
+        await settle();
+
+        assert.equal(calls.sent.length, 2);
+        assert.equal(calls.reports.length, 2);
+    });
+
+    test("the next run asks only after the report of the run before is answered", async () => {
+        const first = Promise.withResolvers();
+        const { calls, listeners, replies } = loadWithPendingReplies({ report: () => first.promise });
+        await settle();
+
+        listeners.push[0]({});
+        replies[0].resolve(rulesReply([blockRule(1)]));
+        await settle();
+        assert.equal(calls.reports.length, 1);
+        assert.equal(calls.sent.length, 1);
+
+        first.resolve('{"status":"received"}');
+        await settle();
+        assert.equal(calls.sent.length, 2);
+    });
+});
+
+describe("what leaves the script", () => {
+    const HOST = "secret.example";
+    const REVISION = "4242424242";
+    const rejected = () => Promise.reject(new Error(`${HOST} ${REVISION} could not be handled`));
+    const send = async () => rulesReply([blockRule(1, HOST)], REVISION);
+
+    for (const [name, overrides] of [
+        ["an install", {}],
+        ["a refused reply", { send: async () => rulesReply([blockRule(0, HOST)], REVISION) }],
+        ["a refused policy", { send: async () => rulesReply([blockRule(1, HOST)], `0${REVISION}`) }],
+        ["a rejected request", { send: rejected }],
+        ["a rejected read", { get: rejected }],
+        ["a rejected update", { update: rejected }],
+        ["an update that Safari does not take", { commit: (rules) => rules }],
+        ["a rejected report", { report: rejected }],
+    ]) {
+        test(`${name} logs only fixed messages and reports no host`, async () => {
+            const { calls } = await loadAndSettle({ send, ...overrides });
+
+            for (const { args } of calls.logs) {
+                assert.equal(args.length, 1);
+                assert.ok([FAILURE_MESSAGE, REPORT_FAILURE_MESSAGE].includes(args[0]), "a log is not a fixed message");
+            }
+            assert.ok(!JSON.stringify(reportsSent(calls)).includes("secret"), "a report names a host");
+        });
+    }
 });
 
 describe("manifest", () => {

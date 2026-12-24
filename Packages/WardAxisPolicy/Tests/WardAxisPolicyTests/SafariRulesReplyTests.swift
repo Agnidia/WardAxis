@@ -34,10 +34,6 @@ private func reply(toDocument data: Data) throws -> SafariRulesReply {
     return try reply(toFileAt: workspace.write(data), in: workspace)
 }
 
-private func compiled(_ policy: SecurityPolicy) throws -> SafariBlockingRules {
-    try #require(SafariBlockingRules.compile(policy))
-}
-
 /// Leaves `policy` as the accepted one, as an earlier reply does.
 private func accept(_ policy: SecurityPolicy, in workspace: Workspace, sourceLocation: SourceLocation = #_sourceLocation) throws {
     #expect(
@@ -51,15 +47,6 @@ private func recorded(in workspace: Workspace) -> SecurityPolicy? {
         return nil
     }
     return record.policy()
-}
-
-/// Changes with every save, because a save renames a new file over the record.
-private func fileNumber(of url: URL) throws -> Int {
-    try #require(FileManager.default.attributesOfItem(atPath: url.path)[.systemFileNumber] as? Int)
-}
-
-private func denying(_ host: String, revision: Int64) -> SecurityPolicy {
-    testPolicy(revision: revision, [.fixture(.deny, match: hostMatch(host))])
 }
 
 /// The App Group documents an extension must not adopt over an accepted ``denyAds``.
@@ -93,7 +80,7 @@ private func expectRulesStay(
 struct SafariRulesRequestTests {
     @Test
     func `Only the exact request is answered`() {
-        #expect(SafariRulesRequest.matches(["request": "rules"]))
+        #expect(SafariRulesRequest(message: ["request": "rules"]) == .rules)
     }
     
     @Test
@@ -112,8 +99,58 @@ struct SafariRulesRequestTests {
         ]
         
         for message in refused {
-            #expect(!SafariRulesRequest.matches(message), "\(String(describing: message))")
+            #expect(SafariRulesRequest(message: message) == nil, "\(String(describing: message))")
         }
+    }
+    
+    @Test(arguments: [("installed", SafariRulesStatus.Installation.installed), ("failed", .failed)])
+    func `An exact install report names its outcome and policy`(_ report: String, _ installation: SafariRulesStatus.Installation) {
+        #expect(SafariRulesRequest(message: ["report": report, "policy": "7"]) == .report(installation, .revision(7)))
+        #expect(SafariRulesRequest(message: ["report": report, "policy": "withdrawn"]) == .report(installation, .withdrawn))
+    }
+    
+    @Test
+    func `A report with another key, value or type, or mixed with a request, is refused`() {
+        let refused: [Any?] = [
+            ["report": "installed"],
+            ["policy": "7"],
+            ["report": "installed", "revision": "7"],
+            ["Report": "installed", "policy": "7"],
+            ["report": "installed", "policy": "7", "extra": "1"],
+            ["report": "pending", "policy": "7"],
+            ["report": "Installed", "policy": "7"],
+            ["report": "", "policy": "7"],
+            ["report": "installed", "policy": "07"],
+            ["report": "installed", "policy": ""],
+            ["report": "installed", "policy": 7] as [String: Any],
+            ["report": true, "policy": "7"] as [String: Any],
+            ["report": "installed", "policy": ["7"]] as [String: Any],
+            ["request": "rules", "report": "installed"],
+            ["request": "rules", "policy": "7"],
+            ["request": "rules", "report": "installed", "policy": "7"]
+        ]
+        
+        for message in refused {
+            #expect(SafariRulesRequest(message: message) == nil, "\(String(describing: message))")
+        }
+    }
+    
+    @Test(arguments: [
+        ("withdrawn", SafariServedPolicy.withdrawn),
+        ("1", .revision(1)),
+        ("9223372036854775807", .revision(.max))
+    ])
+    func `A served policy has one spelling, both ways`(_ text: String, _ policy: SafariServedPolicy) {
+        #expect(SafariServedPolicy(text: text) == policy)
+        #expect(policy.text == text)
+    }
+    
+    @Test(arguments: [
+        "", "0", "07", "+7", " 7", "7 ", "7\n", "7.0", "7e0", "0x7", "-1", "7\u{0}",
+        "9223372036854775808", "10000000000000000000", "Withdrawn", "withdrawn ", "\u{FF17}", "\u{0667}"
+    ])
+    func `Another spelling of a served policy is refused`(_ text: String) {
+        #expect(SafariServedPolicy(text: text) == nil)
     }
 }
 
@@ -192,7 +229,7 @@ struct SafariRulesReplyTests {
         
         let accepted = try reply(toDocument: SchemaCodec.encode(audit))
         
-        #expect(try accepted.jsonString() == #"{"rules":[],"status":"rules"}"#)
+        #expect(try accepted.jsonString() == #"{"policy":"2","rules":[],"status":"rules"}"#)
     }
     
     // MARK: - Accepted policy (ADR 0043 D2)
@@ -373,7 +410,7 @@ struct SafariRulesReplyTests {
             let withdrawn = SafariRulesReply(.absent, isWithdrawn: true, recordURL: recordURL)
             
             #expect(withdrawn == .withdrawn)
-            #expect(try withdrawn.jsonString() == #"{"rules":[],"status":"rules"}"#)
+            #expect(try withdrawn.jsonString() == #"{"policy":"withdrawn","rules":[],"status":"rules"}"#)
         }
         try expectRulesStay(SafariRulesReply(.absent, isWithdrawn: false, recordURL: nil), because: .noPolicyFile)
     }

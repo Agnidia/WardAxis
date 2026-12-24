@@ -21,6 +21,10 @@ protocol URLFilterManagerProtocol {
     var isEnabled: Bool { get }
     var shouldFailClosed: Bool { get }
     
+    /// `false` when the copy lets a subdomain or a path of a denied host pass. OS 27 needs parsing rules
+    /// for it, and a configuration saved on OS 26 has none after the update (ADR 0038 D1).
+    var matchesHostHierarchy: Bool { get }
+    
     /// What the system reports about the filter process.
     var status: URLFilterStatus { get async }
     
@@ -30,7 +34,7 @@ protocol URLFilterManagerProtocol {
     /// Replaces the copy from the system's stored configuration.
     func load() async throws
     
-    /// Replaces the flags and the name shown in System Settings in the copy. With `settings`, also the
+    /// Replaces the flags, the parsing rules and the name shown in System Settings in the copy. With `settings`, also the
     /// PIR server, token and control provider; with `nil`, the server and provider stay as loaded.
     /// The Privacy Pass issuer is the PIR server itself, so the issuer URL is the server URL (ADR 0038 D4).
     func stage(

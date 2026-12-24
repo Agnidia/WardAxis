@@ -39,6 +39,11 @@ struct LogLevelTests {
         #expect(Log.Level.all.contains(.warning))
     }
     
+    @Test(arguments: [Log.Environment.debug, .release, .test])
+    func `every preset writes errors to the log file`(environment: Log.Environment) {
+        #expect(Log.Configuration.preset(environment).fileLogLevel.contains(.error))
+    }
+    
     @Test
     func `base equals error`() {
         #expect(Log.Level.base == .error)

@@ -130,6 +130,14 @@ enum AccessibilityID: Sendable {
         case status = "urlFilter.status"
         case removeForeignButton = "urlFilter.removeForeignButton"
         case coverage = "urlFilter.coverage"
+        case safariExtensionOff = "urlFilter.safari.extensionOff"
+        case safariState = "urlFilter.safari.state"
+        case safariRevision = "urlFilter.safari.revision"
+        case safariRules = "urlFilter.safari.rules"
+        case safariInstallation = "urlFilter.safari.installation"
+        case safariIssue = "urlFilter.safari.issue"
+        case safariSince = "urlFilter.safari.since"
+        case safariLastCheck = "urlFilter.safari.checkedAt"
         
         var id: String {
             rawValue

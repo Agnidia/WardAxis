@@ -8,10 +8,16 @@
 import Foundation
 #if os(macOS) || os(iOS)
 import NetworkExtension
+import WardAxisTelemetry
 
 /// The system's URL filter preferences, through the shared `NEURLFilterManager`.
 @MainActor
 final class SystemURLFilterManager: URLFilterManagerProtocol {
+    private static let logger = Log(category: .filter)
+    
+    /// The status is read every few seconds, so a lasting error is logged once.
+    private var loggedDisconnectError: NEURLFilterManager.Error?
+    
     /// Fetched per use, so building the container touches no system state.
     private var manager: NEURLFilterManager {
         NEURLFilterManager.shared
@@ -29,6 +35,13 @@ final class SystemURLFilterManager: URLFilterManagerProtocol {
         manager.shouldFailClosed
     }
     
+    var matchesHostHierarchy: Bool {
+        guard #available(iOS 27.0, macOS 27.0, *) else {
+            return true
+        }
+        return manager.urlParsingConfiguration.matchesHostHierarchy
+    }
+    
     var status: URLFilterStatus {
         get async {
             await URLFilterStatus(manager.status)
@@ -37,7 +50,15 @@ final class SystemURLFilterManager: URLFilterManagerProtocol {
     
     var lastDisconnectError: URLFilterConfigurationError? {
         get async {
-            await manager.lastDisconnectError.map { URLFilterConfigurationError.map($0) }
+            let error = await manager.lastDisconnectError
+            if error != loggedDisconnectError {
+                loggedDisconnectError = error
+                // ``URLFilterConfigurationError`` joins several system errors, so only the log tells them apart.
+                if let error {
+                    Self.logger.error("URL filter stopped by the system: \(String(describing: error)) (\(error.rawValue))", privacy: .public)
+                }
+            }
+            return error.map { URLFilterConfigurationError.map($0) }
         }
     }
     
@@ -64,6 +85,9 @@ final class SystemURLFilterManager: URLFilterManagerProtocol {
         manager.localizedDescription = displayName.map { LocalizedStringResource(stringLiteral: $0) }
         manager.shouldFailClosed = shouldFailClosed
         manager.prefilterFetchInterval = prefilterFetchInterval
+        if #available(iOS 27.0, macOS 27.0, *) {
+            manager.urlParsingConfiguration = .hostHierarchy
+        }
         manager.isEnabled = isEnabled
     }
     
@@ -77,6 +101,23 @@ final class SystemURLFilterManager: URLFilterManagerProtocol {
     
     func resetPIRCache() async throws {
         try await manager.resetPIRCache()
+    }
+}
+
+@available(iOS 27.0, macOS 27.0, *)
+extension NEURLFilterManager.ParsingConfiguration {
+    /// Makes a host keyword match the host, its subdomains and every path below them (ADR 0038 D1).
+    /// Explicit, because the system leaves both hierarchies off when an app sets nothing. `www.` stays:
+    /// stripped, a deny on `www.ads.example` could never match.
+    static let hostHierarchy = NEURLFilterManager.ParsingConfiguration(
+        excludeScheme: true,
+        domain: DomainOptions(excluded: false, stripWWW: false, levels: 0, enumerateHierarchy: true),
+        path: PathOptions(excluded: false, segments: 0, enumerateHierarchy: true)
+    )
+    
+    var matchesHostHierarchy: Bool {
+        excludeScheme && !domain.excluded && !domain.stripWWW && domain.levels == 0 && domain.enumerateHierarchy
+            && !path.excluded && path.segments == 0 && path.enumerateHierarchy && !excludeIntermediates && !caseSensitive
     }
 }
 
@@ -141,6 +182,10 @@ final class SystemURLFilterManager: URLFilterManagerProtocol {
     }
     
     var shouldFailClosed: Bool {
+        true
+    }
+    
+    var matchesHostHierarchy: Bool {
         true
     }
     

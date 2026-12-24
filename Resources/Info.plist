@@ -34,8 +34,13 @@
 	<string>$(PACKET_TUNNEL_BUNDLE_ID)</string>
 	<key>WASafariExtensionBundleIdentifier</key>
 	<string>$(SAFARI_EXTENSION_BUNDLE_ID)</string>
-	<key>WAURLFilterPIRServerURL</key>
-	<string>$(URL_FILTER_PIR_SERVER_URL)</string>
+	<key>NSPIRConfiguration</key>
+	<dict>
+		<key>PIRServerURL</key>
+		<string>$(URL_FILTER_PIR_SERVER_URL)</string>
+		<key>PrivacyPassIssuerURL</key>
+		<string>$(URL_FILTER_PIR_SERVER_URL)</string>
+	</dict>
 	<key>WAURLFilterPIRToken</key>
 	<string>$(URL_FILTER_PIR_TOKEN)</string>
 	<key>WardAxisAppGroupIdentifier</key>

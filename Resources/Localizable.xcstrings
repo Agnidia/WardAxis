@@ -5919,6 +5919,420 @@
         }
       }
     },
+    "urlFilter.safari.checkedAt.title" : {
+      "comment" : "URL Filter, Safari: row with the time of the last report",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last check"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остання перевірка"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.extensionOff" : {
+      "comment" : "URL Filter, Safari: warning that the system reports the Safari extension as off",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis is off in Safari, so Safari does not block the sites of the policy. Turn it on in the extension settings of Safari. A report below is an old one."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WardAxis вимкнено в Safari, тому Safari не блокує сайти політики. Увімкніть його в параметрах розширень Safari. Звіт нижче, якщо він є, застарілий."
+          }
+        }
+      }
+    },
+    "urlFilter.safari.footer" : {
+      "comment" : "URL Filter, Safari: footer of the Safari section: where the report comes from",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Safari extension reports this. If you turn WardAxis off in Safari, the last report stays, so check the time of the last check. While Safari runs, it is renewed about every 10 minutes."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це повідомляє розширення Safari. Якщо вимкнути WardAxis у Safari, останній звіт залишиться, тому перевіряйте час останньої перевірки. Поки Safari працює, він оновлюється приблизно кожні 10 хвилин."
+          }
+        }
+      }
+    },
+    "urlFilter.safari.installation.cleared" : {
+      "comment" : "URL Filter, Safari: Safari holds no rules after a withdrawal",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules cleared"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правила очищено"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.installation.failed" : {
+      "comment" : "URL Filter, Safari: Safari does not hold the rules the extension gave it",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.installation.installed" : {
+      "comment" : "URL Filter, Safari: Safari holds the rules the extension gave it",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Встановлено"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.installation.notCleared" : {
+      "comment" : "URL Filter, Safari: Safari still holds rules after a withdrawal",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules not cleared"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правила не очищено"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.installation.pending" : {
+      "comment" : "URL Filter, Safari: the extension has not yet checked what Safari holds",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not checked yet"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ще не перевірено"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.installation.title" : {
+      "comment" : "URL Filter, Safari: row that says whether Safari holds the rules",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installation"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Встановлення"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.issue.overflow" : {
+      "comment" : "URL Filter, Safari: the policy needs more rules than Safari can take",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The policy blocks more sites than WardAxis can give Safari. No rule of it was applied, and Safari keeps the rules it had. Publish a smaller policy with a revision higher than the one in force."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Політика блокує більше сайтів, ніж WardAxis може передати Safari. Жодне її правило не застосовано, і Safari зберігає попередні правила. Опублікуйте меншу політику з ревізією, вищою за чинну."
+          }
+        }
+      }
+    },
+    "urlFilter.safari.issue.policyRefused" : {
+      "comment" : "URL Filter, Safari: the extension refused the policy",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Safari extension refused the current policy, so Safari keeps the earlier rules."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розширення Safari відхилило поточну політику, тому Safari зберігає попередні правила."
+          }
+        }
+      }
+    },
+    "urlFilter.safari.issue.recordFault" : {
+      "comment" : "URL Filter, Safari: the extension cannot use its record of the accepted policy",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Safari extension could not use its own record of the accepted policy."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розширенню Safari не вдалося використати власний запис про прийняту політику."
+          }
+        }
+      }
+    },
+    "urlFilter.safari.revision.title" : {
+      "comment" : "URL Filter, Safari: row with the revision of the policy Safari runs",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Policy revision"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ревізія політики"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.rules.title" : {
+      "comment" : "URL Filter, Safari: row with the number of rules given to Safari",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правила"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.section" : {
+      "comment" : "URL Filter, Safari: header of the section with the report of the Safari extension",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Safari"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Safari"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.since.title" : {
+      "comment" : "URL Filter, Safari: row with the time the problem began",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Since"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відколи"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.state.kept" : {
+      "comment" : "URL Filter, Safari: the policy was refused and the installed rules stay",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Policy not applied, earlier rules kept"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Політику не застосовано, попередні правила збережено"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.state.noPolicy" : {
+      "comment" : "URL Filter, Safari: the extension found no policy",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No policy file, earlier rules kept"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає файлу політики, попередні правила збережено"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.state.notReported" : {
+      "comment" : "URL Filter, Safari: the extension has not reported anything",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No report yet"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Звіту ще немає"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.state.serving" : {
+      "comment" : "URL Filter, Safari: the extension gives Safari the rules of a policy",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serving a policy"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Передає правила політики"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.state.title" : {
+      "comment" : "URL Filter, Safari: row with what the Safari extension does",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "State"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стан"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.state.unreadable" : {
+      "comment" : "URL Filter, Safari: the report cannot be read",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report cannot be read"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося прочитати звіт"
+          }
+        }
+      }
+    },
+    "urlFilter.safari.state.withdrawn" : {
+      "comment" : "URL Filter, Safari: the policy was withdrawn",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Policy withdrawn"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Політику відкликано"
+          }
+        }
+      }
+    },
     "urlFilter.section" : {
       "comment" : "URL Filter: header of the section with the switch",
       "extractionState" : "manual",

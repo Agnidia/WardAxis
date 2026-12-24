@@ -63,6 +63,7 @@ groups_for() {
             VM="safari" DEVICE="url-filter safari" ;;
         Extensions/SafariWebExtension/* | Source/Shared/Services/SafariRules/* \
             | Packages/WardAxisPolicy/Sources/WardAxisPolicy/SafariBlockingRules.swift \
+            | Packages/WardAxisPolicy/Sources/WardAxisPolicy/SafariRulesStatus.swift \
             | Packages/WardAxisPolicy/Sources/WardAxisPolicy/PrivateFileWriter.swift \
             | Source/Shared/Services/Consent/*)
             VM="safari" DEVICE="safari" ;;
@@ -140,6 +141,7 @@ self_test() {
     expect ios Packages/WardAxisPolicy/Sources/WardAxisPolicy/URLFilterKeywords.swift "url-filter safari"
     expect tvos Extensions/URLFilter/URLFilterControlProvider.swift "none"
     expect vm Extensions/SafariWebExtension/Resources/background.js "safari"
+    expect ios Packages/WardAxisPolicy/Sources/WardAxisPolicy/SafariRulesStatus.swift "safari"
     expect ios Source/Shared/Services/Consent/ConsentStore.swift "safari"
     expect vm Source/Shared/Features/Consent/ConsentView.swift "network-filter safari"
     expect vm Packages/WardAxisPolicy/Sources/WardAxisPolicy/HostMatching.swift "$VM_ALL"

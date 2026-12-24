@@ -24,4 +24,5 @@ enum Symbol {
     static let allowed = "checkmark.shield"
     static let blocked = "xmark.shield"
     static let consentNeeded = "exclamationmark.shield"
+    static let warning = "exclamationmark.triangle"
 }

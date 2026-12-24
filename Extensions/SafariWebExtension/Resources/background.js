@@ -9,7 +9,8 @@
 // reply can neither redirect, allow or rewrite a request, and a refused one leaves the installed
 // rules in place. An empty list is valid and clears them: it comes from an audit policy or from a
 // withdrawn one. A push from the app only asks for a check: rules come from the reply alone.
-// No host, rule, reply or push is ever logged: they disclose the user's policy.
+// The report back carries a fixed word and the checked `policy` only.
+// No host, rule, reply, policy or push is ever logged: they disclose the user's policy.
 
 "use strict";
 
@@ -25,6 +26,9 @@ const MAXIMUM_RULE_COUNT = 30000;
 const PATTERN_START = "^[^:]+://+([^/]*[@.])?";
 const PATTERN_END = "\\.?[:/]";
 const ESCAPED_HOST = /^[a-z0-9-]{1,63}(?:\\\.[a-z0-9-]{1,63}){0,126}$/;
+
+// Kept as text: a number cannot hold every revision.
+const POLICY_REVISION = /^[1-9][0-9]{0,18}$/;
 
 // A rule that names fewer types would replace a working one and let the rest through.
 const RESOURCE_TYPES = [
@@ -81,13 +85,21 @@ function isBlockRule(rule) {
         && RESOURCE_TYPES.every((type, index) => rule.condition.resourceTypes[index] === type);
 }
 
-// Returns the replacement rule set, or null when the installed rules must stay. Throws on a reply
-// that cannot be trusted; one bad rule refuses all of them.
+// A withdrawal only clears, so it can carry no rule.
+function isServedPolicy(policy, rules) {
+    if (policy === "withdrawn") {
+        return rules.length === 0;
+    }
+    return typeof policy === "string" && POLICY_REVISION.test(policy);
+}
+
+// Returns the replacement rule set with its policy, or null when the installed rules must stay.
+// Throws on a reply that cannot be trusted; one bad rule refuses all of them.
 function replacementRules(reply) {
     if (typeof reply !== "string" || reply.length > MAXIMUM_REPLY_LENGTH) {
         throw new Error("Refused reply");
     }
-    const { status, rules } = JSON.parse(reply);
+    const { status, rules, policy } = JSON.parse(reply);
     if (status === "unchanged") {
         return null;
     }
@@ -95,10 +107,11 @@ function replacementRules(reply) {
         || !Array.isArray(rules)
         || rules.length > MAXIMUM_RULE_COUNT
         || !rules.every(isBlockRule)
-        || new Set(rules.map((rule) => rule.id)).size !== rules.length) {
+        || new Set(rules.map((rule) => rule.id)).size !== rules.length
+        || !isServedPolicy(policy, rules)) {
         throw new Error("Refused reply");
     }
-    return rules;
+    return { rules, policy };
 }
 
 // Compares every field this script sets, so rules of an earlier build are replaced too.
@@ -118,36 +131,55 @@ function isInstalled(installed, rules) {
 }
 
 // A handler that never answers would otherwise hold every later refresh. A late reply is dropped.
-async function nativeReply() {
+async function nativeReply(message) {
     let timer;
     const timeout = new Promise((_, reject) => {
         timer = setTimeout(() => reject(new Error("No reply")), REPLY_TIMEOUT_MS);
     });
     try {
         // Safari ignores the application identifier and always reaches the containing app's handler.
-        const reply = browser.runtime.sendNativeMessage("application.id", { request: "rules" });
+        const reply = browser.runtime.sendNativeMessage("application.id", message);
         return await Promise.race([reply, timeout]);
     } finally {
         clearTimeout(timer);
     }
 }
 
-async function applyNativeRules() {
-    const reply = await nativeReply();
-    const addRules = replacementRules(reply);
-    if (addRules === null) {
-        return;
-    }
+// Returns whether Safari holds `rules`. WebKit rolls a rule set that fails to load back to the old
+// one and still reports success, so only a read-back shows it.
+async function installRules(rules) {
     const installed = await browser.declarativeNetRequest.getDynamicRules();
     // Safari compiles the whole set again on every update.
-    if (isInstalled(installed, addRules)) {
-        return;
+    if (isInstalled(installed, rules)) {
+        return true;
     }
     // One call, so there is no moment without rules and a rejected set leaves the old one in place.
     await browser.declarativeNetRequest.updateDynamicRules({
         removeRuleIds: installed.map((rule) => rule.id),
-        addRules,
+        addRules: rules,
     });
+    return isInstalled(await browser.declarativeNetRequest.getDynamicRules(), rules);
+}
+
+// The answer is ignored, and a failure is not one of the refresh: the rules stay as they are.
+async function reportStatus(report, policy) {
+    try {
+        await nativeReply({ report, policy });
+    } catch {
+        console.error("WardAxis could not report its rule status.");
+    }
+}
+
+async function applyNativeRules() {
+    const replacement = replacementRules(await nativeReply({ request: "rules" }));
+    if (replacement === null) {
+        return;
+    }
+    const isHeld = await installRules(replacement.rules).catch(() => false);
+    await reportStatus(isHeld ? "installed" : "failed", replacement.policy);
+    if (!isHeld) {
+        throw new Error("Rules not installed");
+    }
 }
 
 async function runRefreshes() {

@@ -188,6 +188,14 @@ final class URLFilterConfigurationService: URLFilterConfigurationServiceProtocol
             }
             Self.logger.info("URL filter policy stored, PIR cache reset", privacy: .public)
         }
+        // Repairs a configuration of an earlier build or OS. Turning the filter off and on would do it too,
+        // but nothing tells the user that subdomains pass until then.
+        guard manager.matchesHostHierarchy else {
+            try stage(settings: nil, ownProviderIdentifier: ownID, isEnabled: true)
+            try await save()
+            Self.logger.info("URL filter configuration saved again with its parsing rules", privacy: .public)
+            return await currentState(ownProviderIdentifier: ownID)
+        }
         return state
     }
     

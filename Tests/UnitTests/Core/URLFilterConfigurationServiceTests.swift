@@ -77,7 +77,7 @@ struct URLFilterConfigurationServiceTests {
     ) throws -> Fixture {
         var info: [String: Any] = ["CFBundleIdentifier": Self.hostID]
         if let url {
-            info[URLFilterPIRSettings.serverURLInfoKey] = url
+            info[URLFilterPIRSettings.configurationInfoKey] = [URLFilterPIRSettings.serverURLKey: url]
         }
         if let token {
             info[URLFilterPIRSettings.tokenInfoKey] = token
@@ -432,6 +432,62 @@ struct URLFilterConfigurationServiceTests {
     }
     
     // MARK: - Policy save
+    
+    @Test
+    func `Saving the policy repairs an enabled filter that lets subdomains pass, once`() async throws {
+        let fixture = try makeFixture(manager: ownManager(isEnabled: true), storedDocument: Self.document)
+        fixture.manager.stored.matchesHostHierarchy = false
+        
+        _ = try await fixture.service.savePolicy()
+        _ = try await fixture.service.savePolicy()
+        
+        #expect(fixture.manager.stored.matchesHostHierarchy)
+        #expect(fixture.manager.stored.isEnabled)
+        #expect(fixture.manager.stored.shouldFailClosed)
+        #expect(fixture.manager.stored.controlProviderBundleIdentifier == Self.ownID)
+        #expect(fixture.manager.saveCount == 1)
+    }
+    
+    @Test
+    func `A repair the system refuses is reported, and the policy is stored`() async throws {
+        let fixture = try makeFixture(manager: ownManager(isEnabled: true), storedDocument: Self.newerDocument)
+        fixture.manager.stored.matchesHostHierarchy = false
+        fixture.manager.saveError = NEURLFilterManager.Error.configurationPermissionDenied
+        
+        await #expect(throws: URLFilterConfigurationError.permissionDenied) {
+            _ = try await fixture.service.savePolicy()
+        }
+        
+        #expect(fixture.store.writes == [Self.document])
+    }
+    
+    @Test
+    func `Saving the policy leaves a disabled or foreign configuration without parsing rules alone`() async throws {
+        for (provider, isEnabled) in [(Self.ownID, false), ("com.evil.urlfilter", true)] {
+            let fixture = try makeFixture(manager: { MockURLFilterManager(controlProvider: provider, isEnabled: isEnabled, log: $0) })
+            fixture.manager.stored.matchesHostHierarchy = false
+            
+            _ = try await fixture.service.savePolicy()
+            
+            #expect(fixture.manager.stageCount == 0)
+            #expect(fixture.manager.saveCount == 0)
+        }
+    }
+    
+    @Test
+    @available(iOS 27.0, macOS 27.0, *)
+    func `The parsing rules match subdomains, paths and www hosts, and a weaker set is noticed`() {
+        let rules = NEURLFilterManager.ParsingConfiguration.hostHierarchy
+        var weaker = [rules, rules, rules, rules, rules]
+        weaker[0].domain.enumerateHierarchy = false
+        weaker[1].path.enumerateHierarchy = false
+        weaker[2].domain.stripWWW = true
+        weaker[3].domain.levels = 2
+        weaker[4].path.excluded = true
+        
+        #expect(rules.matchesHostHierarchy)
+        #expect(weaker.allSatisfy { !$0.matchesHostHierarchy })
+    }
     
     @Test
     func `Saving the policy of an enabled filter stores it, then resets the PIR cache`() async throws {

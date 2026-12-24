@@ -4,6 +4,8 @@
 
 Accepted on 2026-12-22 (NET-028, #40). The acceptance criterion passed on an iPhone (iOS 27.3) and in the macOS VM (macOS 27.2.1) on 2026-12-23. The VM check of a change while Safari is closed is open; see the results log in [TEST-DEVICES.md](../TEST-DEVICES.md). Amends [ADR 0042](0042-safari-blocking-rules.md).
 
+Amended on 2026-12-23 (NET-029, #41): the app shows which policy the extension serves. See [ADR 0044](0044-safari-rule-status.md).
+
 ## Context
 
 The Safari extension of [ADR 0042](0042-safari-blocking-rules.md) asks for its block rules only when its background script starts. The acceptance criterion of NET-028 is: *given a policy update, when it is published, then Safari rules update without reinstall*. ADR 0042 left three gaps: no update signal, no version check, and no signal that clears the rules after a withdrawal.
@@ -88,7 +90,7 @@ The manifest adds `alarms`. It gives no access to a page or a URL.
 - The writes are not flushed to the disk. After a power loss just after a withdrawal, the document can come back without its marker.
 - If Safari quits between the app's check and the push, the push launches it.
 - The rules follow the document, not the URL filter's switch: turning the filter off keeps them, and removing it through the app clears them. Removing a foreign configuration does so too.
-- The app does not show which revision Safari runs. #41 owns the report.
+- The app shows the revision that the extension serves, and whether Safari installed it ([ADR 0044](0044-safari-rule-status.md)).
 
 ## Validation
 

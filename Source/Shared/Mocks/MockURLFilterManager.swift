@@ -17,6 +17,7 @@ final class MockURLFilterManager: URLFilterManagerProtocol {
         var controlProviderBundleIdentifier: String?
         var isEnabled = false
         var shouldFailClosed = false
+        var matchesHostHierarchy = false
         var prefilterFetchInterval: TimeInterval = 0
         var displayName: String?
         var pirServerURL: URL?
@@ -60,7 +61,7 @@ final class MockURLFilterManager: URLFilterManagerProtocol {
     /// A configuration of `controlProvider` stored as the app saves it.
     convenience init(controlProvider: String, isEnabled: Bool, log: MockURLFilterEventLog? = nil) {
         self.init(
-            stored: Snapshot(controlProviderBundleIdentifier: controlProvider, isEnabled: isEnabled, shouldFailClosed: true, prefilterFetchInterval: 2700),
+            stored: Snapshot(controlProviderBundleIdentifier: controlProvider, isEnabled: isEnabled, shouldFailClosed: true, matchesHostHierarchy: true, prefilterFetchInterval: 2700),
             log: log
         )
     }
@@ -80,6 +81,10 @@ final class MockURLFilterManager: URLFilterManagerProtocol {
     
     var shouldFailClosed: Bool {
         copy.shouldFailClosed
+    }
+    
+    var matchesHostHierarchy: Bool {
+        copy.matchesHostHierarchy
     }
     
     /// The working copy, for a test that checks what staging set.
@@ -147,6 +152,7 @@ final class MockURLFilterManager: URLFilterManagerProtocol {
         copy.displayName = displayName
         copy.isEnabled = isEnabled
         copy.shouldFailClosed = shouldFailClosed
+        copy.matchesHostHierarchy = true
         copy.prefilterFetchInterval = prefilterFetchInterval
     }
     

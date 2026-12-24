@@ -12,11 +12,15 @@
 # itself, and deletes only the Safari extension's own data; it presses only WardAxis controls, as the tester would, and brings WardAxis,
 # Safari or a System Settings pane to the front.
 #
-# Usage: run-checks.sh [--from STEP] [--only GROUP[,GROUP...]]
+# Usage: run-checks.sh [--from STEP] [--only GROUP[,GROUP...]] [--auto]
 #   --from STEP   Start at step STEP (1 to 22), for example after a restart.
 #   --only GROUP  Run these groups only: network-filter (steps 1 to 13), dns (14 to 17),
 #                 safari (18 to 21). Each group sets up what it needs and removes it at its
 #                 end. Logs (22) always runs. The step numbers do not change.
+#   --auto        Ask no person. For each step in System Settings, a macOS prompt or Safari, print
+#                 `OPERATOR NUMBER ACTION` and wait for `NUMBER ok` or `NUMBER no` from
+#                 vm-operator.sh on the Mac (run-recorded.sh --auto). A step that nobody takes is
+#                 a FAIL. Needs Accessibility (enable-ssh.sh).
 
 set -uo pipefail
 
@@ -24,19 +28,21 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 STARTED="$(date '+%Y-%m-%d %H:%M:%S')"
 readonly DIR STARTED
 
-usage() { sed -n '15,19p' "$0" >&2; exit 2; }
+usage() { sed -n '15,23p' "$0" >&2; exit 2; }
 
 from=1
 only="network-filter,dns,safari"
+auto=false
 while (($#)); do
     case "$1" in
+        --auto) auto=true; shift; continue ;;
         --from) [[ "${2:-}" =~ ^[0-9]{1,3}$ ]] || usage; from="$2" ;;
         --only) [[ "${2:-}" =~ ^(network-filter|dns|safari)(,(network-filter|dns|safari))*$ ]] || usage; only="$2" ;;
         *) usage ;;
     esac
     shift 2
 done
-readonly from only
+readonly from only auto
 
 for script in lib.sh check-state.sh watch-cpu.sh check-logs.sh; do
     [[ -f "$DIR/$script" ]] || { echo "FAIL: $DIR/$script is missing" >&2; exit 1; }
@@ -74,6 +80,7 @@ step() {
     [[ "$group" == always || ",$only," == *",$group,"* ]] || return 1
     printf '\n\033[1m%s. %s\033[0m\n%s\n' "$step_number" "$1" "$2"
     [[ -n "${3:-}" ]] && show "$3"
+    $auto && return 0
     ask "Press Return to start (s to skip) " answer
     [[ "$answer" == "s" ]] && { record "skip" "$1"; return 1; }
     return 0
@@ -110,9 +117,33 @@ record() {
     printf '%s\n' "$line" >>"$CHECK_DIR/checkpoints.txt"
 }
 
-# confirm "question" "title": asks the tester about what only the screen shows.
+# operate ACTION [HOST]: asks vm-operator.sh on the Mac for one action; true when it answers ok. The
+# number ties an answer to its question, so a late one cannot count for the next.
+operator_request=0
+readonly OPERATOR_SECONDS=150
+operate() {
+    local reply deadline=$((SECONDS + OPERATOR_SECONDS))
+    operator_request=$((operator_request + 1))
+    printf '\nOPERATOR %s %s\n' "$operator_request" "$*"
+    while ((SECONDS < deadline)); do
+        IFS= read -r -t $((deadline - SECONDS)) reply || return 1
+        case "$reply" in
+            "$operator_request ok") return 0 ;;
+            "$operator_request no") return 1 ;;
+        esac
+    done
+    return 1
+}
+
+# confirm "question" "title" ACTION [HOST]: asks the tester about what only the screen shows, or
+# with --auto the operator.
 confirm() {
     local answer
+    if $auto; then
+        printf '%s\n' "$1"
+        if operate "${@:3}"; then record "pass" "$2"; else record "FAIL" "$2"; fi
+        return
+    fi
     ask "$1 [y/n] " answer
     if [[ "$answer" == "y" ]]; then record "pass" "$2"; else record "FAIL" "$2"; fi
 }
@@ -148,7 +179,11 @@ AX="$DIR/wardaxis-ax"
 ax_ready=false
 if [[ -x "$AX" ]] && "$AX" check; then ax_ready=true; fi
 readonly AX ax_ready
-if $ax_ready; then
+if $auto && ! $ax_ready; then
+    fail "--auto needs Accessibility for this session (enable-ssh.sh)"
+elif $auto; then
+    printf 'In-app steps run through Accessibility, the others through vm-operator.sh on the Mac.\n'
+elif $ax_ready; then
     printf 'In-app steps run through Accessibility; the script asks only for System Settings and macOS prompts.\n'
 else
     printf 'In-app steps are yours: this session may not use Accessibility (see enable-ssh.sh).\n'
@@ -195,8 +230,17 @@ allow_consent() {
     manual "If WardAxis shows its consent screen, read it and choose Allow"
 }
 
-# manual "instruction": a step only the tester can take.
+# manual "instruction" [ACTION]: a step only the tester can take, or with --auto the operator. With
+# --auto a step without an action, or one that the operator cannot take, is a failed check: the
+# checks after it would otherwise report on a state that nobody set.
 manual() {
+    if $auto; then
+        printf '%s.\n' "$1"
+        if (($# < 2)) || ! operate "$2"; then
+            record "FAIL" "step not taken (${2:-no operator action}): $1"
+        fi
+        return
+    fi
     printf '%s, then press Return.\n' "$1"
     read -r
 }
@@ -354,13 +398,26 @@ now_ms() {
     perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000'
 }
 
-# timed_lookup_status [dig options]: sets LOOKUP_STATUS and LOOKUP_MS for a lookup of example.com.
+# DEAD_RESOLVER is TEST-NET-1: no host answers there. Some networks answer address lookups sent to any
+# server themselves, this one included, so the lookups that must fail ask for TXT, and only after
+# dead_resolver_is_silent.
+readonly DEAD_RESOLVER="192.0.2.1"
+
+# dead_resolver_is_silent: true when a direct TXT lookup to DEAD_RESOLVER gets no reply over UDP or TCP.
+dead_resolver_is_silent() {
+    local option
+    for option in +notcp +tcp; do
+        [[ -z "$(reply_status "$(dig @"$DEAD_RESOLVER" "$option" +time=2 +tries=1 +noall +comments TXT "$RESOLVER_ECHO" 2>/dev/null)")" ]] || return 1
+    done
+}
+
+# timed_lookup_status [dig options]: sets LOOKUP_STATUS and LOOKUP_MS for a TXT lookup of RESOLVER_ECHO.
 # +time=8 holds dig past the proxy's own 5 s limit, so the proxy's answer, not dig's timeout,
 # ends the lookup.
 timed_lookup_status() {
     local started reply
     started="$(now_ms)"
-    reply="$(dig "$@" +time=8 +tries=1 +noall +comments example.com A 2>/dev/null)"
+    reply="$(dig "$@" +time=8 +tries=1 +noall +comments TXT "$RESOLVER_ECHO" 2>/dev/null)"
     LOOKUP_MS=$(($(now_ms) - started))
     LOOKUP_STATUS="$(reply_status "$reply")"
 }
@@ -417,19 +474,22 @@ if step "Activate the extension" "Turn on the network filter and approve its ext
         manual "If WardAxis shows its consent screen, choose Not Now first, check that nothing else happens, then select Turn On Network Filter again"
     fi
     allow_consent
-    manual "In the macOS prompt choose Open System Settings and turn on Network Extension under WardAxis Extensions (you type the password)"
+    manual "In the macOS prompt choose Open System Settings and turn on Network Extension under WardAxis Extensions (you type the password)" approve-filter
     expect "extension enabled, no filter saved" --extension enabled --filter none
 fi
 
 if step "Denied approval and recovery" "Turn the extension off in System Settings; WardAxis shows the recovery steps." login-items; then
-    manual "In System Settings -> General -> Login Items & Extensions -> WardAxis Extensions (i), turn off Network Extension (sorted by category: Network Extensions (i), WardAxis Network Filter) and select Done (you type the password)"
+    manual "In System Settings -> General -> Login Items & Extensions -> WardAxis Extensions (i), turn off Network Extension (sorted by category: Network Extensions (i), WardAxis Network Filter) and select Done (you type the password)" disable-filter
     expect "extension turned off in System Settings" --extension disabled --filter none
     reopen_app networkFilter
     await_row networkFilter.approvalState "Not allowed" "Wait until Network Filter shows"
     see_that "Does Approval read Not allowed, with numbered Recovery steps and an Open System Settings button?" "denial shows state and recovery steps" denial_shown
+    # Closed first: the pane left open by the step above would pass for one that the button opened.
+    pkill -x "System Settings" 2>/dev/null || true
+    sleep 2
     act "Select Open System Settings" press networkFilter.openSettingsButton
-    confirm "Did Login Items & Extensions open, with WardAxis Extensions (or, by category, Network Extensions) listed?" "link opens the approval pane"
-    manual "Turn Network Extension on again there (you type the password)"
+    confirm "Did Login Items & Extensions open, with WardAxis Extensions (or, by category, Network Extensions) listed?" "link opens the approval pane" see-approval-pane
+    manual "Turn Network Extension on again there (you type the password)" enable-filter
     expect "extension allowed again" --extension enabled --filter none
     show app
     see_that "Back in WardAxis, is the Recovery section gone?" "recovery clears after approval" approval_cleared
@@ -448,16 +508,16 @@ if step "Filtering needs no second consent" "Turn on filtering; the consent give
     else
         confirm "Did filtering turn on without a second WardAxis consent screen?" "no second consent screen for filtering"
     fi
-    manual "Choose Allow in the macOS prompt"
+    manual "Choose Allow in the macOS prompt" allow
 fi
 
 if step "Turn on filtering" "Turn on filtering and allow it." app; then
     act "Turn on Filter Network Traffic" set networkFilter.filteringToggle on
-    manual "Choose Allow if macOS asks"
+    manual "Choose Allow if macOS asks" allow
     expect "filter configuration saved" --extension enabled --filter present
     see "Does Configuration read On?" "configuration reads On" networkFilter.filteringState "On"
     show network
-    confirm "Does Network -> Filters & Proxies list WardAxis as enabled?" "filter listed in System Settings"
+    confirm "Does Network -> Filters & Proxies list WardAxis as enabled?" "filter listed in System Settings" see-filter
 fi
 
 if step "Audit baseline" "Leave filtering on. The script runs curl against https://example.com."; then
@@ -476,7 +536,7 @@ if step "Live policy update" "Leave filtering on. The script reopens WardAxis on
         record "FAIL" "no provider restart (pid ${before:-none} -> ${after:-none})"
     fi
     show https://example.com
-    confirm "Does Safari still open https://example.com?" "other apps still allowed"
+    confirm "Does Safari still open https://example.com?" "other apps still allowed" see-loaded example.com
 fi
 
 if step "Deny rule after a restart" "Turn filtering off, reopen WardAxis with the demo deny policy (DEBUG builds only), turn filtering on again." app; then
@@ -484,7 +544,7 @@ if step "Deny rule after a restart" "Turn filtering off, reopen WardAxis with th
     await_row networkFilter.filteringState "Off" "Wait until Configuration reads Off"
     relaunch_with_demo_policy networkFilter
     act "Turn Filter Network Traffic on" set networkFilter.filteringToggle on
-    manual "Choose Allow if macOS asks"
+    manual "Choose Allow if macOS asks" allow
     expect_curl_dropped "deny rule drops curl after a restart"
 fi
 
@@ -504,7 +564,7 @@ if step "Provider diagnostics" "Leave filtering on. The script reopens WardAxis 
     act "Turn Filter Network Traffic off" set networkFilter.filteringToggle off
     await_row networkFilter.filteringState "Off" "Wait until Configuration reads Off"
     act "Turn Filter Network Traffic on" set networkFilter.filteringToggle on
-    manual "Choose Allow if macOS asks"
+    manual "Choose Allow if macOS asks" allow
     act "Open Diagnostics" press networkFilterDiagnostics.openButton
     act "Select Refresh" press networkFilterDiagnostics.refreshButton
     after="$(provider_pid)"
@@ -527,7 +587,7 @@ if step "No read loop" "Leave the Network Filter tab on screen and do not touch 
 fi
 
 if step "Change made in System Settings" "Turn the filter off in System Settings; WardAxis reads the change." network; then
-    manual "In System Settings -> Network -> Filters & Proxies, turn the WardAxis filter off"
+    manual "In System Settings -> Network -> Filters & Proxies, turn the WardAxis filter off" filter-off
     show app
     see "Within a few seconds, does the tab read Off?" "outside change is read" networkFilter.filteringState "Off"
 fi
@@ -540,17 +600,18 @@ if step "Save waits on the prompt" "Turn filtering on and leave the macOS prompt
     act "Turn on Filter Network Traffic" set networkFilter.filteringToggle on
     sleep 2
     see_not "Is Turn Off Network Filter disabled while the prompt is open?" "no removal during a pending save" "$AX" enabled networkFilter.disableButton
-    manual "Now answer the macOS prompt (Allow)"
+    manual "Now answer the macOS prompt (Allow)" allow
+    expect "pending save completes after Allow" --extension enabled --filter present
 fi
 
 if step "Turn off the network filter" "Turn off the network filter; the configuration goes with the extension." app; then
     act "Choose Turn Off Network Filter; if macOS asks for approval, leave it waiting for now" press networkFilter.disableButton
     sleep 2
     see_not "While the removal waits (or once it ends), is Filter Network Traffic disabled?" "no enable during a pending removal" "$AX" enabled networkFilter.filteringToggle
-    manual "Approve the removal if macOS asks"
+    manual "Approve the removal if macOS asks" confirm-removal
     expect "configuration removed with the extension" --extension none --filter none
     show network
-    confirm "Does Network -> Filters & Proxies list no WardAxis filter?" "filters list empty"
+    confirm "Does Network -> Filters & Proxies list no WardAxis filter?" "filters list empty" see-no-filter
     show app
     act "In WardAxis open Network Filter -> Diagnostics" press networkFilterDiagnostics.openButton
     act "Select Refresh" press networkFilterDiagnostics.refreshButton
@@ -563,10 +624,10 @@ if step "Turn on DNS protection" "Turn on DNS protection, approve its extension 
     reopen_app dnsProxy
     act "WardAxis -> DNS Protection: select Turn On DNS Protection" press dnsProxy.enableButton
     allow_consent
-    manual "In the macOS prompt choose Open System Settings and turn on Network Extension under WardAxis Extensions (sorted by category: WardAxis DNS Proxy; you type the password)"
+    manual "In the macOS prompt choose Open System Settings and turn on Network Extension under WardAxis Extensions (sorted by category: WardAxis DNS Proxy; you type the password)" approve-dns
     show app
     act "Turn on Send DNS lookups through WardAxis" set dnsProxy.routingToggle on
-    manual "Choose Allow in the macOS prompt"
+    manual "Choose Allow in the macOS prompt" allow
     expect "DNS extension enabled, DNS configuration saved" --component dns --extension enabled --filter present
     if [[ -n "$(dns_provider_pid)" ]]; then record "pass" "DNS provider running"; else record "FAIL" "DNS provider running"; fi
     # The proxied lookup: dig goes through the provider while the DNS configuration is on.
@@ -599,7 +660,7 @@ if step "Turn on DNS protection" "Turn on DNS protection, approve its extension 
         record "FAIL" "malformed query dropped (no resolver in scutil --dns)"
     fi
     show network
-    confirm "Does System Settings -> Network -> Filters & Proxies list the WardAxis DNS proxy as enabled?" "DNS proxy listed"
+    confirm "Does System Settings -> Network -> Filters & Proxies list the WardAxis DNS proxy as enabled?" "DNS proxy listed" see-dns
     # Domain policy (ADR 0033): the app saves the demo deny policy into the DNS proxy
     # configuration, and the running provider takes it up without a restart. The denied
     # name is NXDOMAIN at every real resolver, so the checks read what only the proxy writes.
@@ -702,7 +763,7 @@ if step "Upstream resolver" "Leave DNS protection on. The script reopens WardAxi
 fi
 
 if step "Resolver failover and timeout" "Leave DNS protection on. The script reopens WardAxis twice on DNS Protection: with a policy whose first resolver is unreachable and the second 1.1.1.1 (revision 5), then with only the unreachable resolver (revision 6)."; then
-    # 192.0.2.1 is TEST-NET-1: no host answers there. A try waits 2 s, a query 5 s in all (ADR 0037).
+    # A try waits 2 s, a query 5 s in all (ADR 0037).
     # The failover answer is not cached under the first resolver's key, so every lookup tries the
     # first resolver again. Its try usually waits the full 2 s; a NAT that refuses 192.0.2.1 at once
     # (ICMP) fails it sooner, so the time is reported, not required.
@@ -736,23 +797,29 @@ if step "Resolver failover and timeout" "Leave DNS protection on. The script reo
     fi
     relaunch_with_demo_policy dnsProxy -WardAxisDemoFilterPolicy -WardAxisDemoUnreachableResolver
     await_row dnsProxy.routingState "On" "Wait until Routing reads On"
+    silent=false
     servfail=false
-    for _ in {1..15}; do
-        timed_lookup_status
-        [[ "$LOOKUP_STATUS" == SERVFAIL ]] && { servfail=true; break; }
-        sleep 1
-    done
-    # The limit is 5 s; the half second is the clock and dig's start.
-    if $servfail && ((LOOKUP_MS <= 5500)); then
-        record "pass" "lookup with no reachable resolver gets SERVFAIL within 5 s ($LOOKUP_MS ms)"
+    if dead_resolver_is_silent; then silent=true; fi
+    if $silent; then
+        for _ in {1..15}; do
+            timed_lookup_status
+            [[ "$LOOKUP_STATUS" == SERVFAIL ]] && { servfail=true; break; }
+            sleep 1
+        done
+        # The limit is 5 s; the half second is the clock and dig's start.
+        if $servfail && ((LOOKUP_MS <= 5500)); then
+            record "pass" "lookup with no reachable resolver gets SERVFAIL within 5 s ($LOOKUP_MS ms)"
+        else
+            record "FAIL" "lookup with no reachable resolver gets SERVFAIL within 5 s (status ${LOOKUP_STATUS:-none} after ${LOOKUP_MS:-?} ms)"
+        fi
+        timed_lookup_status +tcp
+        if [[ "$LOOKUP_STATUS" == SERVFAIL ]] && ((LOOKUP_MS <= 5500)); then
+            record "pass" "TCP lookup with no reachable resolver gets SERVFAIL within 5 s ($LOOKUP_MS ms)"
+        else
+            record "FAIL" "TCP lookup with no reachable resolver gets SERVFAIL within 5 s (status ${LOOKUP_STATUS:-none} after ${LOOKUP_MS:-?} ms)"
+        fi
     else
-        record "FAIL" "lookup with no reachable resolver gets SERVFAIL within 5 s (status ${LOOKUP_STATUS:-none} after ${LOOKUP_MS:-?} ms)"
-    fi
-    timed_lookup_status +tcp
-    if [[ "$LOOKUP_STATUS" == SERVFAIL ]] && ((LOOKUP_MS <= 5500)); then
-        record "pass" "TCP lookup with no reachable resolver gets SERVFAIL within 5 s ($LOOKUP_MS ms)"
-    else
-        record "FAIL" "TCP lookup with no reachable resolver gets SERVFAIL within 5 s (status ${LOOKUP_STATUS:-none} after ${LOOKUP_MS:-?} ms)"
+        record "skip" "lookups with no reachable resolver get SERVFAIL (not testable here: the network answers for $DEAD_RESOLVER)"
     fi
     # A policy decision needs no resolver: the denied name is still answered by the proxy.
     if wait_for_block && wait_for_block +tcp; then
@@ -761,7 +828,9 @@ if step "Resolver failover and timeout" "Leave DNS protection on. The script reo
         record "FAIL" "denied name still answered by the proxy with no reachable resolver ($(summarize_reply "$(denied_reply)"))"
     fi
     dns_pid_after="$(dns_provider_pid)"
-    if ! $failed_over || ! $servfail; then
+    if ! $silent; then
+        record "skip" "DNS provider took up revisions 5 and 6 without a restart (not testable here: the network answers for $DEAD_RESOLVER)"
+    elif ! $failed_over || ! $servfail; then
         record "FAIL" "DNS provider took up revisions 5 and 6 without a restart (policy not in force)"
     elif [[ -n "$dns_pid_before" && "$dns_pid_before" == "$dns_pid_after" ]]; then
         record "pass" "DNS provider took up revisions 5 and 6 without a restart (pid $dns_pid_after)"
@@ -772,7 +841,7 @@ fi
 
 if step "Turn off DNS protection" "Turn off DNS protection; the configuration goes with the extension." app; then
     act "WardAxis -> DNS Protection: select Turn Off DNS Protection" press dnsProxy.disableButton
-    manual "Approve the removal if macOS asks"
+    manual "Approve the removal if macOS asks" confirm-removal
     expect "DNS configuration removed with the extension" --component dns --extension none --filter none
     if lookup_answers; then
         record "pass" "system DNS works after removal"
@@ -846,7 +915,7 @@ url_filter_on() {
     act "Turn on Block the domains of the policy on the URL Filter tab" set urlFilter.toggle on
     if [[ "${1:-}" == first ]]; then
         allow_consent
-        manual "Choose Allow in the macOS prompt (you type the password if it asks)"
+        manual "Choose Allow in the macOS prompt (you type the password if it asks)" allow
     fi
     await_row urlFilter.state "On" "Wait until State reads On"
 }
@@ -856,12 +925,13 @@ url_filter_off() {
 }
 
 # open_settings: a press while the splash screen still fades out is lost, although Accessibility
-# reports it as delivered, so the sheet's own button decides.
+# reports it as delivered, so the sheet's own button decides. On macOS 27.2 a press can stay without
+# effect after that too, and a click works.
 open_settings() {
-    local _ _wait
+    local press _wait
     if $ax_ready; then
-        for _ in {1..3}; do
-            "$AX" press home.settings || break
+        for press in press press click click; do
+            "$AX" "$press" home.settings || continue
             for _wait in {1..6}; do
                 if "$AX" present consent.withdrawButton.urlFilter; then
                     printf 'auto  Open Settings in WardAxis\n'
@@ -884,6 +954,27 @@ withdraw_url_filter() {
     act "Confirm with Withdraw Consent" press-title "Withdraw Consent"
 }
 
+# expect_safari_section REVISION: the Safari section of the URL Filter tab (ADR 0044). The tab reads the
+# extension's report every 30 s.
+expect_safari_section() {
+    see_that "Does the Safari section of the URL Filter tab read State Serving a policy, Policy revision $1 and Installation Installed (within a minute)?" \
+        "tab shows revision $1 as installed in Safari" safari_section_reads "$1"
+}
+safari_section_reads() {
+    "$AX" wait urlFilter.safari.state "Serving a policy" 60 \
+        && "$AX" wait urlFilter.safari.revision "$1" 60 \
+        && "$AX" wait urlFilter.safari.installation "Installed" 60
+}
+# extension_off_warning: the tab warns that the extension is off, within 40 s of its opening.
+extension_off_warning() {
+    local _
+    for _ in {1..40}; do
+        "$AX" present urlFilter.safari.extensionOff && return 0
+        sleep 1
+    done
+    return 1
+}
+
 group="safari"
 
 if step "Turn on the Safari extension" "The script stores a policy that does not deny example.net; you turn the WardAxis extension on in Safari."; then
@@ -901,12 +992,13 @@ if step "Turn on the Safari extension" "The script stores a policy that does not
     url_filter_off
     open_in_safari example.net
     mark="$(safari_log_mark)"
-    manual "In Safari -> Settings -> Extensions turn on WardAxis. The whole settings window must be on screen with nothing over it: use a display of at least 1280 x 960 and hide the Dock"
+    manual "In Safari -> Settings -> Extensions turn on WardAxis. The whole settings window must be on screen with nothing over it: use a display of at least 1280 x 960 and hide the Dock" safari-on
     expect_safari_log "$mark" "Safari rules built" "$ALARM_LIMIT" "extension reads the policy"
+    expect_safari_section 3
     open_in_safari blocked.wardaxis.test
-    confirm "Does Safari say that a content blocker blocked the page?" "denied host is blocked in Safari"
+    confirm "Does Safari say that a content blocker blocked the page?" "denied host is blocked in Safari" see-blocked blocked.wardaxis.test
     open_in_safari example.net
-    confirm "Does https://example.net load?" "other host loads in Safari"
+    confirm "Does https://example.net load?" "other host loads in Safari" see-loaded example.net
 fi
 
 if step "Safari rule update and older policy" "Leave Safari open. The script stores a newer policy that denies example.net, then the older one again."; then
@@ -931,8 +1023,9 @@ if step "Safari rule update and older policy" "Leave Safari open. The script sto
         sleep "$ALARM_LIMIT"
     fi
     url_filter_off
+    expect_safari_section 7
     open_in_safari example.net
-    confirm "Does Safari say that a content blocker blocked the page?" "newly denied host is blocked in Safari"
+    confirm "Does Safari say that a content blocker blocked the page?" "newly denied host is blocked in Safari" see-blocked example.net
 
     relaunch_with_demo_policy urlFilter "${OLDER_POLICY[@]}"
     mark="$(safari_log_mark)"
@@ -940,7 +1033,7 @@ if step "Safari rule update and older policy" "Leave Safari open. The script sto
     url_filter_off
     expect_safari_log "$mark" "policy revision is older than the accepted one" "$ALARM_LIMIT" "older policy is refused"
     open_in_safari example.net
-    confirm "Is the page still blocked by a content blocker?" "older policy lifts no block"
+    confirm "Is the page still blocked by a content blocker?" "older policy lifts no block" see-blocked example.net
 fi
 
 if step "Safari rule withdrawal and idle checks" "Leave Safari open. The script withdraws the URL filter consent, then waits 5 minutes. Do not touch Safari meanwhile."; then
@@ -949,7 +1042,7 @@ if step "Safari rule withdrawal and idle checks" "Leave Safari open. The script 
     withdraw_url_filter
     expect_safari_log "$mark" "Safari rules withdrawn" "$ALARM_LIMIT" "withdrawal reaches the extension"
     open_in_safari example.net
-    confirm "Does https://example.net load?" "withdrawal clears the rules"
+    confirm "Does https://example.net load?" "withdrawal clears the rules" see-loaded example.net
     mark="$(safari_log_mark)"
     sleep 300
     checks=$(($(safari_log_mark) - mark))
@@ -973,11 +1066,13 @@ if step "Policy change while Safari is closed" "The script quits Safari, stores 
     show "https://example.com"
     expect_safari_log "$mark" "Safari rules built" "$ALARM_LIMIT" "Safari takes the policy when it starts"
     open_in_safari example.net
-    confirm "Does Safari say that a content blocker blocked the page?" "denied host is blocked after Safari starts"
+    confirm "Does Safari say that a content blocker blocked the page?" "denied host is blocked after Safari starts" see-blocked example.net
     mark="$(safari_log_mark)"
     withdraw_url_filter
     expect_safari_log "$mark" "Safari rules withdrawn" "$ALARM_LIMIT" "last withdrawal clears the rules"
-    manual "Turn WardAxis off again in Safari -> Settings -> Extensions"
+    manual "Turn WardAxis off again in Safari -> Settings -> Extensions" safari-off
+    reopen_app urlFilter
+    see_that "Does the Safari section of the URL Filter tab warn that the extension is off?" "tab warns that the Safari extension is off" extension_off_warning
 fi
 
 group="always"

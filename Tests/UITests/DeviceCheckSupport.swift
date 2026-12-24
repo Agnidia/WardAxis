@@ -356,6 +356,8 @@ extension XCTestCase {
 
 private let springboardIdentifier = "com.apple.springboard"
 private let safariIdentifier = "com.apple.mobilesafari"
+/// `SAFARI_EXTENSION_BUNDLE_ID` of the App Store build; Settings uses it as the row's identifier.
+private let safariExtensionIdentifier = "com.agnidia.wardaxis.safari"
 
 @MainActor
 extension XCTestCase {
@@ -451,6 +453,68 @@ extension XCTestCase {
     
     private func readsOn(_ toggle: XCUIElement) -> Bool {
         (toggle.value as? String) == "1"
+    }
+    
+    // MARK: Safari extension switch
+    
+    /// Sets every switch of the WardAxis page in Settings, Apps, Safari, Extensions: the extension itself,
+    /// each Safari profile and Private Browsing. Fails unless all of them hold the wanted state, so a suite
+    /// never runs with the extension in the wrong one.
+    ///
+    /// Trust boundary: the host script to the lab device. Refuses to act outside the suites that need the
+    /// switch, finds each page by its identifier, and taps switches on the page of ``safariExtensionIdentifier``
+    /// only. A passcode stays with a person.
+    func setSafariExtension(on: Bool) {
+        guard DeviceChecksMode.current.mayAnswerURLFilterPrompt else {
+            XCTFail("The Safari extension may be switched only when \(DeviceChecksMode.environmentKey) includes url-filter or safari")
+            return
+        }
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        // Settings opens on its last page otherwise.
+        settings.terminate()
+        settings.launch()
+        defer { settings.terminate() }
+        for page in ["com.apple.settings.apps", safariIdentifier, "WEB_EXTENSIONS", safariExtensionIdentifier] {
+            guard openSettingsPage(page, in: settings) else {
+                XCTFail("Settings shows no \(page), so the Safari extension could not be switched")
+                return
+            }
+        }
+        // The row switch has an identifier; the control inside it has none.
+        let switches = settings.switches.matching(NSPredicate(format: "identifier != ''"))
+        XCTAssertTrue(switches.firstMatch.waitForExistence(timeout: Self.deviceCheckTimeout), "The extension page shows no switch")
+        // A switch can appear or go away when the one above it changes, so read them again each time.
+        let isSet = waitUntil(120) {
+            guard let next = switches.allElementsBoundByIndex.first(where: { $0.isHittable && $0.isEnabled && readsOn($0) != on }) else {
+                return true
+            }
+            next.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            Thread.sleep(forTimeInterval: 2)
+            return false
+        }
+        // The host script reads "Safari extension is on|off" as a person step.
+        XCTAssertTrue(
+            isSet && readsOn(switches.firstMatch) == on,
+            "The Safari extension is \(on ? "off" : "on") and the switch in Settings did not change it"
+        )
+    }
+    
+    /// Taps the row `identifier`, scrolling to it. On an iPad the first page is a sidebar of its own.
+    private func openSettingsPage(_ identifier: String, in settings: XCUIApplication) -> Bool {
+        let sidebar = settings.collectionViews["com.apple.settings.sidebar.collectionView"]
+        let row = settings.descendants(matching: .any).matching(identifier: identifier).firstMatch
+        var swipes = 0
+        while !(row.waitForExistence(timeout: 2) && row.isHittable) {
+            guard swipes < 12 else { return false }
+            swipes += 1
+            if identifier == "com.apple.settings.apps", sidebar.exists {
+                sidebar.swipeUp()
+            } else {
+                settings.swipeUp()
+            }
+        }
+        row.tap()
+        return true
     }
     
     // MARK: Safari

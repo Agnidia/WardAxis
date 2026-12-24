@@ -16,8 +16,12 @@ import WardAxisCore
 /// a Keychain secret: it ships in every bundle and only gates the server's Privacy Pass issuance. It is
 /// still never logged, and `description` hides it.
 struct URLFilterPIRSettings: Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
-    /// Info.plist keys the build fills from `URL_FILTER_PIR_SERVER_URL` and `URL_FILTER_PIR_TOKEN`.
-    static let serverURLInfoKey = "WAURLFilterPIRServerURL"
+    /// Apple's Info.plist dictionary for the PIR addresses. From iOS and macOS 27.3 the system does not
+    /// start a filter whose runtime address differs from it, so the app reads the address from here too.
+    static let configurationInfoKey = "NSPIRConfiguration"
+    static let serverURLKey = "PIRServerURL"
+    static let privacyPassIssuerURLKey = "PrivacyPassIssuerURL"
+    
     static let tokenInfoKey = "WAURLFilterPIRToken"
     
     /// Upper bound, so a corrupt value cannot grow without limit.
@@ -54,11 +58,11 @@ struct URLFilterPIRSettings: Equatable, Sendable, CustomStringConvertible, Custo
         description
     }
     
-    /// Reads and validates the two Info.plist values. Both absent or empty is
+    /// Reads and validates the server address and the token from Info.plist. Both absent or empty is
     /// ``URLFilterConfigurationError/pirNotConfigured``; any other defect is ``URLFilterConfigurationError/pirInvalid``.
     static func resolve(in bundle: Bundle, allowsInsecureHTTP: Bool) throws(URLFilterConfigurationError) -> URLFilterPIRSettings {
         try resolve(
-            rawURL: bundle.object(forInfoDictionaryKey: serverURLInfoKey) as? String,
+            rawURL: (bundle.object(forInfoDictionaryKey: configurationInfoKey) as? [String: String])?[serverURLKey],
             rawToken: bundle.object(forInfoDictionaryKey: tokenInfoKey) as? String,
             allowsInsecureHTTP: allowsInsecureHTTP
         )
@@ -66,7 +70,7 @@ struct URLFilterPIRSettings: Equatable, Sendable, CustomStringConvertible, Custo
     
     /// Fails closed. Rejected: a missing or empty address or token; an address over ``maximumURLLength``;
     /// a scheme other than `https` (and `http` when `allowsInsecureHTTP`); no host; a user, password,
-    /// query or fragment; a token shorter than ``minimumTokenLength``, longer than ``maximumTokenLength``
+    /// path, query or fragment, because the system allows only a host in `NSPIRConfiguration`; a token shorter than ``minimumTokenLength``, longer than ``maximumTokenLength``
     /// or with a character outside ``tokenCharacters`` (`A-Za-z0-9._~+/=-`), spaces, control characters
     /// and `$(` included; an unexpanded `$(…)` value.
     static func resolve(
@@ -91,7 +95,7 @@ struct URLFilterPIRSettings: Equatable, Sendable, CustomStringConvertible, Custo
               scheme == "https" || (allowsInsecureHTTP && scheme == "http"),
               let host = components.host, !host.isEmpty,
               components.user == nil, components.password == nil,
-              components.query == nil, components.fragment == nil,
+              components.path.isEmpty, components.query == nil, components.fragment == nil,
               let url = components.url
         else {
             throw .pirInvalid

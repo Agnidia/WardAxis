@@ -20,8 +20,15 @@ import Musl
 /// a file that must survive a power loss needs its own writer.
 public enum PrivateFileWriter {
     /// Creates `directory` with ``PrivateFileMode/directory``, and sets the mode again on an existing one.
+    /// Throws when it is a link, which would move the write and the new mode to a place of another
+    /// process's choice. One that is swapped in after this check is not seen.
     public static func prepareDirectory(_ directory: URL) throws {
         let manager = FileManager.default
+        // Without the trailing slash of a directory URL, which would follow the link.
+        let item = directory.deletingLastPathComponent().appendingPathComponent(directory.lastPathComponent, isDirectory: false)
+        guard (try? manager.destinationOfSymbolicLink(atPath: item.path(percentEncoded: false))) == nil else {
+            throw CocoaError(.fileWriteUnknown)
+        }
         let attributes: [FileAttributeKey: Any] = [.posixPermissions: PrivateFileMode.directory]
         try manager.createDirectory(at: directory, withIntermediateDirectories: true, attributes: attributes)
         try manager.setAttributes(attributes, ofItemAtPath: directory.path(percentEncoded: false))
@@ -53,6 +60,14 @@ public enum PrivateFileWriter {
 #else
         _ = (file, data)
         throw CocoaError(.featureUnsupported)
+#endif
+    }
+    
+    /// Removes only an empty directory at `file`, which would stop ``replace(_:with:)``. It never walks a
+    /// tree, so a planted one cannot hold the caller up.
+    static func removeEmptyDirectory(at file: URL) {
+#if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+        _ = rmdir(file.path(percentEncoded: false))
 #endif
     }
     

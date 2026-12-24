@@ -10,7 +10,7 @@ import XCTest
 
 /// The URL filter check of docs/TEST-DEVICES.md on a lab iPhone or iPad: turns the system filter on,
 /// allows the consent screen and answers its system prompt, and checks in Safari that the demo policy blocks
-/// `blocked.wardaxis.test` and nothing else. Runs only when `WARDAXIS_DEVICE_CHECKS` includes
+/// `blocked.wardaxis.test`, its subdomains and paths, and nothing else. Runs only when `WARDAXIS_DEVICE_CHECKS` includes
 /// `url-filter` (see ``DeviceChecksMode``).
 ///
 /// Trust boundary: the host script to the lab device. It taps only a system prompt that names
@@ -24,6 +24,15 @@ final class URLFilterDeviceUITests: XCTestCase {
     private static let statusID = "urlFilter.status"
     
     private static let blockedURL = "https://blocked.wardaxis.test"
+    /// A deny covers these too (ADR 0038 D1).
+    private static let blockedBelow = [
+        "https://sub.blocked.wardaxis.test",
+        "https://a.b.blocked.wardaxis.test/one/two?three=4",
+        "https://blocked.wardaxis.test/one/two?three=4",
+        "https://www.blocked.wardaxis.test"
+    ]
+    /// Shares the ending of a denied name without being below it.
+    private static let siblingURL = "https://notblocked.wardaxis.test"
     private static let allowedURL = "https://example.com"
     
     /// iPadOS 27.2.1 reports a running filter of a supervised iPad as Starting, so both count.
@@ -53,6 +62,8 @@ final class URLFilterDeviceUITests: XCTestCase {
     
     @MainActor
     func testURLFilterLifecycle() throws {
+        // The extension blocks the same hosts, which would hide what the filter does.
+        setSafariExtension(on: false)
         filterMayBeOn = true
         
         let app = openURLFilterTab(arguments: [Self.demoPolicy])
@@ -64,6 +75,11 @@ final class URLFilterDeviceUITests: XCTestCase {
         let blocked = try safariOutcome(opening: deepLink(Self.blockedURL))
         checkpoint("uf-02-blocked")
         assertBlocked(blocked)
+        
+        for url in Self.blockedBelow {
+            try XCTAssertEqual(safariOutcome(opening: deepLink(url)), .blocked, "The filter let \(url) pass")
+        }
+        try XCTAssertEqual(safariOutcome(opening: deepLink(Self.siblingURL)), .nameNotFound, "The filter blocked a host the policy does not name")
         
         let example = try safariOutcome(opening: deepLink(Self.allowedURL))
         checkpoint("uf-03-example")

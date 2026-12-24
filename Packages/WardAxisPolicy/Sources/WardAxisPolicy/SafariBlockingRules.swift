@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import WardAxisCore
 
 /// The `declarativeNetRequest` block rules of one policy, for the Safari Web Extension (ADR 0042 D1).
 ///
@@ -61,6 +62,9 @@ public struct SafariBlockingRules: Sendable, Equatable {
     /// In keyword order, with the IDs `1...n`.
     public let rules: [Rule]
     
+    /// The revision of the policy these rules come from.
+    public let policyRevision: Int64
+    
     /// ``URLFilterKeywords/skippedRuleCount``
     public let skippedRuleCount: Int
     
@@ -84,19 +88,72 @@ public struct SafariBlockingRules: Sendable, Equatable {
         }
         return SafariBlockingRules(
             rules: rules,
+            policyRevision: policy.revision,
             skippedRuleCount: compiled.skippedRuleCount,
             defaultDenyNotExpressible: compiled.defaultDenyNotExpressible
         )
     }
 }
 
-/// The one message the native handler of the Safari Web Extension answers (ADR 0042 D3).
-public enum SafariRulesRequest {
-    private static let message = ["request": "rules"]
+/// The policy a reply serves, as the background script echoes it in its install report.
+public enum SafariServedPolicy: Sendable, Equatable {
+    case revision(Int64)
+    case withdrawn
+    
+    private static let withdrawnText = "withdrawn"
+    private static let maximumDigits = 19
+    
+    /// `text` is untrusted: one spelling per value, so `07` or `+7` is refused.
+    public init?(text: String) {
+        if text == Self.withdrawnText {
+            self = .withdrawn
+            return
+        }
+        guard FieldRules.isCanonicalDecimal(Array(text.utf8), maximumDigits: Self.maximumDigits),
+              let revision = Int64(text), revision >= SchemaLimits.minimumRevision
+        else {
+            return nil
+        }
+        self = .revision(revision)
+    }
+    
+    /// Text, because a JavaScript number cannot hold every `Int64`.
+    public var text: String {
+        switch self {
+        case .revision(let revision): String(revision)
+        case .withdrawn: Self.withdrawnText
+        }
+    }
+}
+
+/// The two messages the native handler of the Safari Web Extension takes (ADR 0042 D3, ADR 0044 D3).
+public enum SafariRulesRequest: Sendable, Equatable {
+    /// `{"request":"rules"}`
+    case rules
+    /// `{"report":"installed","policy":"7"}`: whether Safari holds the rules of that policy.
+    /// Never `pending`.
+    case report(SafariRulesStatus.Installation, SafariServedPolicy)
+    
+    /// The answer to a report. It says nothing about what the handler did with it.
+    public static let reportAcknowledgement = #"{"status":"received"}"#
     
     /// `message` is untrusted: another key, value or value type refuses it.
-    public static func matches(_ message: Any?) -> Bool {
-        message as? [String: String] == Self.message
+    public init?(message: Any?) {
+        guard let fields = message as? [String: String] else {
+            return nil
+        }
+        if fields == ["request": "rules"] {
+            self = .rules
+            return
+        }
+        guard fields.count == 2,
+              let policy = fields["policy"].flatMap(SafariServedPolicy.init(text:)),
+              let installation = fields["report"].flatMap(SafariRulesStatus.Installation.init(rawValue:)),
+              installation != .pending
+        else {
+            return nil
+        }
+        self = .report(installation, policy)
     }
 }
 
@@ -166,8 +223,16 @@ public enum SafariRulesReply: Sendable, Equatable {
             let decision = try URLFilterPolicyReader.adopt(outcome, accepted: accepted, recordURL: recordURL, existingTag: nil)
             return reply(to: decision, outcome: outcome, accepted: accepted)
         } catch {
-            return .unchanged(.refused(error))
+            return .unchanged(.refused(overflows(outcome, after: error) ? .tooManyKeywords : error))
         }
+    }
+    
+    /// Without a usable record the reader names only that fault, and an overflow must still be reported.
+    private static func overflows(_ outcome: URLFilterPolicyReader.Outcome, after refusal: URLFilterPolicyReader.Refusal) -> Bool {
+        guard refusal == .noUsablePolicy, case .accepted(let policy) = outcome else {
+            return false
+        }
+        return URLFilterPrefilter(policy: policy) == nil
     }
     
     private static func reply(
@@ -202,8 +267,17 @@ public enum SafariRulesReply: Sendable, Equatable {
     }
 #endif
 
-    /// The JSON the background script reads, with sorted keys. It holds the rules or the status
-    /// `unchanged`, and never the reason.
+    /// `nil` when the installed rules stay.
+    public var servedPolicy: SafariServedPolicy? {
+        switch self {
+        case .rules(let compiled, _): .revision(compiled.policyRevision)
+        case .withdrawn: .withdrawn
+        case .unchanged: nil
+        }
+    }
+    
+    /// The JSON the background script reads, with sorted keys. It holds the rules with their
+    /// policy, or the status `unchanged` and never the reason.
     public func jsonString() throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -214,6 +288,7 @@ public enum SafariRulesReply: Sendable, Equatable {
 extension SafariRulesReply: Encodable {
     private enum CodingKeys: String, CodingKey {
         case status
+        case policy
         case rules
     }
     
@@ -224,6 +299,7 @@ extension SafariRulesReply: Encodable {
     
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(servedPolicy?.text, forKey: .policy)
         switch self {
         case .rules(let compiled, _):
             try container.encode(Status.rules, forKey: .status)

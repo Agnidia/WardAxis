@@ -8,6 +8,9 @@
 //                               Privacy & Security -> Accessibility, switched off; exit as check
 //   press ID                    press the control with accessibility identifier ID, once
 //                               it can be pressed (up to 30 s)
+//   click ID                    click the middle of the control ID with the pointer, for one
+//                               that takes no effect from a press; only while that point
+//                               belongs to the app
 //   press-title TITLE           press the button or menu item titled TITLE, such as a
 //                               confirmation dialog's button or "Quit WardAxis"
 //   count-title TITLE           print how many buttons are titled TITLE
@@ -167,6 +170,35 @@ func press(_ element: AXUIElement, _ name: String) {
     }
 }
 
+/// Refuses a point that another app covers, so the click cannot reach that app.
+func click(_ element: AXUIElement, _ name: String) {
+    guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID()).first else {
+        fail("WardAxis is not running", code: 3)
+    }
+    app.activate()
+    Thread.sleep(forTimeInterval: 0.5)
+    var origin = CGPoint.zero
+    var size = CGSize.zero
+    guard let position = attribute(element, kAXPositionAttribute), CFGetTypeID(position) == AXValueGetTypeID(),
+          let extent = attribute(element, kAXSizeAttribute), CFGetTypeID(extent) == AXValueGetTypeID(),
+          AXValueGetValue(position as! AXValue, .cgPoint, &origin),
+          AXValueGetValue(extent as! AXValue, .cgSize, &size), size.width > 0, size.height > 0
+    else { fail("\(name) has no frame") }
+    let point = CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
+    var hit: AXUIElement?
+    var owner: pid_t = 0
+    guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success,
+          let hit, AXUIElementGetPid(hit, &owner) == .success, owner == app.processIdentifier
+    else { fail("\(name) is covered") }
+    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+        guard let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left) else {
+            fail("no mouse event")
+        }
+        event.post(tap: .cghidEventTap)
+        Thread.sleep(forTimeInterval: 0.05)
+    }
+}
+
 func seconds(_ argument: String?, default value: TimeInterval) -> TimeInterval {
     guard let argument else { return value }
     guard let parsed = TimeInterval(argument), parsed > 0, parsed <= 600 else { fail("bad SECONDS \(argument)", code: 2) }
@@ -189,6 +221,8 @@ case "prompt":
     exit(AXIsProcessTrustedWithOptions(options) ? 0 : 1)
 case "press":
     press(enabledElement(id: operand(0)), operand(0))
+case "click":
+    click(enabledElement(id: operand(0)), operand(0))
 case "press-title":
     let title = operand(0)
     let roles: Set<String> = [kAXButtonRole as String, kAXMenuItemRole as String, kAXPopUpButtonRole as String]

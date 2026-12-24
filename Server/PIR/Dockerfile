@@ -89,8 +89,9 @@ COPY --chown=root:root --chmod=0755 Server/PIR/entrypoint.sh /pir/entrypoint.sh
 USER pir:pir
 EXPOSE 8081
 
-# The directory of the issuer needs no token, so the probe sends none.
+# The directory of the issuer needs no token, so the probe sends none. The query marks the request
+# in the log: scripts/device/device-check.sh counts the requests of a device without the probes.
 HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl -fsS --noproxy '*' --max-time 4 -o /dev/null "http://127.0.0.1:8081/.well-known/private-token-issuer-directory" || exit 1
+    CMD curl -fsS --noproxy '*' --max-time 4 -o /dev/null "http://127.0.0.1:8081/.well-known/private-token-issuer-directory?probe=container" || exit 1
 
 ENTRYPOINT ["/pir/entrypoint.sh"]

@@ -67,7 +67,7 @@ ditto -c -k --keepParent "$APP" "$SERVE/WardAxis-Debug.zip"
 mkdir "$SERVE/vm"
 for script in "$DIR"/*.sh; do
     case "$(basename "$script")" in
-        serve-build.sh | vm-ssh.sh) ;;
+        serve-build.sh | vm-ssh.sh | vm-operator.sh | run-recorded.sh) ;;
         *) cp "$script" "$SERVE/vm/" ;;
     esac
 done
@@ -113,5 +113,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 http.server.ThreadingHTTPServer((sys.argv[2], int(sys.argv[3])), lambda *a: Handler(*a, directory=root)).serve_forever()
 ' "$SERVE" "$HOST" "$SHIM_PORT" &
 shim=$!
-trap 'kill "$shim" 2>/dev/null; rm -rf "$SERVE"' EXIT
-python3 -I -m http.server "$PORT" --bind "$HOST" --directory "$SERVE"
+python3 -I -m http.server "$PORT" --bind "$HOST" --directory "$SERVE" &
+server=$!
+# Both in the background: bash runs a trap only after its foreground command ends, so a stopped
+# script would leave the server on the port, with an old build.
+trap 'kill "$shim" "$server" 2>/dev/null; rm -rf "$SERVE"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+wait "$server"

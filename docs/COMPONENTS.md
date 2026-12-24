@@ -291,9 +291,11 @@ The Network Filter → Diagnostics screen reads three sources concurrently: the 
 
 ### 2.5 SafariWebExtension (Safari block rules)
 
-Manifest V3 with `declarativeNetRequest`, `nativeMessaging` and `alarms`, no host permission and no content script. The handler answers one exact request with block rules and cancels every other message ([ADR 0042](adr/0042-safari-blocking-rules.md)).
+Manifest V3 with `declarativeNetRequest`, `nativeMessaging` and `alarms`, no host permission and no content script. The handler answers one exact request with block rules, takes one exact install report, and cancels every other message ([ADR 0042](adr/0042-safari-blocking-rules.md), [ADR 0044](adr/0044-safari-rule-status.md)).
 
 The background script asks for the rules at each start, every minute, and on macOS when the app pushes a check. The push carries no data. The handler keeps the highest accepted policy in its own container and refuses an older one. An empty `withdrawn` file next to a missing policy clears the rules ([ADR 0043](adr/0043-safari-rule-updates.md)).
+
+The handler writes its status to the App Group: the served revision, the rule count, an issue such as an overflow, and whether Safari installed the rules. The URL Filter tab shows it and decides nothing with it ([ADR 0044](adr/0044-safari-rule-status.md)).
 
 ### 2.6 Shells
 
