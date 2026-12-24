@@ -230,7 +230,7 @@ extension Log.Configuration {
                 label: "",
                 consoleEmojis: consoleEmojis(debug: "🛠"),
                 saveToFileByDefault: true,
-                fileLogLevel: .debug,
+                fileLogLevel: .all,
                 dateDisplayStyle: .time
             )
         case .test:
@@ -239,7 +239,7 @@ extension Log.Configuration {
                 label: "[Tests]",
                 consoleEmojis: consoleEmojis(debug: "🛠"),
                 saveToFileByDefault: true,
-                fileLogLevel: .warning,
+                fileLogLevel: [.error, .warning],
                 dateDisplayStyle: .none
             )
         }

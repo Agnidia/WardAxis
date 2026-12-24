@@ -70,10 +70,10 @@ struct LogConfigurationTests {
     // MARK: - File Logging Presets
     
     @Test
-    func `debug preset enables file logging with debug level`() {
+    func `debug preset enables file logging with every level`() {
         let config = Log.Configuration.preset(.debug)
         #expect(config.saveToFileByDefault)
-        #expect(config.fileLogLevel == .debug)
+        #expect(config.fileLogLevel == .all)
     }
     
     @Test
@@ -84,10 +84,10 @@ struct LogConfigurationTests {
     }
     
     @Test
-    func `preset enables file logging with warning level`() {
+    func `preset enables file logging with errors and warnings`() {
         let config = Log.Configuration.preset(.test)
         #expect(config.saveToFileByDefault)
-        #expect(config.fileLogLevel == .warning)
+        #expect(config.fileLogLevel == [.error, .warning])
     }
     
     // MARK: - Date Display Style Presets
