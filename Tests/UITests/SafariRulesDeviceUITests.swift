@@ -16,8 +16,8 @@ import XCTest
 /// policy, so the suite answers that filter's system prompt, and turns the filter off at once: it
 /// needs no PIR server.
 ///
-/// A person turns the extension on in Safari's settings before the first run. The suite never opens
-/// Settings and never quits Safari, so a rule change can arrive only through the extension's alarm.
+/// The suite turns the extension on in Safari's settings first. After that it never opens Settings and
+/// never quits Safari, so a rule change can arrive only through the extension's alarm.
 ///
 /// One test, so the steps keep the rules between them; the checkpoint names are the contract with the
 /// host script.
@@ -33,6 +33,8 @@ final class SafariRulesDeviceUITests: XCTestCase {
     private static let twoAlarms: TimeInterval = 130
     
     private static let withdrawButtonPrefix = "consent.withdrawButton"
+    /// The tab reads the report when it appears and every 30 s.
+    private static let reportLimit: TimeInterval = 45
     
     private var policyMayBeStored = false
     
@@ -55,6 +57,7 @@ final class SafariRulesDeviceUITests: XCTestCase {
     
     @MainActor
     func testRuleUpdates() throws {
+        setSafariExtension(on: true)
         policyMayBeStored = true
         
         publish(Self.newerPolicy)
@@ -62,6 +65,7 @@ final class SafariRulesDeviceUITests: XCTestCase {
         checkpoint("sr-01-blocked")
         // The host script reports these words as a person step.
         XCTAssertTrue(blocked, "The page was not blocked. Perhaps the Safari extension is off: turn it on in Safari's settings")
+        assertTabReports(revision: "7", installation: "Installed", arguments: Self.newerPolicy)
         
         publish(Self.olderPolicy)
         XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").activate()
@@ -105,11 +109,7 @@ final class SafariRulesDeviceUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: Self.deviceCheckTimeout), "The Settings button did not appear")
         settings.tap()
         let withdraw = app.buttons["\(Self.withdrawButtonPrefix).urlFilter"]
-        var swipes = 0
-        while !(withdraw.waitForExistence(timeout: 2) && withdraw.isHittable), swipes < 8 {
-            app.swipeUp()
-            swipes += 1
-        }
+        swipeUp(to: withdraw, in: app)
         if mayBeGone, !withdraw.exists {
             return
         }
@@ -122,6 +122,32 @@ final class SafariRulesDeviceUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: Self.deviceCheckTimeout), "The confirmation did not appear")
         confirm.tap()
         XCTAssertTrue(waitUntil(30) { !withdraw.exists }, "The consent is still listed")
+    }
+    
+    /// Checks the Safari section of the URL Filter tab. It launches the app only, so Safari stays open.
+    @MainActor
+    private func assertTabReports(revision: String, installation: String, arguments: [String]) {
+        let app = openURLFilterTab(arguments: arguments)
+        let expected = [("urlFilter.safari.revision", revision), ("urlFilter.safari.installation", installation)]
+        for (identifier, text) in expected {
+            let row = app.descendants(matching: .any).matching(identifier: identifier)
+            swipeUp(to: row.firstMatch, in: app)
+            let shows = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)
+            XCTAssertTrue(
+                waitUntil(Self.reportLimit) { row.matching(shows).firstMatch.exists },
+                "The URL Filter tab does not show \(text) at \(identifier)"
+            )
+        }
+    }
+    
+    /// A list builds its rows on demand, so scroll until `element` can be tapped.
+    @MainActor
+    private func swipeUp(to element: XCUIElement, in app: XCUIApplication) {
+        var swipes = 0
+        while !(element.waitForExistence(timeout: 2) && element.isHittable), swipes < 8 {
+            app.swipeUp()
+            swipes += 1
+        }
     }
     
     /// Opens the page until it settles on `wanted` or ``updateLimit`` passes.

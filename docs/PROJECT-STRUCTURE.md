@@ -139,7 +139,7 @@ Edit build settings here, not in the Xcode UI.
 | File | Purpose |
 |---|---|
 | `base.xcconfig` | `APP_NAME`, `APP_BUNDLE_ID`, extension bundle IDs, `APP_GROUP_ID`, `KEYCHAIN_SHARED_GROUP`, supported platforms, deployment targets, `SWIFT_VERSION = 6`, strict concurrency, `ITSAppUsesNonExemptEncryption` for every bundle ([ADR 0014](adr/0014-export-compliance.md)) |
-| `local.xcconfig` | Untracked, optional, included last by `base.xcconfig`: the URL filter PIR server address and token (`URL_FILTER_PIR_SERVER_URL`, `URL_FILTER_PIR_TOKEN`). Copy `local.xcconfig.example`; never commit it |
+| `local.xcconfig` | Untracked, optional, included last by `base.xcconfig`: the URL filter PIR server address and token (`URL_FILTER_PIR_SERVER_URL`, `URL_FILTER_PIR_TOKEN`). Copy `local.xcconfig.example`; never commit it. `device-check.sh` writes and deletes its own when there is none |
 | `debug.xcconfig` / `release.xcconfig` | Per-configuration flags (optimization, `DEBUG` condition) |
 | `lab.xcconfig` | Lab-only `Lab` configuration on top of Release: `.lab` bundle-ID root, macOS only, `WARDAXIS_LAB`, manual Developer ID signing ([ADR 0003](adr/0003-lab-build-signing.md)) |
 | `sign.xcconfig` | Signing style and the interim `DEVELOPMENT_TEAM` |
@@ -194,8 +194,11 @@ Reference material. Update a doc in the same change as the behaviour it describe
 | `scripts/ci-simulator.py` | Prints the UDID of the newest available iOS or tvOS simulator for `PullRequest.yml`; fails when none exists |
 | `scripts/vm/serve-build.sh` | Runs on the development Mac (`--build` builds first): serves the Debug build and the VM scripts on the UTM shared network only ([TEST-DEVICES.md](TEST-DEVICES.md#system-extension-approval-macos-vm)) |
 | `scripts/vm/install-build.sh` | Runs in the test VM: verifies the build, removes the previous version with its extension and data, installs into `/Applications` |
-| `scripts/vm/run-checks.sh` | Runs in the test VM: guides the extension and filter configuration steps and checks each one; prints a summary and a `CHECKPOINT` line per step |
+| `scripts/vm/run-checks.sh` | Runs in the test VM: guides the extension and filter configuration steps and checks each one; prints a summary and a `CHECKPOINT` line per step; `--auto` asks `vm-operator.sh` instead of a person |
 | `scripts/vm/run-recorded.sh` | Runs on the development Mac: starts the VM checks over ssh, records the UTM window, saves a screenshot per `CHECKPOINT` and compares them ([ADR 0039](adr/0039-device-check-automation.md)) |
+| `scripts/vm/vm-operator.sh` | Runs on the development Mac: takes one System Settings, macOS prompt or Safari step in the VM window for `run-recorded.sh --auto`; `--self-test` ([ADR 0039](adr/0039-device-check-automation.md) D7) |
+| `scripts/vm/screen-text.swift` | Reads the texts of a VM screenshot with their positions, and whether a switch is on, for `vm-operator.sh` |
+| `scripts/preflight.sh` | Runs on the development Mac: lists what a person must do before a VM, device or macOS UI test run; changes nothing |
 | `scripts/lib/changed-checks.sh` | Runs on the development Mac: names the VM groups and device suites that the uncommitted files touch; `--self-test` ([ADR 0039](adr/0039-device-check-automation.md) D6) |
 | `scripts/device/device-check.sh` | Runs on the development Mac: UI test suites on a paired iPhone, iPad or Apple TV with screen recording, screenshot export, comparison and a report in `.device-checks/` ([TEST-DEVICES.md](TEST-DEVICES.md#automated-device-checks)) |
 | `scripts/device/compare-screens.swift` | Compares named screenshots with the baseline: Vision text rules and a masked pixel diff from `expectations.json`; `--self-test` |

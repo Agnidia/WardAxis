@@ -27,6 +27,39 @@ stop_recording() {
     rec_pid=""
 }
 
+# The Keychain item of this Mac with the password of the VM test account. A name, not the password.
+# shellcheck disable=SC2034 # Read by vm-operator.sh and preflight.sh.
+readonly VM_PASSWORD_SERVICE="wardaxis-vm-test"
+
+# The UTM window of the test VM.
+# shellcheck disable=SC2034 # Read by the scripts that source this file.
+readonly UTM_APP="com.utmapp.UTM" VM_WINDOW="macOS"
+
+# vm_window: ID, width and height in points of that window, or nothing when it is not on screen.
+vm_window() {
+    { orca computer list-windows --app "$UTM_APP" 2>/dev/null || true; } \
+        | sed -nE 's/.*id:([0-9]{1,10}) "'"$VM_WINDOW"'" \(([0-9]{2,5})x([0-9]{2,5}) @.*/\1 \2 \3/p' | sed -n 1p
+}
+
+# Settings of the URL filter build, ignored by git.
+readonly LOCAL_XCCONFIG="$ROOT/Configurations/local.xcconfig"
+
+# The port that Server/compose.yaml publishes the PIR server on.
+# shellcheck disable=SC2034 # Read by the scripts that source this file.
+readonly PIR_PORT="8081"
+
+port_in_use() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
+
+# port_owner PORT: name and process ID of what listens there.
+port_owner() { lsof -nP -iTCP:"$1" -sTCP:LISTEN -Fcp 2>/dev/null | awk '/^p/ { id = substr($0, 2) } /^c/ { print substr($0, 2) " (process " id ")"; exit }'; }
+
+# lan_address: the IPv4 address of this Mac on the network of its default route, or nothing.
+lan_address() {
+    local interface
+    interface="$(route -n get default 2>/dev/null | awk '/interface:/ { print $2 }')"
+    [[ -z "$interface" ]] || ipconfig getifaddr "$interface" 2>/dev/null || true
+}
+
 # build_tool SOURCE OUTPUT LOG: compiles a helper when the output is missing or older than the
 # source, and signs it ad hoc. The compiler output goes to LOG.
 build_tool() {
@@ -86,6 +119,6 @@ resolve_suite() {
 pir_build_settings=()
 # shellcheck disable=SC2034
 use_placeholder_pir() {
-    [[ ! -f "$ROOT/Configurations/local.xcconfig" ]] || return 0
+    [[ ! -f "$LOCAL_XCCONFIG" ]] || return 0
     pir_build_settings=("URL_FILTER_PIR_SERVER_URL=http://127.0.0.1:9" "URL_FILTER_PIR_TOKEN=$(openssl rand -hex 24)")
 }

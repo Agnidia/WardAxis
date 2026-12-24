@@ -3,8 +3,7 @@
 # Apple TV, records the screen, exports the test screenshots and compares them with the
 # accepted baseline (docs/TEST-DEVICES.md, ADR 0039).
 # Runs on the development Mac. Needs Xcode (xcodebuild, devicectl, xcresulttool), python3
-# and, for the url-filter suite, Docker, Configurations/local.xcconfig and PIR_AUTH_TOKEN
-# and PIR_BIND in the environment.
+# and, for the url-filter suite, Docker. scripts/preflight.sh checks this first.
 # Bash 3.2 compatible (macOS /bin/bash).
 #
 # Usage: device-check.sh --device UDID [--suite changed|all|NAME[,NAME...]] [--accept [--force-accept]] [--no-record]
@@ -21,11 +20,13 @@
 # run; 2 bad input or a missing prerequisite; 3 changed selected nothing, which is no pass.
 #
 # Trust boundary: the UDID and the suite name come from argv and are matched against a
-# fixed pattern before any command sees them. The PIR token and bind address come from
-# the caller's environment, are checked for form, held in shell variables and given to
-# `docker compose up` alone; they are removed from the environment at once, so xcodebuild,
-# devicectl and the helpers never see them, and the logs of the run are scanned for the
-# token. No file is read for them, and neither is printed. The accepted-policy record is
+# fixed pattern before any command sees them. Each url-filter run makes its own PIR token and
+# binds the server to the LAN address of this Mac, for that run only. The build gets both from
+# Configurations/local.xcconfig (ignored by git), which the script writes owner-only and deletes at
+# the end. A command line or an -xcconfig file would put the token into the build log. A
+# local.xcconfig that the script did not write is never changed: then PIR_AUTH_TOKEN and PIR_BIND
+# must be in the environment with the same values. They are checked for form, given to
+# `docker compose up` alone and removed from the environment at once. The logs of the run are scanned for the token, and neither value is printed. The accepted-policy record is
 # copied into a private scratch folder, reduced to its revision and a present/empty flag, and
 # deleted. PIR logs are counted by request path and never shown. The report names the model,
 # identifier, platform and OS version, never the device UDID (ADR 0039 D3).
@@ -42,6 +43,7 @@ trap 'printf >&2 "error: %s:%d: exit %d\n" "${BASH_SOURCE[0]}" "$LINENO" "$?"' E
 ROOT="$(cd -- "$(dirname -- "$0")/../.." && pwd -P)"
 readonly ROOT
 readonly ACCEPTED_SOURCE="Library/Application Support/URLFilter/accepted-policy.json"
+readonly RUN_XCCONFIG_MARK="// Written by scripts/device/device-check.sh for one run, and deleted at its end."
 # shellcheck source-path=SCRIPTDIR source=../lib/host.sh
 source "$ROOT/scripts/lib/host.sh"
 
@@ -127,11 +129,16 @@ xc_started=false
 interrupted=false
 sig_status=0
 pir_started=false
+wrote_xcconfig=false
 uses_url_filter=false
 uses_dns_tunnel=false
 uses_safari=false
 teardown_done=false
 teardown_failed=false
+
+is_run_xcconfig() {
+    [[ -f "$LOCAL_XCCONFIG" && ! -L "$LOCAL_XCCONFIG" && "$(head -n 1 "$LOCAL_XCCONFIG")" == "$RUN_XCCONFIG_MARK" ]]
+}
 
 pir_down() {
     $pir_started || return 0
@@ -209,6 +216,7 @@ cleanup() {
     stop_recording
     ensure_filter_off || true
     rm -rf -- "$scratch"
+    ! $wrote_xcconfig || ! is_run_xcconfig || rm -f -- "$LOCAL_XCCONFIG"
     pir_down
     ! $teardown_failed || ((status != 0)) || status=1
     exit "$status"
@@ -306,14 +314,40 @@ else
     resolve_suite "$suite" ios "$DEVICE_ALL"
 fi
 
+# make_pir_settings: token and address for this run, unless the tester keeps a local.xcconfig.
+make_pir_settings() {
+    # One that a killed run left behind; the file of a run that still works stays.
+    local owner
+    if is_run_xcconfig; then
+        owner="$(sed -nE '2s/^\/\/ process ([0-9]{1,10})$/\1/p' "$LOCAL_XCCONFIG")"
+        if [[ -n "$owner" ]] && kill -0 "$owner" 2>/dev/null; then
+            die "another device check (process $owner) uses the PIR server; wait for it"
+        fi
+        rm -f -- "$LOCAL_XCCONFIG"
+    fi
+    [[ ! -e "$LOCAL_XCCONFIG" && ! -L "$LOCAL_XCCONFIG" ]] || return 0
+    pir_bind="$(lan_address)"
+    [[ -n "$pir_bind" ]] || return 0
+    pir_token="$(openssl rand -hex 24)"
+    # noclobber: a file that appears in between is not overwritten. In xcconfig `//` starts a comment,
+    # and `$()` between the slashes expands to nothing.
+    # shellcheck disable=SC2016 # For Xcode, not for the shell.
+    (set -o noclobber && printf '%s\n// process %s\nURL_FILTER_PIR_SERVER_URL = http:/$()/%s:%s\nURL_FILTER_PIR_TOKEN = %s\n' \
+        "$RUN_XCCONFIG_MARK" "$$" "$pir_bind" "$PIR_PORT" "$pir_token" >"$LOCAL_XCCONFIG") \
+        || die "Configurations/local.xcconfig could not be written"
+    wrote_xcconfig=true
+}
+
 # pir_problem: prints why the url-filter suite cannot run, or nothing.
 pir_problem() {
     if ! command -v docker >/dev/null; then
         printf 'docker not found (the url-filter suite needs the PIR server)'
-    elif [[ ! -f "$ROOT/Configurations/local.xcconfig" ]]; then
-        printf 'Configurations/local.xcconfig is missing; see Configurations/local.xcconfig.example'
+    elif [[ ! -f "$LOCAL_XCCONFIG" && -z "$pir_token$pir_bind" ]]; then
+        printf 'this Mac has no LAN address for the PIR server'
+    elif [[ ! -f "$LOCAL_XCCONFIG" ]]; then
+        printf 'Configurations/local.xcconfig is missing; see Configurations/local.xcconfig.example, or unset PIR_AUTH_TOKEN and PIR_BIND'
     elif [[ -z "$pir_token" || -z "$pir_bind" ]]; then
-        printf 'set PIR_AUTH_TOKEN (throwaway token, 16+ characters) and PIR_BIND (the Mac LAN IP) in the shell; see docs/TEST-DEVICES.md, URL filter check, step 1'
+        printf 'Configurations/local.xcconfig is yours, so set PIR_AUTH_TOKEN (throwaway token, 16+ characters) and PIR_BIND (the Mac LAN IP) in the shell; see docs/TEST-DEVICES.md, URL filter check, step 1'
     elif [[ ! "$pir_token" =~ ^[A-Za-z0-9._~+/=-]{16,}$ ]]; then
         printf 'PIR_AUTH_TOKEN must be at least 16 characters from A-Za-z0-9._~+/=-'
     elif [[ ! "$pir_bind" =~ ^[0-9A-Fa-f:.]{2,45}$ ]]; then
@@ -328,6 +362,7 @@ suites=""
 for name in $GROUPS_RUN; do
     case "$name" in
         url-filter)
+            [[ -n "$pir_token$pir_bind" ]] || make_pir_settings
             problem="$(pir_problem)"
             if [[ -n "$problem" ]]; then
                 [[ "$suite" == changed || "$suite" == all ]] || die "$problem"
@@ -343,10 +378,8 @@ for name in $GROUPS_RUN; do
     suites="${suites:+$suites,}$name"
 done
 [[ -n "$suites" ]] || die "no selected suite can run"
+"$ROOT/scripts/preflight.sh" device "$device" "$suites" || die "not ready; see the TODO lines"
 ! $uses_safari || use_placeholder_pir
-if $uses_safari && $uses_url_filter; then
-    note "safari needs the WardAxis extension on in Safari's settings and url-filter needs it off, so one of them fails; run them one after the other for a full result"
-fi
 
 timestamp="$(date +%Y%m%d-%H%M%S)"
 RUN="$ROOT/.device-checks/runs/$timestamp-$model_slug-$os_version"
@@ -669,10 +702,13 @@ PY
 
     pir_line="unavailable"
     if docker compose -f "$ROOT/Server/compose.yaml" --profile pir logs --no-color pir >"$scratch/pir.log" 2>/dev/null; then
-        # Paths only: a query value or body never reaches the report.
-        pir_line="$(grep -oE 'hb\.request\.path=/[A-Za-z0-9._/-]{0,64}' "$scratch/pir.log" | cut -d= -f2 | sort | uniq -c | awk '{printf "%s%s %s", sep, $2, $1; sep=", "}'), refused $(grep -c 'HTTPError: Unauthorized' "$scratch/pir.log" || true)"
+        # Paths only: a query value or body never reaches the report. The health check of the
+        # container marks its requests, which say nothing about the device.
+        grep -vF '?probe=container' "$scratch/pir.log" >"$scratch/pir-device.log" || true
+        pir_line="$({ grep -oE 'hb\.request\.path=/[A-Za-z0-9._/-]{0,64}' "$scratch/pir-device.log" || true; } | cut -d= -f2 | sort | uniq -c | awk '{printf "%s%s %s", sep, $2, $1; sep=", "}')"
+        pir_line="${pir_line:-none from the device}, refused $(grep -c 'HTTPError: Unauthorized' "$scratch/pir-device.log" || true)"
     fi
-    rm -f -- "$scratch/pir.log"
+    rm -f -- "$scratch/pir.log" "$scratch/pir-device.log"
 fi
 
 # The logs of the run must not hold the token, which only docker compose up was given.
