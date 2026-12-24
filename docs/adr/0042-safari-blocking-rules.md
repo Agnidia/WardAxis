@@ -6,6 +6,8 @@ Accepted on 2026-12-22 (NET-027, #39). The device check of the acceptance criter
 
 Amended on 2026-12-22 (NET-028, #40): rules follow a policy change, an older policy is refused, a withdrawal clears the rules, and the manifest has a third permission, `alarms`. See [ADR 0043](0043-safari-rule-updates.md), [D2](#d2-two-permissions-no-host-access-s1-s7) and [D3](#d3-the-native-handler-gives-rules-and-takes-nothing-s1-s2-s7).
 
+Amended on 2026-12-23 (NET-029, #41): the handler also takes an install report, a reply names its policy, and the script reads the rules back. See [ADR 0044](0044-safari-rule-status.md).
+
 ## Context
 
 NET-027 must block the policy's domains in Safari on macOS and iOS. The Safari Web Extension of [ADR 0005](0005-extension-shells.md) is a shell with no permissions. The acceptance criterion is: *given a policy domain, when it is opened in Safari, then it is blocked*.
@@ -64,7 +66,7 @@ The manifest requests `declarativeNetRequest` and `nativeMessaging`. `host_permi
 
 ### D3: The native handler gives rules and takes nothing (S1, S2, S7)
 
-The background script sends `{"request":"rules"}`. The handler cancels every other message. It reads the App Group document with `URLFilterPolicyReader` (bounded, no link followed, validated) and answers with one JSON string of a typed reply.
+The background script sends `{"request":"rules"}`. The handler cancels every other message, except the install report of [ADR 0044](0044-safari-rule-status.md) D3. It reads the App Group document with `URLFilterPolicyReader` (bounded, no link followed, validated) and answers with one JSON string of a typed reply.
 
 | Document | Reply | Installed rules |
 |---|---|---|
@@ -94,8 +96,8 @@ Deleting or damaging the file is therefore not a way to lift a block. Writing an
 - The handler accepts any valid document, whatever its revision. A process that can write to the App Group (on macOS, X2) can therefore lift every Safari block with an old policy or a new audit policy. [ADR 0043](0043-safari-rule-updates.md) D2 closes the replay; only a signed policy closes the forgery (roadmap ADR-011, Phase 5).
 - The app writes the document only while the URL filter is configured. A user who turns on only the Safari extension gets no blocking.
 - The app deletes the document when the URL filter configuration is removed, also when its consent is withdrawn. The Safari rules then stay until a new policy arrives or the user turns the extension off (threat T4 of [ADR 0041](0041-consent-activation.md), open for Safari). Closed by the withdrawal marker of [ADR 0043](0043-safari-rule-updates.md) D3.
-- A document of at most 64 KiB holds fewer than 11,000 hosts and so as many rules: the limit is not reachable from a file today and guards a later, larger document bound. An overflow is logged but not shown in the app. #41 owns the report.
-- When Safari cannot load a new rule set, WebKit `main` restores the old one and still reports success (S6). The old rules keep blocking, but `background.js` cannot log it. #41 has to compare the installed rules after the update.
+- A document of at most 64 KiB holds fewer than 11,000 hosts and so as many rules: the limit is not reachable from a file today and guards a later, larger document bound. The app shows an overflow ([ADR 0044](0044-safari-rule-status.md) D1).
+- When Safari cannot load a new rule set, WebKit `main` restores the old one and still reports success (S6). The old rules keep blocking. `background.js` finds it by reading the rules back ([ADR 0044](0044-safari-rule-status.md) D3).
 - `defaultAction: deny` and deny rules without a host are not expressible, as in ADR 0038.
 - A site opened by its IP address is not covered, and WebKit does not let a rule name content security policy reports.
 - A policy may deny a single label such as `com`. It then blocks every `.com` site, as in ADR 0038.

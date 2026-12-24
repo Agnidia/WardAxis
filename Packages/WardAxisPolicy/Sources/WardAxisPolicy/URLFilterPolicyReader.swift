@@ -18,19 +18,28 @@ public enum URLFilterPolicyLocation {
     public static let fileName = "policy.json"
     /// An empty file that says the app withdrew the policy (ADR 0043 D3).
     public static let withdrawalFileName = "withdrawn"
+    /// What the Safari extension reports to the app (``SafariRulesStatus``).
+    public static let safariStatusFileName = "safari-status.json"
     
     /// The document inside the App Group `container`.
     public static func fileURL(inContainer container: URL) -> URL {
-        container
-            .appendingPathComponent(directoryName, isDirectory: true)
-            .appendingPathComponent(fileName, isDirectory: false)
+        url(named: fileName, inContainer: container)
     }
     
     /// The withdrawal marker inside the App Group `container`.
     public static func withdrawalURL(inContainer container: URL) -> URL {
+        url(named: withdrawalFileName, inContainer: container)
+    }
+    
+    /// The Safari extension's report inside the App Group `container`.
+    public static func safariStatusURL(inContainer container: URL) -> URL {
+        url(named: safariStatusFileName, inContainer: container)
+    }
+    
+    private static func url(named name: String, inContainer container: URL) -> URL {
         container
             .appendingPathComponent(directoryName, isDirectory: true)
-            .appendingPathComponent(withdrawalFileName, isDirectory: false)
+            .appendingPathComponent(name, isDirectory: false)
     }
     
     /// `true` only for an empty regular file at `url`. An accepted policy document wins over it, so a

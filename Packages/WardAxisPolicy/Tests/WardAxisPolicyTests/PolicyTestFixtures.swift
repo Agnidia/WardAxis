@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Testing
 import WardAxisCore
 import WardAxisPolicyTestSupport
 @testable import WardAxisPolicy
@@ -41,6 +42,23 @@ func denying(hostCount: Int) -> SecurityPolicy {
         let end = min(start + PolicyLimits.maximumHostsPerRule, names.count)
         return PolicyRule.fixture(.deny, match: PolicyMatch(destinationHosts: Array(names[start..<end])), identifier: "r\(index)")
     })
+}
+
+func compiled(_ policy: SecurityPolicy) throws -> SafariBlockingRules {
+    try #require(SafariBlockingRules.compile(policy))
+}
+
+func denying(_ host: String, revision: Int64) -> SecurityPolicy {
+    testPolicy(revision: revision, [.fixture(.deny, match: hostMatch(host))])
+}
+
+/// Changes with every save that renames a new file over the old one.
+func fileNumber(of url: URL) throws -> Int {
+    try #require(FileManager.default.attributesOfItem(atPath: url.path)[.systemFileNumber] as? Int)
+}
+
+func posixPermissions(of url: URL) throws -> Int? {
+    try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
 }
 
 /// A private directory per test, removed with the value.

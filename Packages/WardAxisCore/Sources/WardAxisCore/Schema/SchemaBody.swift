@@ -13,6 +13,7 @@ public enum SchemaKind: String, Sendable, Codable, CaseIterable {
     case securityPolicy = "wardaxis.security-policy"
     case applicationIdentity = "wardaxis.application-identity"
     case providerDiagnostics = "wardaxis.provider-diagnostics"
+    case safariRulesStatus = "wardaxis.safari-rules-status"
 }
 
 /// A type that travels as the `body` of a ``SchemaDocument``.

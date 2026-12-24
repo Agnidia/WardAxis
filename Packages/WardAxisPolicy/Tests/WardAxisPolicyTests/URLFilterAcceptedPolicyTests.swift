@@ -65,8 +65,8 @@ struct URLFilterAcceptedPolicyTests {
         
         #expect(try URLFilterAcceptedPolicy.load(from: directory.record) == usable(value))
 #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
-        let fileMode = try FileManager.default.attributesOfItem(atPath: directory.record.path)[.posixPermissions] as? Int
-        let directoryMode = try FileManager.default.attributesOfItem(atPath: directory.record.deletingLastPathComponent().path)[.posixPermissions] as? Int
+        let fileMode = try posixPermissions(of: directory.record)
+        let directoryMode = try posixPermissions(of: directory.record.deletingLastPathComponent())
         #expect(fileMode == 0o600)
         #expect(directoryMode == 0o700)
 #endif

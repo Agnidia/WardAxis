@@ -14,7 +14,10 @@ import WardAxisTelemetry
 struct URLFilterView: View {
     @Environment(\.appContainer) private var container
     @State private var viewModel: URLFilterViewModel?
-    
+#if os(macOS) || os(iOS)
+    @State private var safariStatus: SafariRulesStatusModel?
+#endif
+
     var body: some View {
         content
             .navigationTitle(L.URLFilter.title)
@@ -28,8 +31,8 @@ struct URLFilterView: View {
     /// screen no longer shows.
     private var content: some View {
         Group {
-            if let viewModel {
-                URLFilterForm(model: viewModel)
+            if let viewModel, let safariStatus {
+                URLFilterForm(model: viewModel, safariStatus: safariStatus)
             } else {
                 ProgressView()
             }
@@ -40,6 +43,9 @@ struct URLFilterView: View {
                     service: container.urlFilterConfiguration,
                     consent: container.consent
                 )
+            }
+            if safariStatus == nil {
+                safariStatus = SafariRulesStatusModel(service: container.safariRulesStatus)
             }
         }
     }
@@ -54,6 +60,7 @@ struct URLFilterView: View {
 @MainActor
 private struct URLFilterForm: View {
     @Bindable var model: URLFilterViewModel
+    let safariStatus: SafariRulesStatusModel
     
     /// Turning on goes through the consent gate, which asks only when none is recorded. Turning off acts
     /// at once. Both happen only on the user's switch: the toggle stays disabled until the configuration
@@ -143,6 +150,8 @@ private struct URLFilterForm: View {
                 }
             }
             .accessibilityIdentifier(AccessibilityID.URLFilter.coverage.id)
+            
+            SafariRulesSection(model: safariStatus)
         }
         .formStyle(.grouped)
         .consentSheet(model.consent)
@@ -150,6 +159,86 @@ private struct URLFilterForm: View {
         .task {
             await model.monitorConfiguration()
         }
+        .task {
+            await safariStatus.monitor()
+        }
+        .task {
+            await safariStatus.monitorExtensionState()
+        }
+    }
+}
+
+/// The report of the Safari extension (ADR 0044). Read-only, so it has no control.
+@MainActor
+private struct SafariRulesSection: View {
+    let model: SafariRulesStatusModel
+    
+    var body: some View {
+        Section {
+            if model.isExtensionOff {
+                Label(L.URLFilter.safariExtensionOff, systemImage: Symbol.warning)
+                    .bodyText()
+                    .accessibilityIdentifier(AccessibilityID.URLFilter.safariExtensionOff.id)
+            }
+            
+            if let state = model.stateText {
+                LabeledContent(L.URLFilter.safariStateTitle) {
+                    Text(state)
+                }
+                .accessibilityIdentifier(AccessibilityID.URLFilter.safariState.id)
+                .accessibilityAddTraits(.updatesFrequently)
+            }
+            
+            if let revision = model.revision {
+                LabeledContent(L.URLFilter.safariRevisionTitle) {
+                    Text(verbatim: String(revision))
+                }
+                .accessibilityIdentifier(AccessibilityID.URLFilter.safariRevision.id)
+            }
+            
+            if let ruleCount = model.ruleCount {
+                LabeledContent(L.URLFilter.safariRulesTitle) {
+                    Text(ruleCount, format: .number)
+                }
+                .accessibilityIdentifier(AccessibilityID.URLFilter.safariRules.id)
+            }
+            
+            if let installation = model.installationText {
+                LabeledContent(L.URLFilter.safariInstallationTitle) {
+                    Text(installation)
+                }
+                .accessibilityIdentifier(AccessibilityID.URLFilter.safariInstallation.id)
+            }
+            
+            if let issue = model.issueText {
+                Text(issue)
+                    .bodyText()
+                    .foregroundStyle(Color.Text.secondary)
+                    .accessibilityIdentifier(AccessibilityID.URLFilter.safariIssue.id)
+            }
+            
+            if let since = model.issueSince {
+                LabeledContent(L.URLFilter.safariSinceTitle) {
+                    timeText(since)
+                }
+                .accessibilityIdentifier(AccessibilityID.URLFilter.safariSince.id)
+            }
+            
+            if let checkedAt = model.checkedAt {
+                LabeledContent(L.URLFilter.safariLastCheckTitle) {
+                    timeText(checkedAt)
+                }
+                .accessibilityIdentifier(AccessibilityID.URLFilter.safariLastCheck.id)
+            }
+        } header: {
+            Text(L.URLFilter.safariSection)
+        } footer: {
+            Text(L.URLFilter.safariFooter)
+        }
+    }
+    
+    private func timeText(_ date: Date) -> Text {
+        Text(date, format: .dayAndTime)
     }
 }
 #endif

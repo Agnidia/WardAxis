@@ -17,57 +17,13 @@ import WardAxisPolicy
 /// that nothing above the schema limit reaches the disk.
 @Suite("URL filter policy store")
 struct URLFilterPolicyStoreTests {
-    /// A container directory that is deleted when the value goes away.
-    private final class Container {
-        let url: URL
-        
-        init() throws {
-            url = FileManager.default.temporaryDirectory.appending(path: "WardAxisStoreTests-\(UUID().uuidString)", directoryHint: .isDirectory)
-            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        }
-        
-        deinit {
-            try? FileManager.default.removeItem(at: url)
-        }
-        
-        var directory: URL {
-            url.appending(path: URLFilterPolicyLocation.directoryName, directoryHint: .isDirectory)
-        }
-        
-        var file: URL {
-            URLFilterPolicyLocation.fileURL(inContainer: url)
-        }
-        
-        var marker: URL {
-            URLFilterPolicyLocation.withdrawalURL(inContainer: url)
-        }
-        
-        /// What the Safari extension makes of the marker.
-        var isWithdrawn: Bool {
-            URLFilterPolicyLocation.isWithdrawn(at: marker)
-        }
-        
-        func type(of url: URL) throws -> FileAttributeType? {
-            try FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))[.type] as? FileAttributeType
-        }
-        
-        func mode(of url: URL) throws -> Int {
-            let attributes = try FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))
-            return try #require(attributes[.posixPermissions] as? Int)
-        }
-        
-        var directoryEntries: [String] {
-            ((try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))) ?? []).sorted()
-        }
-    }
-    
     private static let document = Data(#"{"schema":"policy"}"#.utf8)
     
     // MARK: - Location
     
     @Test
     func `The file sits where the extension reads it`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         
         try URLFilterPolicyStore(containerURL: container.url).write(Self.document)
         
@@ -81,7 +37,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `The file is readable by its owner only and the directory is private`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         
         try URLFilterPolicyStore(containerURL: container.url).write(Self.document)
         
@@ -91,7 +47,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `A directory that exists with a wider mode is made private`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         try FileManager.default.createDirectory(at: container.directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
         
         try URLFilterPolicyStore(containerURL: container.url).write(Self.document)
@@ -101,7 +57,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `A replaced file keeps the private mode, whatever the old one was`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         try store.write(Self.document)
         try FileManager.default.setAttributes([.posixPermissions: 0o666], ofItemAtPath: container.file.path(percentEncoded: false))
@@ -113,7 +69,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `The same document again repairs a wider mode without rewriting`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         try store.write(Self.document)
         try FileManager.default.setAttributes([.posixPermissions: 0o666], ofItemAtPath: container.file.path(percentEncoded: false))
@@ -128,7 +84,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `A first write and a different document report a change, the same document does not`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         
         #expect(try store.write(Self.document))
@@ -141,7 +97,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `A write leaves no temporary file behind`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         
         try store.write(Self.document)
@@ -186,7 +142,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `A reader sees the old document or the new one, never a mix or a missing file`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         let first = Data(repeating: 0x61, count: 60_000)
         let second = Data(repeating: 0x62, count: 60_000)
@@ -219,7 +175,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `A document at the schema limit is stored`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let atLimit = Data(repeating: 0x20, count: SchemaLimits.maximumDocumentSize)
         
         #expect(try URLFilterPolicyStore(containerURL: container.url).write(atLimit))
@@ -228,7 +184,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `A document above the schema limit is refused before the disk`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         let over = Data(repeating: 0x20, count: SchemaLimits.maximumDocumentSize + 1)
         
@@ -241,7 +197,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `A refused oversize document leaves the stored one in force`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         try store.write(Self.document)
         
@@ -254,7 +210,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `An oversize file planted by another writer is replaced, not read`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         try FileManager.default.createDirectory(at: container.directory, withIntermediateDirectories: true)
         try Data(repeating: 0x7A, count: SchemaLimits.maximumDocumentSize + 1).write(to: container.file)
         
@@ -269,7 +225,7 @@ struct URLFilterPolicyStoreTests {
     /// The path is writable by any member of the group, so a link or a FIFO can sit where the file belongs.
     @Test
     func `A symbolic link at the path is replaced, and what it pointed to is never touched`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         try FileManager.default.createDirectory(at: container.directory, withIntermediateDirectories: true)
         let victim = container.url.appending(path: "victim.txt")
         try Self.document.write(to: victim)
@@ -288,7 +244,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `A symbolic link to other bytes is replaced and the target keeps them`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         try FileManager.default.createDirectory(at: container.directory, withIntermediateDirectories: true)
         let victim = container.url.appending(path: "victim.txt")
         let victimBytes = Data("not a policy".utf8)
@@ -303,7 +259,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test(.timeLimit(.minutes(1)))
     func `A FIFO at the path neither hangs the write nor survives it`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         try FileManager.default.createDirectory(at: container.directory, withIntermediateDirectories: true)
         #expect(mkfifo(container.file.path(percentEncoded: false), 0o600) == 0)
         
@@ -317,7 +273,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `A removal deletes the file and reports the change`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         try store.write(Self.document)
         
@@ -328,7 +284,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `Removing a file that is not there is no change and no error, and leaves the withdrawal marker`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         
         #expect(try !store.remove())
@@ -337,7 +293,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `A removal takes a link away and leaves its target`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         try FileManager.default.createDirectory(at: container.directory, withIntermediateDirectories: true)
         let victim = container.url.appending(path: "victim.txt")
         try Self.document.write(to: victim)
@@ -351,7 +307,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test(.timeLimit(.minutes(1)))
     func `A removal takes a FIFO away without opening it`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         try FileManager.default.createDirectory(at: container.directory, withIntermediateDirectories: true)
         #expect(mkfifo(container.file.path(percentEncoded: false), 0o600) == 0)
         
@@ -364,7 +320,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `A removal leaves an empty marker readable by its owner only`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         try store.write(Self.document)
         
@@ -379,7 +335,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `The next write stores the document and takes the marker away`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         try store.remove()
         
@@ -390,7 +346,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `Writing unchanged bytes takes a leftover marker away too`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         try store.write(Self.document)
         try Data().write(to: container.marker)
@@ -402,7 +358,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `A refused or failed write leaves the withdrawal in place`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         try store.remove()
         
@@ -421,7 +377,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `A link at the marker path is replaced, and what it pointed to is never touched`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         try store.write(Self.document)
         let victim = container.url.appending(path: "victim.txt")
@@ -439,7 +395,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test(.timeLimit(.minutes(1)))
     func `A FIFO at the marker path neither hangs the removal nor survives it`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         try FileManager.default.createDirectory(at: container.directory, withIntermediateDirectories: true)
         #expect(mkfifo(container.marker.path(percentEncoded: false), 0o600) == 0)
         
@@ -451,7 +407,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `A directory planted at the marker path does not stop the withdrawal`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         try store.write(Self.document)
         try FileManager.default.createDirectory(at: container.marker, withIntermediateDirectories: false)
@@ -465,7 +421,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test(.enabled(if: getuid() != 0))
     func `A marker that cannot be written keeps the document and fails the removal`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         try store.write(Self.document)
         // A directory that is not empty and not writable: nothing in it can be unlinked.
@@ -485,7 +441,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test(.enabled(if: getuid() != 0))
     func `A marker that cannot be deleted does not fail the write`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         // A directory that is not empty and not writable: nothing in it can be unlinked.
         try FileManager.default.createDirectory(at: container.marker, withIntermediateDirectories: true)
         try Data().write(to: container.marker.appending(path: "held"))
@@ -502,7 +458,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `The Safari extension reads rules, then a withdrawal, then rules again from what the store leaves`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let store = URLFilterPolicyStore(containerURL: container.url)
         let record = container.url.appending(path: "Private/accepted-policy.json", directoryHint: .notDirectory)
         let policy = SecurityPolicy(identifier: "store-test", revision: 4, mode: .enforce, defaultAction: .allow, rules: [])
@@ -536,7 +492,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `The container is resolved at the first call, never when the store is built`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let resolutions = ResolutionCount()
         let root = container.url
         let store = URLFilterPolicyStore { resolutions.next(root) }
@@ -561,7 +517,7 @@ struct URLFilterPolicyStoreTests {
     
     @Test
     func `A container that is a plain file fails the write instead of writing elsewhere`() throws {
-        let container = try Container()
+        let container = try TemporaryAppGroupContainer()
         let blocker = container.url.appending(path: "not-a-directory")
         try Data().write(to: blocker)
         

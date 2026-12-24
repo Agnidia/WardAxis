@@ -11,10 +11,6 @@ import WardAxisPolicyTestSupport
 @testable import WardAxisPolicy
 
 struct PrivateFileWriterTests {
-    private func mode(of url: URL) throws -> Int? {
-        try FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))[.posixPermissions] as? Int
-    }
-    
     @Test
     func `A replaced file and its directory are readable by the owner only`() throws {
         let temporary = try TemporaryDirectory(prefix: "private-file-writer")
@@ -27,8 +23,8 @@ struct PrivateFileWriterTests {
         try PrivateFileWriter.replace(file, with: Data("new".utf8))
         
         #expect(try Data(contentsOf: file) == Data("new".utf8))
-        #expect(try mode(of: file) == PrivateFileMode.file)
-        #expect(try mode(of: directory) == PrivateFileMode.directory)
+        #expect(try posixPermissions(of: file) == PrivateFileMode.file)
+        #expect(try posixPermissions(of: directory) == PrivateFileMode.directory)
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false)) == ["file.json"])
     }
     
@@ -66,5 +62,24 @@ struct PrivateFileWriterTests {
         let temporary = try TemporaryDirectory(prefix: "private-file-writer")
         
         #expect(try !PrivateFileWriter.removeIfPresent(temporary.url.appendingPathComponent("absent", isDirectory: false)))
+    }
+    
+    @Test
+    func `A linked directory is refused, and its target keeps its mode and content`() throws {
+        let temporary = try TemporaryDirectory(prefix: "private-file-writer")
+        let target = temporary.url.appendingPathComponent("target", isDirectory: true)
+        let link = temporary.url.appendingPathComponent("link", isDirectory: true)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o755])
+        try FileManager.default.createSymbolicLink(
+            atPath: temporary.url.appendingPathComponent("link", isDirectory: false).path(percentEncoded: false),
+            withDestinationPath: target.path(percentEncoded: false)
+        )
+        
+        #expect(throws: (any Error).self) {
+            try PrivateFileWriter.prepareDirectory(link)
+        }
+        
+        #expect(try posixPermissions(of: target) == 0o755)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: target.path(percentEncoded: false)).isEmpty)
     }
 }

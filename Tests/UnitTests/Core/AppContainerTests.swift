@@ -30,6 +30,7 @@ struct AppContainerTests {
         #expect(container.dnsProxyExtensionService is MockSystemExtensionService)
         #expect(container.dnsProxyConfigurationService is MockDNSProxyConfigurationService)
         #expect(container.urlFilterConfiguration is MockURLFilterConfigurationService)
+        #expect(container.safariRulesStatus is MockSafariRulesStatusService)
         #expect(container.packetTunnelConfiguration is MockPacketTunnelConfigurationService)
         #expect(container.consent is MockConsentService)
     }
@@ -72,6 +73,13 @@ struct AppContainerTests {
         let container = AppContainer.production()
         
         #expect(container.urlFilterConfiguration is URLFilterConfigurationService)
+    }
+    
+    @Test
+    func `The production container reads the Safari report from the App Group`() {
+        let container = AppContainer.production()
+        
+        #expect(container.safariRulesStatus is SafariRulesStatusService)
     }
     
     @Test

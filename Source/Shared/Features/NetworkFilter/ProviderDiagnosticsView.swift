@@ -95,7 +95,7 @@ private struct ProviderDiagnosticsForm: View {
                 
                 if let startedAt = model.startedAt {
                     LabeledContent(L.NetworkFilter.Diagnostics.startedRow) {
-                        Text(startedAt, format: .dateTime.day().month().year().hour().minute().second())
+                        Text(startedAt, format: .dayAndTime.second())
                     }
                     .accessibilityIdentifier(AccessibilityID.NetworkFilterDiagnostics.startedAt.id)
                 }
@@ -107,7 +107,7 @@ private struct ProviderDiagnosticsForm: View {
                 
                 if let occurredAt = model.lastErrorDate {
                     LabeledContent(L.NetworkFilter.Diagnostics.lastErrorTimeRow) {
-                        Text(occurredAt, format: .dateTime.day().month().year().hour().minute().second())
+                        Text(occurredAt, format: .dayAndTime.second())
                     }
                     .accessibilityIdentifier(AccessibilityID.NetworkFilterDiagnostics.lastErrorTime.id)
                 }
